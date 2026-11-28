@@ -48,12 +48,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (selectedId === null) {
-      setEvidence({ status: 'idle' })
-      return
-    }
+    if (selectedId === null) return
     let cancelled = false
-    setEvidence({ status: 'loading' })
     getZone(selectedId)
       .then((zone) => {
         if (!cancelled) setEvidence({ status: 'loaded', zone })
@@ -65,7 +61,20 @@ export default function App() {
       cancelled = true
     }
   }, [selectedId, retryCount])
+  // Loading starts in the event that causes it, not in the effect.
+const selectZone = (id: string | null) => {
+  setSelectedId(id)
+  if (id !== null) setEvidence({ status: 'loading' })
+}
 
+  const retryEvidence = () => {
+    setEvidence({ status: 'loading' })
+    setRetryCount((n) => n + 1)
+  }
+
+  // With nothing selected the panel is always idle, whatever the last request did.
+  const shownEvidence: Evidence = selectedId === null ? { status: 'idle' } : evidence
+  
   const toggleLayer = (id: string) => {
     setVisible((prev) => ({ ...prev, [id]: !prev[id] }))
     if (zones[id]?.some((zone) => String(zone.id) === selectedId)) setSelectedId(null)
@@ -85,9 +94,8 @@ export default function App() {
         zones={zones}
         visible={visible}
         selectedId={selectedId}
-        onSelect={setSelectedId}
+        onSelect={selectZone}
       />
-      <EvidencePanel evidence={evidence} onRetry={() => setRetryCount((n) => n + 1)} />
-    </div>
+    <EvidencePanel evidence={shownEvidence} onRetry={retryEvidence} />    </div>
   )
 }

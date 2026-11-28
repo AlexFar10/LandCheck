@@ -1,9 +1,17 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
-// MapLibre needs WebGL, which jsdom lacks. The map has its own checks in the running app.
-vi.mock('./MapView', () => ({ MapView: () => <div data-testid="map" /> }))
+// MapLibre needs WebGL, which jsdom lacks. This stand-in only offers a way to select a zone.
+vi.mock('./MapView', () => ({
+  MapView: ({ onSelect }: { onSelect: (zoneId: string | null) => void }) => (
+    <div data-testid="map">
+      <button type="button" onClick={() => onSelect('sample_flood_history_v0-0001')}>
+        Select test zone
+      </button>
+    </div>
+  ),
+}))
 
 const layersBody = {
   layers: [
@@ -26,6 +34,29 @@ const layersBody = {
       sample: true,
     },
   ],
+}
+
+const zoneBody = {
+  type: 'Feature',
+  id: 'sample_flood_history_v0-0001',
+  geometry: { type: 'Polygon', coordinates: [] },
+  properties: {
+    layer_id: 'sample_flood_history_v0',
+    hazard_type: 'flood_history',
+    classification: null,
+    measurement: null,
+    unit: null,
+    observation_date: '2000-01-01',
+    source_name: 'Land Check sample fixture (not real data)',
+    source_url: 'https://example.org/fixture',
+    coverage_status: 'observed',
+    method_version: 'fixture-0',
+    dataset_version: 'fixture-0',
+    sample: true,
+    meaning: 'Placeholder polygons.',
+    limitations: ['Sample data.'],
+    attribution: 'Sample fixture',
+  },
 }
 
 function json(body: unknown, status = 200) {
@@ -69,5 +100,26 @@ describe('App', () => {
     )
     expect(screen.queryByText('Loading layers…')).not.toBeInTheDocument()
     expect(screen.getByTestId('map')).toBeInTheDocument()
+  })
+
+  it('shows the evidence of a zone selected on the map', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/api/v1/layers')) return json(layersBody)
+        if (url.includes('/api/v1/zones?'))
+          return json({ type: 'FeatureCollection', coverage: [], features: [] })
+        if (url.endsWith('/api/v1/zones/sample_flood_history_v0-0001')) return json(zoneBody)
+        return json({}, 404)
+      }),
+    )
+
+    render(<App />)
+    expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
+
+    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
   })
 })

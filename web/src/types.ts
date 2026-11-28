@@ -75,3 +75,9 @@ export type ZoneDetail = Feature<Geometry, ZoneDetailProperties>
 export interface ZonesResponse extends FeatureCollection<Geometry, ZoneProperties> {
   coverage: { layer_id: string; status: QueryCoverage }[]
 }
+
+export type Evidence =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'loaded'; zone: ZoneDetail }
+  | { status: 'error' }

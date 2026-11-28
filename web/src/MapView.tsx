@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl'
 import type { GeoJSONSource, PointLike } from 'maplibre-gl'
 import type { FeatureCollection } from 'geojson'
@@ -23,6 +23,7 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
   const map = useRef<MapLibreMap | null>(null)
   // The click handler is registered once, so it reads the latest onSelect from here.
   const onSelectRef = useRef(onSelect)
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -63,6 +64,7 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
     instance.on('mousemove', (e) => {
       instance.getCanvas().style.cursor = zoneAt(e.point) ? 'pointer' : ''
     })
+    instance.once('load', () => setReady(true))
     map.current = instance
     return () => {
       instance.remove()
@@ -72,8 +74,8 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
 
   useEffect(() => {
     const instance = map.current
-    if (!instance) return
-    const draw = () => {
+    if (!instance || !ready) return
+    const draw = () =>  {
       for (const layer of layers) {
         const coverageId = `coverage-${layer.id}`
         const zonesId = `zones-${layer.id}`
@@ -133,10 +135,8 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
         instance.setFilter(`${zonesId}-selected`, ['==', ['get', 'zone_id'], selectedId ?? ''])
       }
     }
-    // MapLibre only accepts sources and layers after the style has loaded.
-    if (instance.isStyleLoaded()) draw()
-    else instance.once('load', draw)
-  }, [layers, zones, visible, selectedId])
+    draw()
+  }, [ready, layers, zones, visible, selectedId])
 
   return <div ref={container} className="map" data-testid="map" />
 }

@@ -12,7 +12,7 @@ interface Props {
 export function LayerPanel({ health, layers, error, visible, onToggle }: Props) {
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
   return (
-    <aside className="panel">
+    <aside className="panel layers-panel">
       <h1>Land Check</h1>
       <p className="lede">Pilot: Pechea, Galați County. Screening only.</p>
 

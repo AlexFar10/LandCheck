@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { getHealth, getLayers, getZones } from './api'
+import { getHealth, getLayers, getZones, getZone } from './api'
 import { LayerPanel } from './LayerPanel'
+import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
-import type { Health, Layer, Zone } from './types'
+import type { Evidence, Health, Layer, Zone } from './types'
 import { bboxOf } from './geo'
 
 export default function App() {
@@ -12,6 +13,8 @@ export default function App() {
   const [zones, setZones] = useState<Record<string, Zone[]>>({})
   const [visible, setVisible] = useState<Record<string, boolean>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
+  const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -44,18 +47,32 @@ export default function App() {
     }
   }, [])
 
-  const toggleLayer = (id: string) =>
-  setVisible((prev) => ({ ...prev, [id]: !prev[id] }))
-  
+  useEffect(() => {
+    if (selectedId === null) {
+      setEvidence({ status: 'idle' })
+      return
+    }
+    let cancelled = false
+    setEvidence({ status: 'loading' })
+    getZone(selectedId)
+      .then((zone) => {
+        if (!cancelled) setEvidence({ status: 'loaded', zone })
+      })
+      .catch(() => {
+        if (!cancelled) setEvidence({ status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedId, retryCount])
+
+  const toggleLayer = (id: string) => {
+    setVisible((prev) => ({ ...prev, [id]: !prev[id] }))
+    if (zones[id]?.some((zone) => String(zone.id) === selectedId)) setSelectedId(null)
+  }
+
   return (
     <div className="app">
-      <MapView
-        layers={layers ?? []}
-        zones={zones}
-        visible={visible}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-      />      
       <LayerPanel
         health={health}
         layers={layers}
@@ -63,6 +80,14 @@ export default function App() {
         visible={visible}
         onToggle={toggleLayer}
       />
+      <MapView
+        layers={layers ?? []}
+        zones={zones}
+        visible={visible}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+      />
+      <EvidencePanel evidence={evidence} onRetry={() => setRetryCount((n) => n + 1)} />
     </div>
   )
 }

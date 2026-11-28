@@ -21,8 +21,7 @@ const layersBody = {
       limitations: ['Sample data.'],
       legend: [],
       feature_count: 2,
-      coverage: { type: 'Polygon', coordinates: [] },
-      method_version: 'fixture-0',
+      coverage: { type: 'Polygon', coordinates: [[[27.72, 45.58], [27.88, 45.58], [27.88, 45.68], [27.72, 45.58]]] },      method_version: 'fixture-0',
       dataset_version: 'fixture-0',
       sample: true,
     },
@@ -39,9 +38,12 @@ afterEach(() => {
 
 describe('App', () => {
   it('loads layers from GET /api/v1/layers and labels them as sample data', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
-      String(input).endsWith('/api/v1/layers') ? json(layersBody) : json({}, 404),
-    )
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/layers')) return json(layersBody)
+      if (url.includes('/api/v1/zones?')) return json({ type: 'FeatureCollection', coverage: [], features: [] })
+      return json({}, 404)
+    })
     vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)

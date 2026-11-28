@@ -11,6 +11,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [zones, setZones] = useState<Record<string, Zone[]>>({})
   const [visible, setVisible] = useState<Record<string, boolean>>({})
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -45,10 +46,16 @@ export default function App() {
 
   const toggleLayer = (id: string) =>
   setVisible((prev) => ({ ...prev, [id]: !prev[id] }))
-
+  
   return (
     <div className="app">
-      <MapView layers={layers ?? []} zones={zones} visible={visible} />
+      <MapView
+        layers={layers ?? []}
+        zones={zones}
+        visible={visible}
+        selectedId={selectedId}
+        onSelect={setSelectedId}
+      />      
       <LayerPanel
         health={health}
         layers={layers}

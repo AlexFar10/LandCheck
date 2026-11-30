@@ -4,6 +4,10 @@
 # Stage 1: CI. Its output appears in the Coolify build log.
 FROM python:3.12-slim AS ci
 WORKDIR /app
+# The rasterio wheel needs libexpat, which the slim image leaves out.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml ./
 COPY landcheck ./landcheck
 COPY config ./config
@@ -13,6 +17,7 @@ RUN set -e; \
     echo "===== CI: lint ====="; \
     ruff check --no-cache --select E9,F .; \
     echo "===== CI: tests ====="; \
+    python -c "import rasterio"; \
     python -m pytest -q -p no:cacheprovider; \
     echo "===== CI: passed ====="; \
     touch /tmp/ci-passed

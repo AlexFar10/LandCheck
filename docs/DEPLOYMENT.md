@@ -22,13 +22,13 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 flowchart LR
     A[Feature branch] -->|PR + CI| B[dev]
     B -->|Auto-deploy| C[Staging on Coolify]
-    B -->|Reviewed PR + CI| D[main]
+    B -->|CI passes on dev| D[main]
     D -->|Auto-deploy| E[Production on Coolify]
 ```
 
 The app ships as **one Docker container**. FastAPI serves the API and the built React frontend on port 3000. Coolify builds the container, and its Traefik proxy sends visitors to it.
 
-Branch protection is what makes auto-deploy safe: code reaches `main` only through a reviewed PR with passing CI.
+Every push to `dev` runs CI. If all checks pass, the `Promote dev to main` job fast-forwards `main` to that same commit. **A merge into `dev` is therefore a production release when Auto Deploy is on for production.** If any check fails, `main` does not move. Set the repository variable `PROMOTE_PAUSED` to `true` to stop promotion, for example during the release freeze. A hotfix merged into `main` must also be merged into `dev`, or the next promotion fails.
 
 Lint and tests also run **inside the Docker build**, so their results appear in each Coolify deployment log. If they fail, the image is not built and that deployment stops.
 

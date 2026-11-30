@@ -159,3 +159,36 @@ jobs:
               *) echo "::error::A required CI job did not pass."; exit 1 ;;
             esac
           done
+
+  # Moves main to the exact dev commit that just passed. Fast-forward only, so what was
+  # tested is what production builds. Set the repository variable PROMOTE_PAUSED to true
+  # to stop it, for example during the release freeze.
+  promote-main:
+    name: Promote dev to main
+    needs: ci-passed
+    if: >-
+      ${{ !cancelled()
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/dev'
+      && needs.ci-passed.result == 'success'
+      && vars.PROMOTE_PAUSED != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fast-forward main to the tested commit
+        run: |
+          git fetch origin main
+          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "main already contains $GITHUB_SHA."
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor FETCH_HEAD "$GITHUB_SHA"; then
+            echo "::error::main has commits that dev does not. Merge main into dev first."
+            exit 1
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/main"

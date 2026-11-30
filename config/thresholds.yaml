@@ -1,6 +1,6 @@
 # Versioned thresholds. Change values here, not in code, and bump the version.
 # All values below are PLACEHOLDERS to be decided and validated by each module owner.
-version: "0.1"
+version: "0.2"
 
 s2:
   min_clear_fraction: 0.8      # date kept if >= 80% of parcel+buffer is clear
@@ -11,6 +11,19 @@ flood:
   jrc_permanent_occurrence: 50 # % above which a pixel counts as permanent water
   max_slope_deg: 5
   max_hand_m: 15
+  # Sentinel-1 flood extent (landcheck/processing/s1_flood.py, docs/S1_FLOOD_METHOD.md).
+  # status: unvalidated. No value below has been checked against ground truth. Each one is a
+  # first guess taken from the literature or a default, and the first comparison with CEMS
+  # (Sentinel-1 based, so not independent) cannot validate them. Never present them as validated.
+  s1:
+    status: unvalidated
+    method: change_detection   # or: threshold (event image only)
+    speckle_filter: lee        # in linear power, nodata pixels never enter the statistics
+    speckle_window_px: 5       # 5 x 5 pixels = 50 m x 50 m at 10 m
+    speckle_enl: 4.4           # assumed equivalent number of looks of a GRDH scene
+    change_db: -3              # event minus before, in dB; water must drop by at least this
+    min_patch_ha: 0.5          # patches smaller than this are removed (50 pixels at 10 m)
+    max_nodata_share: 0.1      # fail if more of the scene is nodata than this
 
 ground:
   min_points: 3

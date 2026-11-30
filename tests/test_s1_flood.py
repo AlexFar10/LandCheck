@@ -1,0 +1,163 @@
+"""Sentinel-1 flood extent (issue #25): reads fail loudly, nodata is never filled, areas are metric."""
+
+import numpy as np
+import pytest
+
+rasterio = pytest.importorskip("rasterio")
+pytest.importorskip("scipy")
+from rasterio.transform import from_origin
+
+from landcheck.core.config import thresholds
+from landcheck.processing import s1_flood as s1
+
+T = from_origin(550000, 5050000, 10, 10)
+
+
+def write_vv(path, arr, crs="EPSG:32635", desc="VV", transform=T):
+    with rasterio.open(path, "w", driver="GTiff", height=arr.shape[0], width=arr.shape[1], count=1,
+                       dtype="float64", crs=crs, transform=transform) as d:
+        d.write(arr, 1)
+        d.set_band_description(1, desc)
+
+
+def write_jrc(path, arr, transform=T):
+    with rasterio.open(path, "w", driver="GTiff", height=arr.shape[0], width=arr.shape[1], count=1,
+                       dtype="uint8", crs="EPSG:32635", transform=transform, nodata=255) as d:
+        d.write(arr, 1)
+
+
+def scenes(tmp_path, size=60):
+    rng = np.random.default_rng(1)
+    before = rng.normal(-9, 0.5, (size, size))
+    event = before.copy()
+    event[10:40, 10:40] = rng.normal(-24, 0.5, (30, 30))  # new water, 900 px = 9 ha
+    event[50:56, 50:56] = -24  # 36 px = 0.36 ha, below the minimum patch
+    write_vv(tmp_path / "b.tif", before)
+    write_vv(tmp_path / "e.tif", event)
+    write_jrc(tmp_path / "j.tif", np.zeros((size, size), "uint8"))
+    return tmp_path
+
+
+def test_config_marks_s1_unvalidated():
+    cfg = thresholds()
+    assert cfg["flood"]["s1"]["status"] == "unvalidated"
+    assert cfg["version"] != "0.1"
+
+
+def test_config_status_must_stay_unvalidated(monkeypatch):
+    cfg = thresholds()
+    bad = {**cfg, "flood": {**cfg["flood"], "s1": {**cfg["flood"]["s1"], "status": "validated"}}}
+    monkeypatch.setattr(s1, "thresholds", lambda: bad)
+    with pytest.raises(s1.S1FloodError, match="unvalidated"):
+        s1.Params.from_config()
+
+
+def test_wrong_crs_fails(tmp_path):
+    write_vv(tmp_path / "x.tif", np.zeros((5, 5)), crs="EPSG:4326", transform=from_origin(27, 45, 0.0001, 0.0001))
+    with pytest.raises(s1.S1FloodError, match="CRS"):
+        s1.read_vv(tmp_path / "x.tif", 0.1)
+
+
+def test_wrong_band_fails(tmp_path):
+    write_vv(tmp_path / "x.tif", np.zeros((5, 5)), desc="VH")
+    with pytest.raises(s1.S1FloodError, match="VV"):
+        s1.read_vv(tmp_path / "x.tif", 0.1)
+
+
+def test_too_much_nodata_fails(tmp_path):
+    a = np.full((10, 10), -10.0)
+    a[:5] = np.nan
+    write_vv(tmp_path / "x.tif", a)
+    with pytest.raises(s1.S1FloodError, match="nodata"):
+        s1.read_vv(tmp_path / "x.tif", 0.1)
+
+
+def test_infinite_values_fail(tmp_path):
+    a = np.full((10, 10), -10.0)
+    a[0, 0] = -np.inf
+    write_vv(tmp_path / "x.tif", a)
+    with pytest.raises(s1.S1FloodError, match="infinite"):
+        s1.read_vv(tmp_path / "x.tif", 0.5)
+
+
+def test_nodata_is_kept_not_filled(tmp_path):
+    a = np.full((20, 20), -10.0)
+    a[0, :3] = np.nan
+    write_vv(tmp_path / "x.tif", a)
+    sc = s1.read_vv(tmp_path / "x.tif", 0.1)
+    assert np.isnan(sc.db[0, :3]).all() and not sc.valid[0, :3].any()
+    f = s1.lee_filter(sc.db, sc.valid, 5, 4.4)
+    assert np.isnan(f[0, :3]).all()  # still nodata after the filter
+    assert np.isfinite(f[1:, :]).all()
+
+
+def test_lee_reduces_noise_keeps_edge():
+    rng = np.random.default_rng(0)
+    clean = np.where(np.arange(100)[None, :] < 50, -9.0, -22.0) * np.ones((100, 1))
+    noisy = 10 * np.log10(10 ** (clean / 10) * rng.gamma(4.4, 1 / 4.4, clean.shape))
+    valid = np.ones(clean.shape, bool)
+    f = s1.lee_filter(noisy, valid, 5, 4.4)
+    assert f[:, :45].std() < noisy[:, :45].std() * 0.7
+    assert f[:, 55:].mean() < -18 < f[:, :45].mean()
+
+
+def test_pipeline_finds_water_and_measures_in_utm(tmp_path):
+    d = scenes(tmp_path)
+    r = s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+    assert r["validated"] is False
+    # 30 x 30 px of 10 m = 9 ha, the 0.36 ha speck is removed, the filter pulls the edge in by a pixel
+    assert 7 <= r["final_area_ha"] <= 9.5
+    assert r["final_polygons"] == 1
+    assert r["area_ha"]["after_small_patch_removal"] < r["area_ha"]["detected"]
+    with rasterio.open(tmp_path / "out" / "s1_flood_mask_2024-09-14.tif") as m:
+        assert m.crs.to_string() == "EPSG:32635" and m.nodata == 255
+
+
+def test_permanent_water_is_masked(tmp_path):
+    d = scenes(tmp_path)
+    jrc = np.zeros((60, 60), "uint8")
+    jrc[:, :25] = 80  # left part of the new water is permanent
+    write_jrc(d / "j.tif", jrc)
+    r = s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+    assert r["final_area_ha"] < 5.5
+
+
+def test_jrc_hole_fails_loudly(tmp_path):
+    d = scenes(tmp_path)
+    jrc = np.zeros((60, 60), "uint8")
+    jrc[0:5, 0:5] = 255
+    write_jrc(d / "j.tif", jrc)
+    with pytest.raises(s1.S1FloodError, match="JRC has no data"):
+        s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+
+
+def test_jrc_smaller_than_scene_fails(tmp_path):
+    d = scenes(tmp_path)
+    write_jrc(d / "j.tif", np.zeros((30, 30), "uint8"))
+    with pytest.raises(s1.S1FloodError, match="JRC has no data"):
+        s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+
+
+def test_dark_in_both_scenes_is_not_new_water(tmp_path):
+    d = scenes(tmp_path)
+    before = rasterio.open(d / "b.tif").read(1)
+    before[10:40, 10:40] = -24  # already dark before: not a flood by change detection
+    write_vv(d / "b.tif", before)
+    r = s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+    assert r["final_area_ha"] == 0
+    assert r["area_ha_threshold_only_method"] > 7
+
+
+def test_nodata_pixels_are_not_dry_in_the_mask(tmp_path):
+    d = scenes(tmp_path)
+    e = rasterio.open(d / "e.tif").read(1)
+    e[0, :4] = np.nan
+    write_vv(d / "e.tif", e)
+    s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+    with rasterio.open(tmp_path / "out" / "s1_flood_mask_2024-09-14.tif") as m:
+        assert (m.read(1)[0, :4] == 255).all()
+
+
+def test_otsu_splits_two_modes():
+    x = np.r_[np.full(500, -22.0), np.full(500, -8.0)] + np.random.default_rng(0).normal(0, 0.3, 1000)
+    assert -22 < s1.otsu(x) < -8

@@ -82,7 +82,7 @@ Câte un set de teste pentru fiecare fișier. La final: 78 de teste trec. Commit
 **Rol:** transformă cele trei arhive CEMS în datasetul pe care îl citește API-ul.
 
 **Intrare:** `data/cems/EMSR758_AOI03_*.zip` (3 fișiere).
-**Ieșire:** `datasets/pilot-pechea/v1/` cu `manifest.json`, `coverage.geojson` și `layers/<layer_id>.geojson` (3 straturi), plus raportul `datasets/pilot-pechea/v1.ingest.json`.
+**Ieșire:** `datasets/pilot-pechea/v1/` cu `manifest.json`, `coverage.geojson` și `layers/<layer_id>.geojson` (3 straturi). Sumele de control, reparările de geometrie și ariile înainte și după sunt în `manifest.json`, după formatul din `docs/LAYER_FORMAT.md`.
 
 **Pașii, în ordine:**
 1. Verifică mărimea și suma de control a fiecărei arhive față de valorile din PRD (7.3). Dacă una e greșită, oprește tot, înainte să scrie ceva.
@@ -91,12 +91,12 @@ Câte un set de teste pentru fiecare fișier. La final: 78 de teste trec. Commit
 4. Calculează suprafața în EPSG:32635.
 5. Acoperirea fiecărui strat = zona cerută ∩ zona văzută de satelit.
 6. Rotunjește coordonatele la ~0,1 m, orientează inelele conform RFC 7946 și dă fiecărui poligon un **ID calculat din forma lui** (`<layer_id>-<12 caractere hash>`). Aceeași formă dă mereu același ID.
-7. Scrie fișierele, apoi hash-ul fiecărui fișier în raport.
+7. Scrie fișierele cu `write_dataset`, care pune hash-ul fiecărui fișier în manifest.
 
 **Reguli:**
 - Refuză să scrie peste un folder existent. Versiunile de dataset sunt imuabile; o schimbare înseamnă o versiune nouă.
 - Numărul de poligoane se verifică față de PRD (108, 131, 237).
-- Raportul stă în afara folderului `v1`, pentru că API-ul refuză fișierele în plus din dataset.
+- Reparările și ariile sunt în manifest (`invalid_geometries_repaired`, `area_ha_*`, `provenance`).
 
 **Rulare:**
 ```
@@ -209,7 +209,6 @@ Testele care au nevoie de fișiere mari din afara git (arhivele CEMS, rasterul N
 data/                      date brute, în afara git (CEMS, EGMS, NDVI, s1, s2 etc.)
 datasets/pilot-pechea/
 ├── v1/                    inundația CEMS (citită de API): manifest, coverage, 3 straturi
-├── v1.ingest.json         raportul ingest-ului CEMS (sume de control, reparări)
 ├── context/               ploaie, relief, JRC (+ README cu sursele)
 └── ground/                punctele EGMS din zonă (+ raportul ingest-ului)
 landcheck/ingest/          scripturile care fac datasetul (cems.py, egms.py)

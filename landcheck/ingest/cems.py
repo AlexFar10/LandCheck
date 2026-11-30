@@ -5,8 +5,8 @@ Usage:
 
 Reads three pinned ZIP packages, checks their SHA-256, repairs invalid geometries, measures
 areas in EPSG:32635 and writes manifest.json, coverage.geojson and layers/<layer_id>.geojson
-in the exact shape that landcheck.api.dataset loads. Provenance (checksums, repair counts,
-areas) goes to a separate report file, because the API loader rejects extra files.
+in the shared layer format (docs/LAYER_FORMAT.md) that landcheck.api.dataset loads. Provenance
+(package checksums, repair counts, areas before and after repair) is recorded in the manifest.
 """
 
 import argparse
@@ -27,6 +27,8 @@ from shapely.geometry import mapping
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
+
+from landcheck.dataset_files import LayerFiles, write_dataset
 
 METHOD_VERSION = "cems-ingest-0.1"
 DATASET_ID = "pilot-pechea"
@@ -197,10 +199,6 @@ def geojson_geometry(geom: BaseGeometry) -> dict[str, Any]:
     return mapping(geom)
 
 
-def dumps(obj: Any) -> str:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
-
-
 def layer_meta(spec: LayerSpec) -> dict[str, Any]:
     return {
         "layer_id": spec.layer_id,
@@ -236,17 +234,17 @@ def git_commit() -> str:
         return "unknown"
 
 
-def run(raw_dir: Path, out_dir: Path, report_path: Path | None = None) -> dict[str, Any]:
+def run(raw_dir: Path, out_dir: Path, created_at: datetime | None = None,
+        code_commit: str | None = None) -> dict[str, Any]:
+    """Write a new dataset version and return the manifest. `created_at` and `code_commit`
+    can be fixed to get a byte-identical manifest on a second run."""
     if out_dir.exists():
         raise IngestError(f"{out_dir} already exists. Dataset versions are immutable: use a new version.")
 
     # Verify every package first, so nothing is written if any checksum is wrong.
     packages = {spec.layer_id: verify_package(raw_dir, spec) for spec in LAYERS}
 
-    zones_by_layer: dict[str, list[dict[str, Any]]] = {}
-    coverage_features: list[dict[str, Any]] = []
-    report_layers: list[dict[str, Any]] = []
-
+    files: list[LayerFiles] = []
     for spec in LAYERS:
         with tempfile.TemporaryDirectory() as tmp:
             with zipfile.ZipFile(packages[spec.layer_id]) as z:
@@ -283,82 +281,53 @@ def run(raw_dir: Path, out_dir: Path, report_path: Path | None = None) -> dict[s
             "dataset_version": DATASET_VERSION,
             "sample": False,
         }
-        zones_by_layer[spec.layer_id] = [
-            {
-                "type": "Feature",
-                "id": fid,
-                "geometry": geojson_geometry(g),
-                "properties": dict(props_base),
-            }
-            for fid, g in keyed
-        ]
-        coverage_features.append(
-            {
-                "type": "Feature",
-                "id": spec.layer_id,
-                "geometry": geojson_geometry(coverage),
-                "properties": {"layer_id": spec.layer_id},
-            }
-        )
-        report_layers.append(
-            {
-                "layer_id": spec.layer_id,
-                "observation_date": spec.observation_date,
-                "acquired_at_as_published": spec.acquired_at,
-                "sensor": spec.sensor,
-                "source_package": spec.package,
-                "source_package_sha256": spec.sha256,
-                "source_layer": "observedEventA",
+        meta = {
+            **layer_meta(spec),
+            "acquired_at_as_published": spec.acquired_at,
+            "source_package": spec.package,
+            "source_package_sha256": spec.sha256,
+            "source_layer": "observedEventA",
+            "invalid_geometries_repaired": stats["invalid_geometries_repaired"],
+            "area_ha_before_repair": stats["area_ha_before_repair"],
+            "area_ha_after_repair": stats["area_ha_after_repair"],
+            "provenance": {
+                "feature_count_source": stats["feature_count_source"],
+                "dropped_empty": stats["dropped_empty"],
+                "area_ha_published_column": stats["area_ha_published_column"],
                 "coverage_area_ha": round(area_ha(gpd.GeoSeries([coverage], crs="EPSG:4326")), 2),
-                **stats,
-            }
-        )
+            },
+        }
+        files.append(LayerFiles(
+            meta=meta,
+            coverage=geojson_geometry(coverage),
+            features=[
+                {"type": "Feature", "id": fid, "geometry": geojson_geometry(g),
+                 "properties": dict(props_base)}
+                for fid, g in keyed
+            ],
+        ))
 
     # Write only after everything has been checked.
-    (out_dir / "layers").mkdir(parents=True)
-    manifest = {
+    created = (created_at or datetime.now(timezone.utc)).isoformat(timespec="seconds")
+    write_dataset(out_dir, {
         "dataset_id": DATASET_ID,
         "dataset_version": DATASET_VERSION,
         "method_version": METHOD_VERSION,
         "sample": False,
-        "layers": [layer_meta(s) for s in LAYERS],
-    }
-    (out_dir / "manifest.json").write_text(dumps(manifest), encoding="utf-8")
-    (out_dir / "coverage.geojson").write_text(
-        dumps({"type": "FeatureCollection", "features": coverage_features}), encoding="utf-8"
-    )
-    for entry in report_layers:
-        lid = entry["layer_id"]
-        path = out_dir / "layers" / f"{lid}.geojson"
-        path.write_text(
-            dumps({"type": "FeatureCollection", "features": zones_by_layer[lid]}), encoding="utf-8"
-        )
-        entry["output_sha256"] = sha256_file(path)
-
-    report = {
-        "dataset_id": DATASET_ID,
-        "dataset_version": DATASET_VERSION,
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "code_commit": git_commit(),
-        "method_version": METHOD_VERSION,
+        "created_at": created,
+        "code_commit": code_commit or git_commit(),
         "pilot_crs_metric": METRIC_CRS,
-        "manifest_sha256": sha256_file(out_dir / "manifest.json"),
-        "coverage_sha256": sha256_file(out_dir / "coverage.geojson"),
-        "layers": report_layers,
-    }
-    report_path = report_path or out_dir.with_name(out_dir.name + ".ingest.json")
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return report
+    }, files)
+    return json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--raw", type=Path, required=True, help="folder with the three CEMS ZIPs")
     p.add_argument("--out", type=Path, required=True, help="new dataset folder, e.g. datasets/pilot-pechea/v1")
-    p.add_argument("--report", type=Path, help="where to write the ingest report (default: next to --out)")
     args = p.parse_args(argv)
     try:
-        report = run(args.raw, args.out, args.report)
+        report = run(args.raw, args.out)
     except IngestError as e:
         print(f"INGEST FAILED: {e}", file=sys.stderr)
         return 1

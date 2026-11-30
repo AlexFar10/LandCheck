@@ -82,7 +82,7 @@ One set of tests per file. At the end, 78 tests pass. Local commits on `feature/
 **Role:** turns the three CEMS archives into the dataset the API reads.
 
 **Input:** `data/cems/EMSR758_AOI03_*.zip` (3 files).
-**Output:** `datasets/pilot-pechea/v1/` with `manifest.json`, `coverage.geojson` and `layers/<layer_id>.geojson` (3 layers), plus the report `datasets/pilot-pechea/v1.ingest.json`.
+**Output:** `datasets/pilot-pechea/v1/` with `manifest.json`, `coverage.geojson` and `layers/<layer_id>.geojson` (3 layers). Checksums, geometry repair counts and areas before and after repair are in `manifest.json`, following `docs/LAYER_FORMAT.md`.
 
 **Steps, in order:**
 1. Checks the size and SHA-256 checksum of each archive against the values in the PRD (7.3). If one is wrong, it stops before writing anything.
@@ -91,12 +91,12 @@ One set of tests per file. At the end, 78 tests pass. Local commits on `feature/
 4. Computes the area in EPSG:32635.
 5. The coverage of each layer = requested area ∩ area seen by the satellite.
 6. Snaps coordinates to about 0.1 m, orients rings per RFC 7946, and gives each polygon an **ID computed from its shape** (`<layer_id>-<12-character hash>`). The same shape always gets the same ID.
-7. Writes the files, then the hash of each file into the report.
+7. Writes the files with `write_dataset`, which puts the hash of each file into the manifest.
 
 **Rules:**
 - Refuses to write over an existing folder. Dataset versions are immutable; a change means a new version.
 - The polygon count is checked against the PRD (108, 131, 237).
-- The report lives outside the `v1` folder, because the API rejects extra files in a dataset.
+- The repair counts and areas are in the manifest (`invalid_geometries_repaired`, `area_ha_*`, `provenance`).
 
 **Run:**
 ```
@@ -209,7 +209,6 @@ Tests that need large files outside git (the CEMS archives, the NDVI raster) **s
 data/                      raw data, outside git (CEMS, EGMS, NDVI, s1, s2, etc.)
 datasets/pilot-pechea/
 ├── v1/                    CEMS floods (read by the API): manifest, coverage, 3 layers
-├── v1.ingest.json         report of the CEMS ingest (checksums, repairs)
 ├── context/               rain, terrain, JRC (+ README with the sources)
 └── ground/                EGMS points in the zone (+ the ingest report)
 landcheck/ingest/          scripts that build the dataset (cems.py, egms.py)
@@ -225,7 +224,7 @@ tests/                     the tests
 | Level for floods | Unknown; overlap is reported as `observed` with the overlap share | Risk classes need a documented method (PRD 8.1 rule 2); no polygon is `not_observed`, never low risk |
 | Context (rain, terrain, JRC) | Facts only, never changes the level | Avoids an artificial combined score |
 | JRC | Included, although CEMS already separates permanent water | Cheap to add and useful as a warning |
-| Ingest report | Separate file, outside the dataset | The API rejects extra files |
+| CEMS provenance | In `manifest.json` | The shared layer format (#23) has fields for it |
 | Data in git | The clean dataset and the small context (~6 MB). Rasters with `git add -f` | `.gitignore` ignores `*.tif` |
 | Terms of use | The data are treated as open | The PRD asks for confirmation (D-03), to be mentioned in the PR |
 

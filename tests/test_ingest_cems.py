@@ -1,6 +1,7 @@
 """Tests for the CEMS ingest (PRD Section 7.5)."""
 
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -45,8 +46,9 @@ def test_wrong_checksum_fails_loudly(tmp_path):
 @needs_raw
 def test_ingest_output_loads_in_api_and_is_byte_identical(tmp_path):
     first, second = tmp_path / "a" / "v1", tmp_path / "b" / "v1"
-    cems.run(RAW, first)
-    cems.run(RAW, second)
+    fixed = dict(created_at=datetime(2026, 11, 25, tzinfo=timezone.utc), code_commit="test")
+    cems.run(RAW, first, **fixed)
+    cems.run(RAW, second, **fixed)
 
     ds = load_dataset(first)  # strict loader: any inconsistency raises
     counts = {lid: len(layer.zones) for lid, layer in ds.layers.items()}
@@ -77,3 +79,39 @@ def test_tampered_package_writes_nothing(tmp_path):
     with pytest.raises(cems.IngestError):
         cems.run(raw, out)
     assert not out.exists()
+
+
+def test_run_writes_shared_format_with_provenance_in_manifest(tmp_path, monkeypatch):
+    """Synthetic inputs: the output loads in the strict loader and the manifest holds the provenance."""
+    import dataclasses
+    import zipfile
+
+    import geopandas as gpd
+
+    spec = dataclasses.replace(cems.LAYERS[0], expected_features=2)
+    monkeypatch.setattr(cems, "LAYERS", (spec,))
+    zip_path = tmp_path / "raw" / spec.package
+    zip_path.parent.mkdir()
+    with zipfile.ZipFile(zip_path, "w"):
+        pass
+    monkeypatch.setattr(cems, "verify_package", lambda raw, s: zip_path)
+
+    bowtie = Polygon([(27.8, 45.6), (27.81, 45.61), (27.81, 45.6), (27.8, 45.61)])
+    square = Polygon([(27.82, 45.6), (27.83, 45.6), (27.83, 45.61), (27.82, 45.61)])
+    aoi = Polygon([(27.7, 45.5), (27.9, 45.5), (27.9, 45.7), (27.7, 45.7)])
+
+    def fake_read(_dir, kind):
+        geoms = [bowtie, square] if kind == "observedEventA" else [aoi]
+        return gpd.GeoDataFrame({"area": [1.0] * len(geoms)}, geometry=geoms, crs="EPSG:4326")
+
+    monkeypatch.setattr(cems, "read_source_layer", fake_read)
+    out = tmp_path / "v1"
+    manifest = cems.run(tmp_path / "raw", out)
+
+    layer = manifest["layers"][0]
+    assert layer["invalid_geometries_repaired"] == 1
+    assert layer["area_ha_before_repair"] is not None and layer["area_ha_after_repair"] is not None
+    assert layer["source_package_sha256"] == spec.sha256
+    assert "area_ha_published_column" in layer["provenance"]
+    assert not out.with_name("v1.ingest.json").exists()
+    assert load_dataset(out).layers[spec.layer_id].zones

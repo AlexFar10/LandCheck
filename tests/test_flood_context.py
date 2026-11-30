@@ -104,7 +104,7 @@ def test_missing_files_give_empty_context(tmp_path):
     assert fc.describe(_parcel(), date(2024, 9, 15), tmp_path) == {}
 
 
-def test_flood_result_gets_rain_sentence_and_context_but_same_level(tmp_path):
+def test_flood_result_gets_rain_sentence_and_context_but_same_status(tmp_path):
     p = make_parcel(box(27.806, 45.606, 27.808, 45.608))
     ctx = tmp_path / "ctx"
     ctx.mkdir()
@@ -112,5 +112,5 @@ def test_flood_result_gets_rain_sentence_and_context_but_same_level(tmp_path):
     root = tmp_path / "ds"
     root.mkdir()
     r = flood.flood_history(p, _dataset(root), ctx)
-    assert r.level == "High" and "Rain in the 5 days" in r.summary
+    assert r.coverage_status == "observed" and r.level == "Unknown" and "Rain in the 5 days" in r.summary
     assert r.details["context"]["rain"]["total_mm"] == 50.0

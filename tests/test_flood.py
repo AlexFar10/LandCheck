@@ -31,34 +31,37 @@ def _dataset(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_parcel_inside_flooded_zone_is_high(tmp_path):
+def test_parcel_inside_flooded_zone_is_observed_with_share(tmp_path):
     root = _dataset(tmp_path)
     r = flood.flood_history(make_parcel(box(27.806, 45.606, 27.808, 45.608)), root)
-    assert r.level == "High" and r.value == 100.0 and r.unit == "% of parcel"
+    assert r.coverage_status == "observed" and r.level == "Unknown"
+    assert r.value == 100.0 and r.unit == "% of parcel" and "Flooding observed on 2024-09-15" in r.summary
     assert r.sources[0].item_id == "t_layer"
 
 
 def test_parcel_half_in_zone_reports_partial_share(tmp_path):
     root = _dataset(tmp_path)
     r = flood.flood_history(make_parcel(box(27.8095, 45.606, 27.8105, 45.608)), root)
-    assert r.level == "High" and 45 < r.value < 55
+    assert r.coverage_status == "observed" and r.level == "Unknown" and 45 < r.value < 55
 
 
-def test_covered_but_not_flooded_is_unknown_not_low(tmp_path):
+def test_covered_but_not_flooded_is_not_observed_not_low(tmp_path):
     root = _dataset(tmp_path)
     r = flood.flood_history(make_parcel(box(27.815, 45.615, 27.816, 45.616)), root)
-    assert r.level == "Unknown" and "not mean" in r.summary and r.sources
+    assert r.coverage_status == "not_observed" and r.level == "Unknown"
+    assert "not mean" in r.summary and r.sources
 
 
 def test_outside_coverage_is_no_coverage(tmp_path):
     root = _dataset(tmp_path)
     r = flood.flood_history(make_parcel(box(21.22, 45.75, 21.23, 45.755)), root)
-    assert r.level == "Unknown" and r.summary.startswith("No coverage") and not r.sources
+    assert r.coverage_status == "no_coverage" and r.level == "Unknown"
+    assert r.summary.startswith("No coverage") and not r.sources
 
 
 def test_missing_dataset_is_no_coverage(tmp_path):
     r = flood.flood_history(make_parcel(box(27.8, 45.6, 27.801, 45.601)), tmp_path / "nope")
-    assert r.level == "Unknown"
+    assert r.level == "Unknown" and r.coverage_status == "no_coverage"
 
 
 def test_module_returns_both_risks_and_pipeline_still_works():
@@ -67,10 +70,10 @@ def test_module_returns_both_risks_and_pipeline_still_works():
 
 
 @pytest.mark.skipif(not REAL.is_dir(), reason="pilot dataset not generated")
-def test_real_pilot_dataset_flags_a_parcel_on_a_mapped_polygon():
+def test_real_pilot_dataset_observes_a_parcel_on_a_mapped_polygon():
     flood._load.cache_clear()
     fc = json.loads((REAL / "layers" / "flood_emsr758_aoi03_del_v1.geojson").read_text())
     inside = shape(fc["features"][0]["geometry"]).representative_point()
     parcel = make_parcel(box(inside.x - 1e-5, inside.y - 1e-5, inside.x + 1e-5, inside.y + 1e-5))
     r = flood.flood_history(parcel, REAL)
-    assert r.level == "High" and r.value and r.value > 0
+    assert r.coverage_status == "observed" and r.value and r.value > 0

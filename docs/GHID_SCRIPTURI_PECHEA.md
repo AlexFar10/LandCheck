@@ -49,7 +49,7 @@ rezultat în formatul comun (ModuleResult): nivel, valoare, încredere, text, su
 Cele trei arhive CEMS au fost verificate (sumă de control SHA-256, fixată în PRD), citite, curățate și scrise în formatul pe care îl cere API-ul. Rezultat: 108, 131 și 237 de poligoane, cu 1, 2 și 63 de geometrii reparate. Suprafețele (1078,6, 866,7 și 427,4 ha) se potrivesc cu PRD.
 
 ### Pasul 2. Modulul de inundație (`modules/flood.py`)
-Parcela se compară cu cele trei straturi. Există trei rezultate posibile: suprapunere (High), în zona pozei dar fără poligon (Unknown, „nu înseamnă că e sigur”) sau în afara pozei (No coverage).
+Parcela se compară cu cele trei straturi. Există trei rezultate posibile: suprapunere (`observed`, cu procentul din parcelă), în zona pozei dar fără poligon (`not_observed`, „nu înseamnă că e sigur”) sau în afara pozei (No coverage).
 
 ### Pasul 3. Folosirea terenului (`modules/landuse.py`)
 Citește NDVI-ul de vară pe fiecare an din `pechea_ndvi_vara_2018_2025.tif`. Nu clasifică terenul, fiindcă o valoare pe vară nu ajunge pentru asta.
@@ -114,9 +114,9 @@ python -m landcheck.ingest.cems --raw data/cems --out datasets/pilot-pechea/v1
 - Suprapunere ≥ 1 m² → `observed`. Acoperit dar fără suprapunere → `not_observed`. În afara pozei → `no_coverage`.
 
 **Rezultatul final:**
-- Cel puțin un strat cu inundație: nivel **High**, valoarea = cel mai mare procent din parcelă, încredere High dacă parcela e acoperită complet de poze, altfel Medium. Textul spune data, senzorul și că e o singură imagine, nu vârful inundației.
-- Parcelă acoperită, dar fără poligon: **Unknown** și textul „nu înseamnă că terenul e sigur”.
-- Nicio imagine nu acoperă parcela sau datasetul lipsește: **Unknown**, „No coverage”.
+- Cel puțin un strat cu inundație: `coverage_status` **observed** (nivelul rămâne Unknown, fără metodă documentată), valoarea = cel mai mare procent din parcelă, încredere High dacă parcela e acoperită complet de poze, altfel Medium. Textul spune data, senzorul și că e o singură imagine, nu vârful inundației.
+- Parcelă acoperită, dar fără poligon: `coverage_status` **not_observed** și textul „nu înseamnă că terenul e sigur”.
+- Nicio imagine nu acoperă parcela sau datasetul lipsește: `coverage_status` **no_coverage**, „No coverage”.
 
 ### 3.3 `landcheck/modules/flood_context.py`
 
@@ -195,7 +195,7 @@ python -m landcheck.ingest.egms --raw data/egms \
 | Fișier | Ce verifică |
 |---|---|
 | `test_ingest_cems.py` | Poligon invalid reparat; ID stabil; checksum greșit oprește; datasetul se încarcă în API; două rulări dau fișiere identice; refuză suprascrierea; nimic scris dacă o arhivă e alterată |
-| `test_flood.py` | Parcelă în zonă inundată = High; parțial în zonă = procent; acoperită fără poligon = Unknown; în afara pozei = No coverage; dataset lipsă; un test pe datele reale |
+| `test_flood.py` | Parcelă în zonă inundată = observed cu procent; parțial în zonă = procent; acoperită fără poligon = Unknown; în afara pozei = No coverage; dataset lipsă; un test pe datele reale |
 | `test_flood_context.py` | Ploaie (sumă, ziua maximă, celula apropiată), relief (pantă, poziție), JRC, fișiere lipsă, context în rezultat |
 | `test_landuse.py` | Interval NDVI, vegetație rară, parcelă sub un pixel, parțial în afară, în afară, fișier lipsă, test pe raster real |
 | `test_ingest_egms.py` | Tăierea la zonă, lipirea vertical + est-vest, verificarea mediilor, dală incompletă, refuz de suprascriere |

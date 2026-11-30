@@ -10,10 +10,11 @@ flood_history (this version)
 - For each layer, measures in the parcel's UTM zone:
     * how much of the parcel the satellite image covered, and
     * how much of the parcel was mapped as flooded.
-- Rules (PRD Sections 8.1 and 8.2):
-    * flooded area found            -> "High" (an observed fact, for that date only)
-    * covered, but nothing mapped   -> "Unknown" ("not observed" is never "Low")
-    * not covered by any image      -> "Unknown", no coverage
+- Rules (PRD Sections 8.1 and 8.2). No risk class is given: there is no documented method for one,
+  so level stays "Unknown" and coverage_status carries the observation:
+    * flooded area found            -> coverage_status "observed", value = share of the parcel (%)
+    * covered, but nothing mapped   -> coverage_status "not_observed" ("not observed" is never "Low")
+    * not covered by any image      -> coverage_status "no_coverage"
 
 Context (landcheck.modules.flood_context): rain before the image (ANM), terrain (Copernicus DEM)
 and permanent water (JRC) are added to details["context"]. They never change the level. Rain and
@@ -125,15 +126,17 @@ def flood_history(parcel: Parcel, root: Path | None = None,
                              flood_context.permanent_water_sentence(context["permanent_water"])
                              if "permanent_water" in context else None) if t]
         return ModuleResult(
-            risk="flood_history", level="High", value=worst["flooded_pct"], unit="% of parcel",
+            risk="flood_history", level="Unknown", coverage_status="observed",
+            value=worst["flooded_pct"], unit="% of parcel",
             confidence="High" if full else "Medium",
-            summary=(f"Flooding was mapped on {worst['flooded_pct']}% of this parcel on "
-                     f"{worst['observation_date']} ({worst['sensor']}). It is one satellite image, "
+            summary=(f"Flooding observed on {worst['observation_date']}: mapped on "
+                     f"{worst['flooded_pct']}% of this parcel ({worst['sensor']}). It is one satellite image, "
                      "not the flood peak, and it says nothing about other floods."
                      + "".join(" " + t for t in extra)),
             **common)
     return ModuleResult(
-        risk="flood_history", level="Unknown", value=None, unit=None, confidence="Low",
+        risk="flood_history", level="Unknown", coverage_status="not_observed",
+        value=None, unit=None, confidence="Low",
         summary=(f"No flooding was mapped on this parcel in the {len(seen)} satellite image(s) that "
                  "cover it. This does not mean the parcel is safe."),
         **common)
@@ -141,7 +144,8 @@ def flood_history(parcel: Parcel, root: Path | None = None,
 
 def flood_susceptibility(parcel: Parcel) -> ModuleResult:
     return ModuleResult(
-        risk="flood_susceptibility", level="Unknown", value=None, unit=None, confidence="Low",
+        risk="flood_susceptibility", level="Unknown", coverage_status="not_assessed",
+        value=None, unit=None, confidence="Low",
         summary="Not assessed: there is no susceptibility model in this version.")
 
 

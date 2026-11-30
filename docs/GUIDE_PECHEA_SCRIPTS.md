@@ -114,9 +114,9 @@ python -m landcheck.ingest.cems --raw data/cems --out datasets/pilot-pechea/v1
 - Overlap ≥ 1 m² → `observed`. Covered but no overlap → `not_observed`. Outside the image → `no_coverage`.
 
 **Final result:**
-- At least one layer with flooding: level **High**, value = the largest share of the parcel, confidence High if the images cover the parcel completely, otherwise Medium. The text gives the date, the sensor, and says it is one image, not the flood peak.
-- Parcel covered but no polygon: **Unknown**, with the text "this does not mean the land is safe".
-- No image covers the parcel, or the dataset is missing: **Unknown**, "No coverage".
+- At least one layer with flooding: `coverage_status` **observed** (level stays Unknown: no documented method for classes, PRD 8.1), value = the largest share of the parcel, confidence High if the images cover the parcel completely, otherwise Medium. The text gives the date, the sensor, and says it is one image, not the flood peak.
+- Parcel covered but no polygon: `coverage_status` **not_observed**, with the text "this does not mean the land is safe".
+- No image covers the parcel, or the dataset is missing: `coverage_status` **no_coverage**, "No coverage".
 
 ### 3.3 `landcheck/modules/flood_context.py`
 
@@ -195,7 +195,7 @@ python -m landcheck.ingest.egms --raw data/egms \
 | File | What it checks |
 |---|---|
 | `test_ingest_cems.py` | Invalid polygon repaired; stable ID; wrong checksum stops; the dataset loads in the API; two runs give identical files; refuses to overwrite; nothing written if an archive is tampered with |
-| `test_flood.py` | Parcel in a flooded zone = High; partly in the zone = percentage; covered with no polygon = Unknown; outside the image = No coverage; missing dataset; one test on the real data |
+| `test_flood.py` | Parcel in a flooded zone = observed with share; partly in the zone = percentage; covered with no polygon = Unknown; outside the image = No coverage; missing dataset; one test on the real data |
 | `test_flood_context.py` | Rain (sum, peak day, nearest cell), terrain (slope, position), JRC, missing files, context in the result |
 | `test_landuse.py` | NDVI range, sparse vegetation, parcel under one pixel, partly outside, outside, missing file, test on the real raster |
 | `test_ingest_egms.py` | Cutting to the zone, joining vertical + east-west, the averages check, incomplete tile, refusal to overwrite |
@@ -222,7 +222,7 @@ tests/                     the tests
 | Topic | What we chose | Why |
 |---|---|---|
 | Level for `land_use` and `ground_stability` | Unknown | No documented method (PRD 8.1) |
-| Level for floods | High only when overlapping a mapped polygon | It is an observed fact; no polygon does not mean low risk |
+| Level for floods | Unknown; overlap is reported as `observed` with the overlap share | Risk classes need a documented method (PRD 8.1 rule 2); no polygon is `not_observed`, never low risk |
 | Context (rain, terrain, JRC) | Facts only, never changes the level | Avoids an artificial combined score |
 | JRC | Included, although CEMS already separates permanent water | Cheap to add and useful as a warning |
 | Ingest report | Separate file, outside the dataset | The API rejects extra files |

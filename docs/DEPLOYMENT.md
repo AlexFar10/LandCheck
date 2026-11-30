@@ -74,7 +74,7 @@ Restarting Docker briefly stops every container on the server, including Coolify
 The root [`Dockerfile`](../Dockerfile) builds three stages.
 
 1. **`ci`** installs the project, then runs lint and tests. The runtime stage copies its success marker, so the image depends on passing checks.
-2. **`web`** installs the locked JavaScript dependencies and builds React.
+2. **`web`** installs the locked JavaScript dependencies, runs the frontend lint and tests, and builds React.
 3. **`app`** installs the API, copies the frontend build and runs `python -m landcheck.api` as a non-root user. FastAPI serves the API and the React build on `0.0.0.0:${PORT:-3000}`.
 
 Keep the editable install because `core/config.py` resolves the thresholds relative to the checkout. The Dockerfile health check uses Python to call FastAPI's `/health`.

@@ -1,4 +1,4 @@
-# The CI stage writes lint and test results to the Coolify build log.
+# The CI and web stages write lint and test results to the Coolify build log.
 FROM python:3.12-slim AS ci
 WORKDIR /app
 COPY pyproject.toml ./
@@ -19,7 +19,14 @@ WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-RUN npm run build
+RUN set -e; \
+    echo "===== CI: web lint ====="; \
+    npm run lint; \
+    echo "===== CI: web tests ====="; \
+    npm test; \
+    echo "===== CI: web build ====="; \
+    npm run build; \
+    echo "===== CI: web passed ====="
 
 # Copying the CI marker makes a passing CI stage a dependency of the runtime image.
 FROM python:3.12-slim AS app

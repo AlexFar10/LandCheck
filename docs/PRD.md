@@ -1041,7 +1041,6 @@ As the team, we want automatic checks on every PR so that broken code cannot rea
 
 - [ ] `.github/workflows/ci.yml` runs on a PR into `dev`
 - [x] Python lint and tests pass on the first real run, or failures are fixed
-- [ ] `CI passed` is a required check on `dev` and `main`
 - [ ] A PR into `main` from a feature branch is rejected
 - [ ] The frontend job activates when `web/` is added
 - [ ] Lint and test results appear in a Coolify deployment log
@@ -1228,7 +1227,6 @@ As a presenter, I want a fallback so that a network outage does not end the demo
 6. Rebase on the latest `dev` before merging.
 7. Promote tested, demo-ready work from `dev` to `main` through a reviewed PR.
 8. Avoid merging untested data changes immediately before the demo.
-9. Require the `CI passed` check before any merge into `dev` or `main`.
 
 ```mermaid
 flowchart LR

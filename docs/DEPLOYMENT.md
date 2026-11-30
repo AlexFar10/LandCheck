@@ -28,7 +28,7 @@ flowchart LR
 
 The app ships as **one Docker container**. FastAPI serves the API and the built React frontend on port 3000. Coolify builds the container, and its Traefik proxy sends visitors to it.
 
-Every push to `dev` runs CI. If all checks pass, the `Promote dev to main` job fast-forwards `main` to that same commit. **A merge into `dev` is therefore a production release when Auto Deploy is on for production.** If any check fails, `main` does not move. Set the repository variable `PROMOTE_PAUSED` to `true` to stop promotion, for example during the release freeze. A hotfix merged into `main` must also be merged into `dev`, or the next promotion fails.
+Every push to `dev` runs CI on GitHub, and Coolify runs the lint and tests again on the VPS while it builds staging. When GitHub's checks pass and the staging `/health` reports the same commit, the `Promote dev to main` job fast-forwards `main` to it. The job needs the `STAGING_HEALTH_URL` secret. **A merge into `dev` is therefore a production release when Auto Deploy is on for production.** If any check or the staging build fails, `main` does not move. Set the repository variable `PROMOTE_PAUSED` to `true` to stop promotion, for example during the release freeze. A hotfix merged into `main` must also be merged into `dev`, or the next promotion fails.
 
 Lint and tests also run **inside the Docker build**, so their results appear in each Coolify deployment log. If they fail, the image is not built and that deployment stops.
 

@@ -4,11 +4,15 @@
 # Stage 1: CI. Its output appears in the Coolify build log.
 FROM python:3.12-slim AS ci
 WORKDIR /app
+# rasterio needs libexpat at import time; the slim image does not ship it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml ./
 COPY landcheck ./landcheck
 COPY config ./config
 COPY tests ./tests
-RUN pip install --no-cache-dir -e ".[dev]" "ruff==0.8.4"
+RUN pip install --no-cache-dir -e ".[dev,ingest,landuse]" "ruff==0.8.4"
 RUN set -e; \
     echo "===== CI: lint ====="; \
     ruff check --no-cache --select E9,F .; \

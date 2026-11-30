@@ -10,7 +10,7 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 |---|---|
 | Live site | Old "under construction" page |
 | Last deployment | Failed because the build could not resolve DNS while downloading Python |
-| Deployable app | An interim `Dockerfile` runs CI and serves the current page. FastAPI and React are not built yet |
+| Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using labelled sample data |
 | Auto-deploy | On for `main`, so every push to `main` starts a deployment |
 | CI | GitHub Actions passes on `dev`, including the container build. Coolify has not run it yet. The VPS agent's steps are in [`VPS_AGENT_TASK.md`](VPS_AGENT_TASK.md) |
 
@@ -69,58 +69,15 @@ docker run --rm busybox nslookup pypi.org
 
 Restarting Docker briefly stops every container on the server, including Coolify. Agree on a time first, then run `sudo systemctl restart docker` and repeat the test.
 
-### Step 3: Replace the interim app stage
+### Step 3: Build the API and frontend image
 
-The root [`Dockerfile`](../Dockerfile) has two stages:
+The root [`Dockerfile`](../Dockerfile) builds three stages.
 
-1. **`ci`** installs the project, then runs lint and tests.
-2. **`app`** currently serves the existing page and a static `/health` response on port 3000.
+1. **`ci`** installs the project, then runs lint and tests. The runtime stage copies its success marker, so the image depends on passing checks.
+2. **`web`** installs the locked JavaScript dependencies and builds React.
+3. **`app`** installs the API, copies the frontend build and runs `python -m landcheck.api` as a non-root user. FastAPI serves the API and the React build on `0.0.0.0:${PORT:-3000}`.
 
-When the real app is ready, it needs:
-
-- `GET /health` in FastAPI, at `landcheck.api.main:app`
-- FastAPI serving `web/dist` for non-API routes
-- An `api` extra in `pyproject.toml` with `fastapi` and `uvicorn`
-- A `web/package-lock.json` file committed with the frontend
-- The pinned dataset under `datasets/`
-
-**Keep the `ci` stage** and replace everything after it with this target. It has not been built yet because `landcheck/api/` and `web/` do not exist:
-
-```dockerfile
-FROM node:24-slim AS web
-WORKDIR /web
-COPY web/package*.json ./
-RUN npm ci
-COPY web/ ./
-RUN npm run build
-
-FROM python:3.12-slim AS app
-WORKDIR /app
-COPY --from=ci /tmp/ci-passed /tmp/ci-passed
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends curl \
-  && rm -rf /var/lib/apt/lists/*
-COPY pyproject.toml ./
-COPY landcheck ./landcheck
-COPY config ./config
-COPY datasets ./datasets
-RUN pip install --no-cache-dir -e ".[api]"
-COPY --from=web /web/dist ./web/dist
-RUN useradd --create-home app && chown -R app:app /app
-USER app
-ENV PORT=3000
-EXPOSE 3000
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \
-  CMD curl -fsS "http://127.0.0.1:${PORT}/health" || exit 1
-CMD ["sh", "-c", "exec uvicorn landcheck.api.main:app --host 0.0.0.0 --port ${PORT}"]
-```
-
-Four details matter:
-
-- Keep **`COPY --from=ci`**. Without it, Docker skips the CI stage and Coolify no longer runs the checks.
-- Keep the **editable install** (`-e`). `core/config.py` finds `config/thresholds.yaml` relative to the source tree, so a normal install would look in the wrong folder.
-- Keep **`curl` in the image** if you use a dashboard HTTP health check. Coolify runs those checks inside the container.
-- Bind to **`0.0.0.0`**. A server bound to `127.0.0.1` cannot receive traffic from the proxy.
+Keep the editable install because `core/config.py` resolves the thresholds relative to the checkout. The Dockerfile health check uses Python to call FastAPI's `/health`.
 
 ### Step 4: Test the container locally
 
@@ -128,16 +85,17 @@ This needs Docker and a few GB of free disk space. On Windows, run it with the D
 
 ```bash
 docker build -t landcheck:local .
-docker run --rm -p 3000:3000 landcheck:local
+docker run --rm -p 127.0.0.1:3000:3000 -e "GIT_COMMIT=$(git rev-parse HEAD)" landcheck:local
 ```
 
 The build output should include `===== CI: passed =====`. If Buildx collapses the output, add `--progress=plain`. Docker without Buildx does not accept that flag. In another terminal:
 
 ```bash
 curl -f http://localhost:3000/health
+curl -f http://localhost:3000/api/v1/layers
 ```
 
-Then open <http://localhost:3000>. The interim image shows the current page. Once FastAPI and React land, also check `/api/v1/layers` and click through the demo path.
+Open <http://localhost:3000> and click through the sample map. With the bundled fixture, `/health` reports `"status": "ok"`, `"dataset_id": "sample-fixture"` and `"sample": true`.
 
 ### Step 5: Configure Coolify
 
@@ -159,9 +117,9 @@ Runtime environment variables:
 | Variable | Value |
 |---|---|
 | `PORT` | `3000` |
-| `LANDCHECK_DATASET_DIR` | `datasets/pilot-pechea/v1` |
+| `LANDCHECK_DATASET_DIR` | Leave unset for sample staging. Once the pinned pilot dataset is available inside the container, set this to its path. |
 
-The demo must not need EOCube, CDSE or EGMS credentials at runtime, so do not add them to Coolify. A Dockerfile `HEALTHCHECK` takes precedence over the health check set in the dashboard. If Coolify shows a Docker build target field, leave it empty so the final stage and its CI dependency both run.
+The demo must run from the packaged dataset. Coolify's runtime `SOURCE_COMMIT` supplies the commit reported by `/health`. Use the Dockerfile `HEALTHCHECK` and leave the build target empty so the final stage and its CI dependency both run.
 
 ### Step 6: Create staging
 
@@ -294,7 +252,7 @@ GitHub remains the place for PR-only checks: source-branch rules, tracked `.env`
 | Build cannot resolve a hostname | Docker DNS | Step 2 |
 | Coolify still uses Railpack | Build Pack not changed | Set it to Dockerfile |
 | Bad Gateway or 503 | App not on port 3000, or bound to `127.0.0.1` | Check Ports Exposes and the `uvicorn` host |
-| Deployment fails health check | `/health` failing or `curl` missing | Read container logs and run Step 4 |
+| Deployment fails health check | The API process failed to start or the dataset is unavailable | Read container logs and run Step 4 |
 | `thresholds.yaml` not found | Non-editable install | Use `pip install -e` |
 | Page loads but API calls fail | Wrong API base URL | Use same-origin `/api/v1` paths |
 | HTTPS fails | Domain, DNS or port 80/443 problem | Check the domain and proxy logs |

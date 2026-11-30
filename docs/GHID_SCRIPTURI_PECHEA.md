@@ -222,7 +222,7 @@ tests/                     testele
 | Subiect | Ce am ales | De ce |
 |---|---|---|
 | Nivelul la `land_use` și `ground_stability` | Unknown | Nu avem o metodă documentată (PRD 8.1) |
-| Nivelul la inundație | High doar la suprapunere cu un poligon mapat | E un fapt observat; absența poligonului nu înseamnă risc mic |
+| Nivelul la inundație | Unknown; suprapunerea se raportează ca `observed` cu procentul din parcelă | Clasele de risc cer o metodă documentată (PRD 8.1 regula 2); fără poligon = `not_observed`, niciodată risc mic |
 | Context (ploaie, relief, JRC) | Doar fapte, nu schimbă nivelul | Evităm un scor artificial combinat |
 | JRC | Inclus, deși CEMS separă deja apa permanentă | E simplu de adăugat și util ca avertisment |
 | Raportul de ingest | Fișier separat, în afara datasetului | API-ul refuză fișiere în plus |

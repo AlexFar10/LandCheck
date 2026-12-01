@@ -1,4 +1,4 @@
-import type { ApiErrorBody, Health, LayersResponse } from './types'
+import type { ApiErrorBody, Health, LayersResponse, ZoneDetail, ZonesResponse } from './types'
 
 // VITE_API_URL unset (default): same origin. Vite proxies /api and /health to the API in dev,
 // and FastAPI serves the app in production. Set it to call an API on another origin directly,
@@ -58,3 +58,13 @@ async function getJson<T>(path: string): Promise<T> {
 
 export const getHealth = () => getJson<Health>('/health')
 export const getLayers = () => getJson<LayersResponse>('/api/v1/layers')
+export type BBox = [west: number, south: number, east: number, north: number]
+
+export const getZones = (bbox: BBox, layerId?: string) => {
+  const params = new URLSearchParams({ bbox: bbox.join(',') })
+  if (layerId) params.set('layer', layerId)
+  return getJson<ZonesResponse>(`/api/v1/zones?${params}`)
+}
+
+export const getZone = (id: string) =>
+  getJson<ZoneDetail>(`/api/v1/zones/${encodeURIComponent(id)}`)

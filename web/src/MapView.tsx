@@ -1,15 +1,33 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl'
+import type { GeoJSONSource, PointLike } from 'maplibre-gl'
+import type { FeatureCollection } from 'geojson'
 import './maplibre-worker'
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
-import type { Layer } from './types'
+import type { Layer, Zone } from './types'
 
 const COVERAGE_COLOR = '#334155'
+const SELECTED_COLOR = '#111827'
 
-/** MapLibre map centred on the pilot. Draws each layer's coverage boundary. */
-export function MapView({ layers }: { layers: Layer[] }) {
+interface Props {
+  layers: Layer[]
+  zones: Record<string, Zone[]>
+  visible: Record<string, boolean>
+  selectedId: string | null
+  onSelect: (zoneId: string | null) => void
+}
+
+/** MapLibre map centred on the pilot. Draws each layer's coverage boundary and its zones. */
+export function MapView({ layers, zones, visible, selectedId, onSelect }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
+  // The click handler is registered once, so it reads the latest onSelect from here.
+  const onSelectRef = useRef(onSelect)
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  }, [onSelect])
 
   useEffect(() => {
     if (!container.current) return
@@ -23,6 +41,30 @@ export function MapView({ layers }: { layers: Layer[] }) {
     })
     instance.addControl(new NavigationControl(), 'top-left')
     instance.addControl(new ScaleControl(), 'bottom-left')
+    // Zone fill layers currently on the map. Only these are clickable.
+    const zoneFillIds = () =>
+      instance
+        .getStyle()
+        .layers.map((l) => l.id)
+        .filter((id) => id.startsWith('zones-') && id.endsWith('-fill'))
+
+    const zoneAt = (point: PointLike) => {
+      const ids = zoneFillIds()
+      if (ids.length === 0) return undefined
+      return instance.queryRenderedFeatures(point, { layers: ids })[0]
+    }
+
+    instance.on('click', (e) => {
+      const hit = zoneAt(e.point)
+      // A click on empty map clears the selection.
+      onSelectRef.current(hit ? String(hit.properties.zone_id) : null)
+    })
+
+    // Pointer cursor over zones, so it is clear they can be clicked.
+    instance.on('mousemove', (e) => {
+      instance.getCanvas().style.cursor = zoneAt(e.point) ? 'pointer' : ''
+    })
+    instance.once('load', () => setReady(true))
     map.current = instance
     return () => {
       instance.remove()
@@ -32,23 +74,69 @@ export function MapView({ layers }: { layers: Layer[] }) {
 
   useEffect(() => {
     const instance = map.current
-    if (!instance) return
-    const draw = () => {
+    if (!instance || !ready) return
+    const draw = () =>  {
       for (const layer of layers) {
-        const id = `coverage-${layer.id}`
-        if (instance.getSource(id)) continue
-        instance.addSource(id, { type: 'geojson', data: layer.coverage })
-        instance.addLayer({
-          id,
-          type: 'line',
-          source: id,
-          paint: { 'line-color': COVERAGE_COLOR, 'line-width': 2, 'line-dasharray': [2, 2] },
-        })
+        const coverageId = `coverage-${layer.id}`
+        const zonesId = `zones-${layer.id}`
+
+        if (!instance.getSource(coverageId)) {
+          instance.addSource(coverageId, { type: 'geojson', data: layer.coverage })
+          instance.addLayer({
+            id: coverageId,
+            type: 'line',
+            source: coverageId,
+            paint: { 'line-color': COVERAGE_COLOR, 'line-width': 2, 'line-dasharray': [2, 2] },
+          })
+        }
+
+        const data: FeatureCollection = {
+          type: 'FeatureCollection',
+          // MapLibre drops string feature IDs, so keep the ID as a property too.
+          features: (zones[layer.id] ?? []).map((zone) => ({
+            ...zone,
+            properties: { ...zone.properties, zone_id: String(zone.id) },
+          })),
+        }
+        const existing = instance.getSource(zonesId) as GeoJSONSource | undefined
+        if (existing) {
+          existing.setData(data)
+        } else {
+          // First legend entry for now. Layers with several classes will need one colour per class.
+          const color = layer.legend[0]?.color ?? COVERAGE_COLOR
+          instance.addSource(zonesId, { type: 'geojson', data })
+          instance.addLayer({
+            id: `${zonesId}-fill`,
+            type: 'fill',
+            source: zonesId,
+            paint: { 'fill-color': color, 'fill-opacity': 0.35 },
+          })
+          instance.addLayer({
+            id: `${zonesId}-line`,
+            type: 'line',
+            source: zonesId,
+            paint: { 'line-color': color, 'line-width': 2 },
+          })
+          instance.addLayer({
+            id: `${zonesId}-selected`,
+            type: 'line',
+            source: zonesId,
+            filter: ['==', ['get', 'zone_id'], ''],
+            paint: { 'line-color': SELECTED_COLOR, 'line-width': 4 },
+          })
+        }
+
+        // Hiding changes how a layer is drawn, not its data, so a layout property is enough.
+        const visibility = visible[layer.id] ? 'visible' : 'none'
+        for (const id of [coverageId, `${zonesId}-fill`, `${zonesId}-line`, `${zonesId}-selected`]) {
+          instance.setLayoutProperty(id, 'visibility', visibility)
+        }
+        // Only the selected zone passes this filter. '' matches nothing.
+        instance.setFilter(`${zonesId}-selected`, ['==', ['get', 'zone_id'], selectedId ?? ''])
       }
     }
-    if (instance.isStyleLoaded()) draw()
-    else instance.once('load', draw)
-  }, [layers])
+    draw()
+  }, [ready, layers, zones, visible, selectedId])
 
   return <div ref={container} className="map" data-testid="map" />
 }

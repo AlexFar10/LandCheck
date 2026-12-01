@@ -1321,7 +1321,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
 | D-14 | Geocoder for address search | Choose a provider whose terms allow this use, and check privacy and offline behavior | Needs assignment | Dec 2 (proposed) | Open |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
-| D-12 | Final basemap provider | Open basemap with visible attribution | Alexandra | Nov 25 | Open |
+| D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 
 ---
 

@@ -1,0 +1,43 @@
+# Data sources, licences and required notices
+
+Covers everything under `datasets/pilot-pechea/`. Licence terms were read on 2026-12-01. These notices apply to the data only, not to the code in this repository.
+
+## Copernicus EMS flood extents (`v1/`)
+
+- Copernicus Emergency Management Service (© 2024 European Union), [EMSR758] Pechea (AOI03): First Estimate Product
+- Copernicus Emergency Management Service (© 2024 European Union), [EMSR758] Pechea (AOI03): Delineation
+- Copernicus Emergency Management Service (© 2024 European Union), [EMSR758] Pechea (AOI03): Delineation Monitoring 1
+
+Contains modified Copernicus Service information [2024]. Changes by Land Check: invalid geometries repaired, coordinates snapped, attributes reduced to the shared layer format.
+
+Terms: https://mapping.emergency.copernicus.eu/terms-and-conditions/
+
+## EGMS Ortho ground motion, 2020-2025 (`ground/`)
+
+Generated using European Union's Copernicus Land Monitoring Service information; https://doi.org/10.2909/4a14a29b-7db7-40e4-81ad-df3aa8dfbc6f (vertical) and https://doi.org/10.2909/4778163b-23bb-4403-af70-7accbc56e7d3 (east-west).
+
+Changes by Land Check: cut to the pilot zone, vertical and east-west joined by point, coordinates converted to WGS84, time series removed.
+
+## Copernicus DEM GLO-30 (`context/pechea_dem_relief.tif`)
+
+Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+
+Changes by Land Check: clipped and reprojected to EPSG:32635. Anyone who redistributes this file must keep these two notices.
+
+## JRC Global Surface Water v1.5 (`context/pechea_jrc_occurrence_v1_5_eocube.tif`)
+
+Source: EC JRC/Google. Jean-Francois Pekel, Andrew Cottam, Noel Gorelick, Alan S. Belward, High-resolution mapping of global surface water and its long-term changes. Nature 540, 418-422 (2016). https://doi.org/10.1038/nature20584
+
+Changes by Land Check: clipped and reprojected to EPSG:32635. Accessed through EOCube.
+
+## ANM daily precipitation grid (`context/ploaie_grid_pechea_sep2024.csv`)
+
+© Administrația Națională de Meteorologie, "Date meteorologice zilnice gridate", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://data.gov.ro/dataset/date-meteorologice-zilnice-gridate. Accessed through EOCube.
+
+Changes by Land Check: cut to the pilot area and September 2024, converted to CSV. Each value covers 06:00 UTC on the previous day to 06:00 UTC on the date shown.
+
+## No endorsement
+
+Land Check is not endorsed by the European Union, ESA, the data providers or ANM.

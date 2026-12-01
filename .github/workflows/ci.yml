@@ -135,6 +135,8 @@ jobs:
               index=$(curl -fsS http://127.0.0.1:3000/)
               grep -Fq 'id="root"' <<< "$index"
               curl -fsS http://127.0.0.1:3000/api/v1/layers -o /dev/null
+              health=$(curl -fsS http://127.0.0.1:3000/health)
+              jq -e '.dataset_id == "pilot-pechea" and .sample == false' <<< "$health"
               echo "Container serves the web app and API."
               exit 0
             fi

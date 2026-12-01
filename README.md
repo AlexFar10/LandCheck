@@ -10,8 +10,8 @@ The repository has two parts:
   tested. Each risk module is a stub that sets out its interface, data sources and steps, for its
   owner to build.
 - **Platform skeleton** (`landcheck/api/`, `web/`): a FastAPI app with the PRD Section 12
-  endpoints and a React + MapLibre map centred on the pilot. The API serves a clearly labelled
-  **sample fixture** until the pilot dataset exists.
+  endpoints and a React + MapLibre map centred on the pilot. The container
+  serves the pilot dataset. Local development uses a clearly labelled **sample fixture** by default.
 
 ## Layout
 

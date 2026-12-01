@@ -11,6 +11,8 @@ from typing import Literal
 
 Level = Literal["Low", "Medium", "High", "Unknown"]
 Confidence = Literal["Low", "Medium", "High"]
+# Per-result coverage semantics, PRD Section 8.2 (same names as the API).
+CoverageStatus = Literal["observed", "not_observed", "no_coverage", "not_assessed"]
 
 
 @dataclass
@@ -33,6 +35,8 @@ class ModuleResult:
     date_range: tuple[date, date] | None = None
     method_version: str = "0.1"
     details: dict = field(default_factory=dict)   # module-specific extras
+    # PRD 8.2. None for modules that have not adopted it yet.
+    coverage_status: CoverageStatus | None = None
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -48,4 +52,5 @@ class ModuleResult:
 def no_coverage(risk: str, reason: str) -> ModuleResult:
     """Use when there is no data for the parcel. The report says 'no coverage', not 'safe'."""
     return ModuleResult(risk=risk, level="Unknown", value=None, unit=None,
-                        confidence="Low", summary=f"No coverage: {reason}")
+                        confidence="Low", summary=f"No coverage: {reason}",
+                        coverage_status="no_coverage")

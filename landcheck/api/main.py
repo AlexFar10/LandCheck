@@ -14,6 +14,7 @@ from typing import Annotated, Any
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
@@ -23,12 +24,27 @@ from landcheck.api.models import Health, Layer, LayersResponse
 log = logging.getLogger(__name__)
 
 BBOX_MESSAGE = "bbox must be west,south,east,north in WGS84."
+# Manifest layer fields that GET /api/v1/layers serves as they are (PRD 12.4).
+SERVED_LAYER_FIELDS = {
+    "title",
+    "hazard_type",
+    "default_visible",
+    "observation_date",
+    "sensor",
+    "source_name",
+    "attribution",
+    "meaning",
+    "limitations",
+    "legend",
+}
+WEB_DIST = REPO_ROOT / "web" / "dist"
 
 
 def git_commit() -> str:
-    """GIT_COMMIT if set (container builds have no .git), else the checkout's HEAD."""
-    if commit := os.environ.get("GIT_COMMIT", "").strip():
-        return commit
+    """Use the configured or deployed commit, then fall back to the checkout's HEAD."""
+    for name in ("GIT_COMMIT", "SOURCE_COMMIT"):
+        if commit := os.environ.get(name, "").strip():
+            return commit
     try:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"],
@@ -121,12 +137,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return LayersResponse(
             layers=[
                 Layer(
-                    **layer.meta.model_dump(exclude={"layer_id", "source_url"}),
+                    # Only the Section 12.4 fields. Provenance stays in the manifest.
+                    **layer.meta.model_dump(include=SERVED_LAYER_FIELDS),
                     id=layer.meta.layer_id,
                     source_url=str(layer.meta.source_url),
                     feature_count=len(layer.zones),
                     coverage=layer.coverage_geometry,
-                    method_version=manifest.method_version,
+                    method_version=manifest.method_version_of(layer.meta),
                     dataset_version=manifest.dataset_version,
                     sample=manifest.sample,
                 )
@@ -160,6 +177,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "attribution": layer.meta.attribution,
             }
         )
+
+    if WEB_DIST.is_dir():
+        app.router.default = StaticFiles(directory=WEB_DIST, html=True)
 
     return app
 

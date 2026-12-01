@@ -322,6 +322,8 @@ datasets/
 
 Published dataset versions are immutable. Any data change creates a new version directory.
 
+The full field list, checksums, zone rules and the cell grid for module layers are in [LAYER_FORMAT.md](LAYER_FORMAT.md) (issue #23). The API loader enforces them.
+
 **Manifest shape:**
 
 ```json
@@ -1241,8 +1243,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-09 | ANAR hazard map access | Request it, do not block the MVP | Raul | Nov 28 | Open |
 | D-10 | EGMS coverage in the pilot | Check before committing to C3 | Stefana or Alexandru | Dec 2 | Open |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
-| D-12 | Final basemap provider | Open basemap with visible attribution | Alexandra + Emilia | Nov 25 | Open |
-
+| D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 ---
 
 ## 21. Demo script

@@ -17,7 +17,7 @@ This document was drafted with AI assistance from the team's addendum, the resea
 
 | Label | Meaning |
 |---|---|
-| **Verified** | Checked directly on November 23, 2026. Appendix B records how. |
+| **Verified** | Checked directly on November 23, 2026, or the date given in Appendix B, which records how. |
 | **Proposed** | A recommendation the team can change. |
 | **Needs confirmation** | Unknown or unverified. Do not build on it as fact. |
 
@@ -279,13 +279,13 @@ The CEMS vectors are already processed and compact, so the team can serve a vers
 
 | Source | MVP role | Availability in the pilot | Terms | Status |
 |---|---|---|---|---|
-| **Copernicus EMS EMSR758 AOI03** | **Required flood layer** | Three public packages downloaded and read | Cite per the CEMS guidelines. Commercial reuse needs confirmation | Verified availability, **terms need confirmation** |
+| **Copernicus EMS EMSR758 AOI03** | **Required flood layer** | Three public packages downloaded and read | Free reuse with the CEMS citation and a "modified" notice (D-03) | Verified availability and terms |
 | **CDSE Sentinel-1 GRD** | Optional input for the team flood map (C5) | Candidate source for the event and pre-event scenes | Sentinel data terms | Retrieval tracked in [#11](https://github.com/AlexFar10/LandCheck/issues/11) (closed) |
-| ANAR flood hazard maps | Conditional official layer | Cycle II plans are public PDFs. No machine-readable source found | Unknown | Needs confirmation |
+| ANAR flood hazard maps | Conditional official layer | Official WMS covers Pechea and Galați city, linked from ANAR's cycle II dataset on data.gov.ro | Dataset is CC BY 4.0. Reuse of the WMS maps needs ANAR's confirmation (D-09) | Source verified, **terms need confirmation** |
 | EOCube `sentinel-2-l2a` | Optional visual context | 12 items in September 2024. Collection starts December 31, 2023 | Sentinel open data, EOCube platform terms unconfirmed | Verified availability |
 | EOCube `sentinel-1-rtc`, `sentinel-1-slc` | Not used for the event | No items for September 10 to 20, 2024 | n/a | Verified gap |
-| EOCube `jrc-gsw-v1-5-occurrence` | Possible permanent-water context | Covers the zone | Catalog says "proprietary" | Terms need confirmation |
-| EOCube `copernicus-dem-30` | Possible terrain context | Covers the zone | Catalog says "proprietary" | Terms need confirmation |
+| EOCube `jrc-gsw-v1-5-occurrence` | Possible permanent-water context | Covers the zone | JRC terms: no restriction of use, credit EC JRC/Google and cite the paper (D-03) | Verified terms |
+| EOCube `copernicus-dem-30` | Possible terrain context | Covers the zone | COP-DEM-GLO-30-F licence: reuse allowed with two mandatory notices (D-03) | Verified terms |
 | EOCube `esa-worldcover-2021` | Possible land-cover context | No items returned for the zone | CC-BY-4.0 | Do not rely on it |
 | EGMS Ortho (Level 3), 2020–2025 | Conditional ground movement | Review found sparse points in fields near Pechea and denser coverage in Galați city | Copernicus policy | Review observations in Section 5.1. Export and point checks pending |
 | CORINE, CLMS Water and Wetness | Possible context | Not checked | CLMS attribution required | Needs confirmation |
@@ -329,7 +329,7 @@ https://rapidmapping.emergency.copernicus.eu/backend/EMSR758/AOI03/DEL_MONIT01/E
 
 ### 7.4 Dataset package
 
-Processed data lives in Git, subject to the license confirmation in D-03. Raw ZIP files stay out of Git and are pinned by checksum.
+Processed data lives in Git with the license notices required by D-03. Raw ZIP files stay out of Git and are pinned by checksum.
 
 ```text
 datasets/
@@ -723,7 +723,7 @@ Additional properties: `layer_id` and `dataset_version`.
       "sensor": "PAZ",
       "source_name": "Copernicus EMS Rapid Mapping EMSR758",
       "source_url": "https://mapping.emergency.copernicus.eu/activations/EMSR758",
-      "attribution": "<confirmed citation text>",
+      "attribution": "Copernicus Emergency Management Service (© 2024 European Union), [EMSR758] Pechea (AOI03): Delineation. Contains modified Copernicus Service information [2024].",
       "meaning": "Area mapped as flooded in this satellite acquisition.",
       "limitations": [
         "Shows one acquisition time, not the full flood peak.",
@@ -1310,13 +1310,13 @@ Store the sample IDs and results in `docs/validation/`.
 |---|---|---|---|---|---|
 | D-01 | Pilot region | Galați County. Pechea (EMSR758 AOI03) for flood and land use, Galați city for conditional ground movement | Raul | Nov 24 | **Decided** |
 | D-02 | Default layer | Delineation, Sep 15, 2024 (`flood_emsr758_aoi03_del_v1`) | Stefana | Nov 25 | **Decided** |
-| D-03 | CEMS citation and reuse in a commercial-facing demo, and committing derived GeoJSON | Confirm from the CEMS terms | Raul | Nov 25 | Open |
+| D-03 | CEMS citation and reuse in a commercial-facing demo, and committing derived GeoJSON | Allowed for CEMS, EGMS, Copernicus DEM, JRC and ANM rainfall, as long as each source's notice ships with the data (`datasets/pilot-pechea/ATTRIBUTION.md`, requested in PR #21). No non-commercial clause found. The EGMS citation wording is still to be checked on the CLMS site | Raul | Nov 25 | **Decided** |
 | D-04 | EOCube commercial-use terms and supported processing | Ask the EOCube team | Stefana | Nov 25 | Open |
 | D-05 | Deployment approach | Single Dockerfile on Coolify | Ceca | Nov 25 | Open |
 | D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Data pair owns `core/` and flood | Team | Nov 25 | Open |
 | D-07 | CEMS depth unit | Read it from the product map before using C1 | Stefana | Dec 2 | Open |
 | D-08 | CEMS 918.4 ha summary discrepancy | Display only if reconciled with the source | Alexandru | Dec 5 | Open |
-| D-09 | ANAR hazard map access | Request it, do not block the MVP | Raul | Nov 28 | Open |
+| D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Ask ANAR to confirm reuse of the WMS maps. Do not store derived data or block the MVP before that | Raul | Nov 28 | Open |
 | D-10 | EGMS pilot area | Use Galați city for C3 based on the November 24 Ortho review. Verify the export and coverage before release | Stefana | Nov 24 | **Decided** |
 | D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
 | D-14 | Geocoder for address search | Choose a provider whose terms allow this use, and check privacy and offline behavior | Needs assignment | Dec 2 (proposed) | Open |
@@ -1413,6 +1413,8 @@ Time-sensitive access rules and quotas should be rechecked before use.
 - [EGMS Explorer](https://egms.land.copernicus.eu/)
 - [EGMS 2020 to 2024 update](https://land.copernicus.eu/en/news/european-ground-motion-service-releases-latest-product-update)
 - [CLMS data policy](https://land.copernicus.eu/en/data-policy)
+- [ANAR Floods Directive cycle II dataset, CC BY 4.0](https://data.gov.ro/dataset/directiva-inundatii-2007-60-ce-ciclul-ii)
+- [ANM daily precipitation grid, CC BY 4.0](https://data.gov.ro/dataset/date-meteorologice-zilnice-gridate)
 - [Prut-Bârlad flood risk management plan, cycle II](https://mmediu.ro/app/webroot/uploads/files/PMRI_ciclul%20II_%20ABA%20Prut%20Barlad.pdf)
 - [Siret flood risk management plan, cycle II](https://mmediu.ro/app/webroot/uploads/files/PMRI_ciclul%20II_%20ABA%20Siret_.pdf)
 
@@ -1427,7 +1429,7 @@ Time-sensitive access rules and quotas should be rechecked before use.
 
 ## Appendix B: Verification log
 
-All checks ran on November 23, 2026.
+Checks ran on November 23, 2026, unless the row gives another date.
 
 | Check | Method | Result |
 |---|---|---|
@@ -1444,14 +1446,16 @@ All checks ran on November 23, 2026.
 | Product contents | Downloaded and read all three AOI03 packages | Counts, dates, sensors, areas and checksums in Section 7 |
 | Geometry validity | GeoPandas validity check on `observedEventA` | Invalid: FEP 1, DEL 2, Monitoring 1 63 |
 | EOCube pilot coverage | STAC search with the AOI03 polygon | S2 L2A 12 items for Sep 2024, S1 none for Sep 10 to 20, 2024, JRC and DEM present, WorldCover 2021 none |
+| Data terms for D-03 (December 1) | Read the published terms. Compared the rain and water files in PR #21 with the originals | Rain: 21,000 of 21,000 values equal ANM's file. Water: 687,240 of 687,240 cells equal JRC's file |
+| ANAR source for D-09 (December 1) | WMS GetCapabilities and GetMap on the pilot and Galați city | Fees "no conditions apply", access constraints "None", river flood extents returned for both areas |
 
 **Not verified:**
 
-- CEMS commercial reuse terms and the exact required attribution for this use
+- The CLMS citation wording for EGMS
 - EOCube commercial-use terms and processing limits
 - The CEMS flood-depth unit
 - The EGMS export and point-level review observations recorded in Section 5.1
-- A machine-readable ANAR hazard-map source
+- ANAR's permission to reuse its WMS hazard maps
 - The current server state, which comes from the team's audit and was not rechecked for this document
 
 ---

@@ -4,7 +4,7 @@
 # Stage 1: CI. Its output appears in the Coolify build log.
 FROM python:3.12-slim AS ci
 WORKDIR /app
-# The rasterio wheel needs libexpat, which the slim image leaves out.
+# rasterio needs libexpat at import time; the slim image does not ship it.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libexpat1 \
     && rm -rf /var/lib/apt/lists/*

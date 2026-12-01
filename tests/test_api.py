@@ -69,6 +69,28 @@ def test_health_uses_git_commit_env(monkeypatch):
     assert client.get("/health").json()["git_commit"] == "abc123"
 
 
+def test_health_reports_coolify_source_commit(monkeypatch):
+    monkeypatch.delenv("GIT_COMMIT", raising=False)
+    monkeypatch.setenv("SOURCE_COMMIT", "abc123")
+    client = TestClient(create_app(Settings(dataset_dir=None)))
+    assert client.get("/health").json()["git_commit"] == "abc123"
+
+
+def test_serves_built_web_app_alongside_api(tmp_path, monkeypatch):
+    monkeypatch.setattr("landcheck.api.main.WEB_DIST", tmp_path)
+    (tmp_path / "index.html").write_text('<div id="root"></div>', encoding="utf-8")
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "app.js").write_text("console.log('Land Check')", encoding="utf-8")
+    client = TestClient(create_app(Settings(dataset_dir=None)))
+
+    assert client.get("/").text == '<div id="root"></div>'
+    assert client.get("/assets/app.js").text == "console.log('Land Check')"
+    assert client.get("/health").json()["status"] == "ok"
+    assert client.get("/api/v1/layers").json()["layers"][0]["id"] == LAYER_ID
+    assert client.get("/api/v1/missing").status_code == 404
+
+
 def test_openapi_docs_load(client):
     assert client.get("/docs").status_code == 200
     paths = client.get("/openapi.json").json()["paths"]

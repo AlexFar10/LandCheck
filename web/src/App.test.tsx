@@ -314,4 +314,21 @@ describe('App', () => {
     const section = await screen.findByRole('region', { name: layersBody.layers[0].title })
     expect(section).toHaveTextContent('This layer has not been assessed here.')
   })
+
+  it('does not ask to switch on a layer when the layer list could not be loaded', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('/api/v1/zones?')
+          ? json({ type: 'FeatureCollection', coverage: [], features: [] })
+          : json({}, 500),
+      ),
+    )
+    render(<App />)
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    const flood = await screen.findByRole('region', { name: 'Flood' })
+    expect(flood).toHaveTextContent('This layer has not been assessed here.')
+    expect(screen.queryByText(/Switch on a layer/)).not.toBeInTheDocument()
+  })
 })

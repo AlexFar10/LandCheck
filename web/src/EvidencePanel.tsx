@@ -121,7 +121,9 @@ function PointEvidence({
   )
   return (
     <>
-      {shown.length === 0 && <p>Switch on a layer to see its evidence here.</p>}
+      {layers.length > 0 && shown.length === 0 && (
+        <p>Switch on a layer to see its evidence here.</p>
+      )}
       {shown.map((layer) => {
         const status: CoverageStatus = failed[layer.id]
           ? 'not_assessed'

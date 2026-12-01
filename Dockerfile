@@ -1,7 +1,4 @@
-# Interim image: runs CI, then serves the current page on port 3000.
-# Replace the app stage when FastAPI and React land. Keep the ci stage.
-
-# Stage 1: CI. Its output appears in the Coolify build log.
+# The CI and web stages write lint and test results to the Coolify build log.
 FROM python:3.12-slim AS ci
 WORKDIR /app
 # rasterio needs libexpat at import time; the slim image does not ship it.
@@ -21,17 +18,32 @@ RUN set -e; \
     echo "===== CI: passed ====="; \
     touch /tmp/ci-passed
 
-# Stage 2: app. Copying the marker forces Docker to run the ci stage first.
+FROM node:24-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN set -e; \
+    echo "===== CI: web lint ====="; \
+    npm run lint; \
+    echo "===== CI: web tests ====="; \
+    npm test; \
+    echo "===== CI: web build ====="; \
+    npm run build; \
+    echo "===== CI: web passed ====="
+
+# Copying the CI marker makes a passing CI stage a dependency of the runtime image.
 FROM python:3.12-slim AS app
 WORKDIR /app
 COPY --from=ci /tmp/ci-passed /tmp/ci-passed
-COPY index.html ./index.html
-RUN printf '{"status":"ok"}\n' > health \
-    && useradd --create-home app \
-    && chown -R app:app /app
+COPY pyproject.toml ./
+COPY landcheck ./landcheck
+COPY config ./config
+RUN pip install --no-cache-dir -e ".[api]" && useradd --create-home app
+COPY --from=web /web/dist ./web/dist
 USER app
 ENV PORT=3000
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=5 \
   CMD ["python", "-c", "import os, urllib.request as r; r.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '3000') + '/health', timeout=2)"]
-CMD ["sh", "-c", "exec python -m http.server \"$PORT\" --bind 0.0.0.0 --directory /app"]
+CMD ["python", "-m", "landcheck.api"]

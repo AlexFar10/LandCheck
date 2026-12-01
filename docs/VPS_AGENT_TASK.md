@@ -94,7 +94,7 @@ Expected results:
 
 - The build prints `===== CI: passed =====`
 - Health is `healthy`
-- `/health` returns `{"status":"ok"}`
+- `/health` returns HTTP 200 with `"status": "ok"`. The bundled fixture reports `"sample": true`.
 
 Clean up only what this step created:
 
@@ -134,7 +134,7 @@ Start one deployment of `landcheck-staging`, then confirm:
 - [ ] The deployment log contains `===== CI: tests =====`
 - [ ] The deployment log contains `===== CI: passed =====`
 - [ ] The deployment finishes successfully
-- [ ] The staging `/health` returns `{"status":"ok"}`
+- [ ] The staging `/health` returns HTTP 200 with `"status": "ok"`
 - [ ] The production container has the same name, image and healthy state as in Step 2
 
 Troubleshooting:

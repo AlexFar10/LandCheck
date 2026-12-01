@@ -37,6 +37,7 @@ body { margin: 0; }
 .layers dd { margin: 0; }
 .limitations { padding-left: 18px; font-size: 0.9rem; color: #444; }
 .evidence-message { font-weight: 600; }
+.evidence-panel h3 { margin: 12px 0 4px; font-size: 1rem; }
 .evidence-details { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 8px 0; }
 .evidence-details dt { color: #555; }
 .evidence-details dd { margin: 0; overflow-wrap: anywhere; }

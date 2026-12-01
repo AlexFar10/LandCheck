@@ -80,4 +80,8 @@ export type Evidence =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'loaded'; zone: ZoneDetail }
+  | { status: 'point'; response: ZonesResponse }
   | { status: 'error' }
+
+/** What the user clicked: a mapped zone, or a place with no zone under it. */
+export type Selection = { kind: 'zone'; id: string } | { kind: 'point'; lng: number; lat: number }

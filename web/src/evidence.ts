@@ -1,0 +1,44 @@
+import type { CoverageStatus, Layer, ZonesResponse } from './types'
+
+// PRD Section 10.3. The flood wording is verbatim. The other modules follow Section 8.2.
+const OBSERVED: Record<string, (date: string) => string> = {
+  flood_history: (date) => `Flooding observed on ${date}.`,
+  flood_hazard_zone: (date) => `Official flood-hazard zone, dated ${date}.`,
+  ground_stability: (date) => `Ground movement measured up to ${date}.`,
+  land_use: (date) => `Land use observed on ${date}.`,
+}
+
+// Detection layers say whether something was seen, so inside their coverage an empty place means
+// "not observed". A measurement layer without a value there has no data (LAYER_FORMAT Section 4).
+const DETECTION = ['flood_history', 'flood_hazard_zone']
+
+export const MODULES = [
+  { hazardType: 'flood_history', title: 'Flood' },
+  { hazardType: 'ground_stability', title: 'Ground stability' },
+  { hazardType: 'land_use', title: 'Land use' },
+]
+
+export function statusMessage(hazardType: string, status: CoverageStatus, date: string): string {
+  switch (status) {
+    case 'observed':
+      return (OBSERVED[hazardType] ?? ((d: string) => `Observed on ${d}.`))(date)
+    case 'not_observed':
+      return hazardType === 'flood_history'
+        ? 'No flooding mapped in this acquisition. This does not mean the area is safe.'
+        : 'Nothing mapped in this source. This does not mean the area is safe.'
+    case 'no_coverage':
+      return 'No data for this area. This does not mean the area is safe.'
+    case 'not_assessed':
+      return 'This layer has not been assessed here.'
+  }
+}
+
+/** What a layer says about a clicked point. The API decides coverage (PRD 12.5). */
+export function pointStatus(layer: Layer, response: ZonesResponse): CoverageStatus {
+  const zone = response.features.find((f) => f.properties.layer_id === layer.id)
+  if (zone) return zone.properties.coverage_status
+  const coverage = response.coverage.find((c) => c.layer_id === layer.id)
+  if (!coverage) return 'not_assessed'
+  if (coverage.status !== 'full') return 'no_coverage'
+  return DETECTION.includes(layer.hazard_type) ? 'not_observed' : 'no_coverage'
+}

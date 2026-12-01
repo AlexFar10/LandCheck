@@ -2,13 +2,20 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { DISCLAIMER } from './copy'
+import type { Selection } from './types'
 
 // MapLibre needs WebGL, which jsdom lacks. This stand-in only offers a way to select a zone.
 vi.mock('./MapView', () => ({
-  MapView: ({ onSelect }: { onSelect: (zoneId: string | null) => void }) => (
+  MapView: ({ onSelect }: { onSelect: (selection: Selection) => void }) => (
     <div data-testid="map">
-      <button type="button" onClick={() => onSelect('sample_flood_history_v0-0001')}>
+      <button
+        type="button"
+        onClick={() => onSelect({ kind: 'zone', id: 'sample_flood_history_v0-0001' })}
+      >
         Select test zone
+      </button>
+      <button type="button" onClick={() => onSelect({ kind: 'point', lng: 27.8, lat: 45.6 })}>
+        Click empty map
       </button>
     </div>
   ),
@@ -210,5 +217,96 @@ describe('App', () => {
     fireEvent.click(box)
     expect(box).toBeChecked()
     expect(screen.getByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+  })
+
+  // Answers the layer-wide zone request, the point request and the zone detail.
+  function api(point: unknown, layerStatus = 200) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/layers')) return json(layersBody)
+      if (url.includes('/api/v1/zones?') && url.includes('layer='))
+        return json({ type: 'FeatureCollection', coverage: [], features: [] }, layerStatus)
+      if (url.includes('/api/v1/zones?')) return point === null ? json({}, 500) : json(point)
+      if (url.includes('/api/v1/zones/')) return json(zoneBody)
+      return json({}, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const pointCalls = () =>
+      fetchMock.mock.calls.filter(([u]) => /zones\?/.test(String(u)) && !/layer=/.test(String(u)))
+    return { pointCalls }
+  }
+  const coverage = (status: string) => ({
+    type: 'FeatureCollection',
+    coverage: [{ layer_id: 'sample_flood_history_v0', status }],
+    features: [],
+  })
+  const NOT_OBSERVED =
+    'No flooding mapped in this acquisition. This does not mean the area is safe.'
+  const NO_COVERAGE = 'No data for this area. This does not mean the area is safe.'
+
+  it('gives different messages inside and outside coverage (FR-10, FR-11)', async () => {
+    api(coverage('full'))
+    const { unmount } = render(<App />)
+    await screen.findByRole('checkbox')
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    expect(await screen.findByText(NOT_OBSERVED)).toBeInTheDocument()
+    expect(screen.queryByText(NO_COVERAGE)).not.toBeInTheDocument()
+    unmount()
+
+    api(coverage('none'))
+    render(<App />)
+    await screen.findByRole('checkbox')
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    expect(await screen.findByText(NO_COVERAGE)).toBeInTheDocument()
+    expect(screen.queryByText(NOT_OBSERVED)).not.toBeInTheDocument()
+  })
+
+  it('asks once for the same place, says which modules are not assessed, and can be cleared', async () => {
+    const { pointCalls } = api(coverage('full'))
+    render(<App />)
+    await screen.findByRole('checkbox')
+    const empty = screen.getByRole('button', { name: 'Click empty map' })
+    fireEvent.click(empty)
+    await screen.findByText(NOT_OBSERVED)
+    fireEvent.click(empty)
+    expect(screen.getByText(NOT_OBSERVED)).toBeInTheDocument()
+    expect(pointCalls()).toHaveLength(1)
+
+    for (const module of ['Ground stability', 'Land use'])
+      expect(screen.getByRole('region', { name: module })).toHaveTextContent(
+        'This layer has not been assessed here.',
+      )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+    expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument()
+  })
+
+  it('reports only visible layers for a clicked place', async () => {
+    api(coverage('full'))
+    render(<App />)
+    const box = await screen.findByRole('checkbox')
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    await screen.findByText(NOT_OBSERVED)
+    fireEvent.click(box)
+    expect(screen.queryByText(NOT_OBSERVED)).not.toBeInTheDocument()
+    expect(screen.getByText('Switch on a layer to see its evidence here.')).toBeInTheDocument()
+  })
+
+  it('shows the error for a clicked place when the request fails', async () => {
+    api(null)
+    render(<App />)
+    await screen.findByRole('checkbox')
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    expect(await screen.findByText('Evidence could not be loaded. Try again.')).toBeInTheDocument()
+  })
+
+  it('marks a layer that fails to load as not assessed and keeps the app usable', async () => {
+    api(coverage('full'), 500)
+    render(<App />)
+    expect(await screen.findByText('This layer could not be loaded.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    const section = await screen.findByRole('region', { name: layersBody.layers[0].title })
+    expect(section).toHaveTextContent('This layer has not been assessed here.')
   })
 })

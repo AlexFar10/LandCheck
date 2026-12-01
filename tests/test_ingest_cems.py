@@ -114,4 +114,8 @@ def test_run_writes_shared_format_with_provenance_in_manifest(tmp_path, monkeypa
     assert layer["source_package_sha256"] == spec.sha256
     assert "area_ha_published_column" in layer["provenance"]
     assert not out.with_name("v1.ingest.json").exists()
+    assert layer["attribution"].endswith("Contains modified Copernicus Service information [2024].")
+    assert "(\u00a9 2024 European Union), [EMSR758] Pechea (AOI03): First Estimate Product." in layer["attribution"]
+    zone = load_dataset(out).layers[spec.layer_id].zones[0]
+    assert zone.properties.classification == "Flooded area"
     assert load_dataset(out).layers[spec.layer_id].zones

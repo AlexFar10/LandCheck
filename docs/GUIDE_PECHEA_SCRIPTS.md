@@ -130,7 +130,7 @@ python -m landcheck.ingest.cems --raw data/cems --out datasets/pilot-pechea/v1
 | Terrain | `pechea_dem_relief.tif` | Elevation, slope, and how much of the land within 2 km is lower than the parcel |
 | Permanent water | `pechea_jrc_occurrence_v1_5_eocube.tif` | Whether the parcel's pixels have water ≥ 50% of the time |
 
-**How it appears in the result:** everything goes into `details["context"]`. Only rain and permanent water add a sentence to the text, and only when the parcel was mapped as flooded. Real example: "Rain in the 5 days up to 2024-09-14: 81.9 mm (most on 2024-09-14, 64.4 mm)."
+**How it appears in the result:** everything goes into `details["context"]`. Only rain and permanent water add a sentence to the text, and only when the parcel was mapped as flooded. Real example: "Rain in the 5 days to 06:00 UTC on 2024-09-14: 81.9 mm (most in the 24 hours to 06:00 UTC on 2024-09-14, 64.4 mm)."
 
 **Note:** DEM and JRC are at 30 m, so they are approximate for small parcels. The 50% threshold comes from `config/thresholds.yaml` (a provisional value).
 

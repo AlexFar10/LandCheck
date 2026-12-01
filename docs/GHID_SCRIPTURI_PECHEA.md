@@ -130,7 +130,7 @@ python -m landcheck.ingest.cems --raw data/cems --out datasets/pilot-pechea/v1
 | Relief | `pechea_dem_relief.tif` | Altitudine, pantă și cât din terenul din 2 km e mai jos decât parcela |
 | Apă permanentă | `pechea_jrc_occurrence_v1_5_eocube.tif` | Dacă pixelii parcelei au apă ≥ 50% din timp |
 
-**Cum apare în rezultat:** totul intră în `details["context"]`. Doar ploaia și apa permanentă adaugă câte o frază în text, și doar când parcela a fost mapată ca inundată. Exemplu real: „Rain in the 5 days up to 2024-09-14: 81.9 mm (most on 2024-09-14, 64.4 mm).”
+**Cum apare în rezultat:** totul intră în `details["context"]`. Doar ploaia și apa permanentă adaugă câte o frază în text, și doar când parcela a fost mapată ca inundată. Exemplu real: „Rain in the 5 days to 06:00 UTC on 2024-09-14: 81.9 mm (most in the 24 hours to 06:00 UTC on 2024-09-14, 64.4 mm).”
 
 **Atenție:** DEM și JRC sunt la 30 m, deci pentru parcele mici sunt aproximative. Pragul de 50% e luat din `config/thresholds.yaml` (valoare provizorie).
 

@@ -112,3 +112,10 @@ def test_flood_result_gets_rain_sentence_and_context_but_same_status(tmp_path):
     r = flood.flood_history(p, _dataset(root), ctx)
     assert r.coverage_status == "observed" and r.level == "Unknown" and "Rain in the 5 days" in r.summary
     assert r.details["context"]["rain"]["total_mm"] == 50.0
+
+
+def test_rain_sentence_says_the_anm_window_ends_at_0600_utc():
+    r = {"window_days": 5, "ending": "2024-09-14", "total_mm": 81.9, "peak_day": "2024-09-14", "peak_day_mm": 64.4}
+    assert fc.rain_sentence(r) == (
+        "Rain in the 5 days to 06:00 UTC on 2024-09-14: 81.9 mm "
+        "(most in the 24 hours to 06:00 UTC on 2024-09-14, 64.4 mm).")

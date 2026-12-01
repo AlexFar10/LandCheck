@@ -158,8 +158,9 @@ def describe(parcel: Parcel, on: date, directory: Path | None = None) -> dict[st
 
 
 def rain_sentence(r: dict[str, Any]) -> str:
-    return (f"Rain in the {r['window_days']} days up to {r['ending']}: {r['total_mm']} mm "
-            f"(most on {r['peak_day']}, {r['peak_day_mm']} mm).")
+    # Each ANM value covers 06:00 UTC the day before to 06:00 UTC on its date.
+    return (f"Rain in the {r['window_days']} days to 06:00 UTC on {r['ending']}: {r['total_mm']} mm "
+            f"(most in the 24 hours to 06:00 UTC on {r['peak_day']}, {r['peak_day_mm']} mm).")
 
 
 def permanent_water_sentence(w: dict[str, Any]) -> str | None:

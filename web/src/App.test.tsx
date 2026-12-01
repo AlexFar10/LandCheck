@@ -150,4 +150,62 @@ describe('App', () => {
     )
     expect(zoneCalls).toHaveLength(1)
   })
+
+  it('asks for the evidence once however often Try again is clicked', async () => {
+    let fail = true
+    let zoneCalls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/api/v1/layers')) return json(layersBody)
+        if (url.includes('/api/v1/zones?'))
+          return json({ type: 'FeatureCollection', coverage: [], features: [] })
+        if (!url.includes('/api/v1/zones/')) return json({}, 404)
+        zoneCalls += 1
+        return fail ? json({}, 500) : json(zoneBody)
+      }),
+    )
+
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(zoneCalls).toBe(1)
+
+    fail = false
+    fireEvent.click(retry)
+    fireEvent.click(retry)
+
+    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+    expect(zoneCalls).toBe(2)
+  })
+
+  it('keeps the selection when its layer is switched on again, and clears it when it is hidden', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/api/v1/layers')) return json(layersBody)
+        if (url.includes('/api/v1/zones?'))
+          return json({ type: 'FeatureCollection', coverage: [], features: [zoneBody] })
+        return json(zoneBody)
+      }),
+    )
+
+    render(<App />)
+    const box = await screen.findByRole('checkbox')
+    expect(box).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
+    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+
+    fireEvent.click(box)
+    expect(box).not.toBeChecked()
+    expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
+    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+    fireEvent.click(box)
+    expect(box).toBeChecked()
+    expect(screen.getByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+  })
 })

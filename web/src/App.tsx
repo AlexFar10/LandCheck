@@ -77,9 +77,10 @@ export default function App() {
   // With nothing selected the panel is always idle, whatever the last request did.
   const shownEvidence: Evidence = selectedId === null ? { status: 'idle' } : evidence
   
-  const toggleLayer = (id: string) => {
-    setVisible((prev) => ({ ...prev, [id]: !prev[id] }))
-    if (zones[id]?.some((zone) => String(zone.id) === selectedId)) setSelectedId(null)
+  // Sets the state the checkbox asks for instead of flipping it, so a repeated event is harmless.
+  const setLayerVisible = (id: string, show: boolean) => {
+    setVisible((prev) => (prev[id] === show ? prev : { ...prev, [id]: show }))
+    if (!show && zones[id]?.some((zone) => String(zone.id) === selectedId)) setSelectedId(null)
   }
 
   return (
@@ -89,7 +90,7 @@ export default function App() {
         layers={layers}
         error={error}
         visible={visible}
-        onToggle={toggleLayer}
+        onToggle={setLayerVisible}
       />
       <MapView
         layers={layers ?? []}

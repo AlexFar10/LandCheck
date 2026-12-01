@@ -6,7 +6,7 @@ interface Props {
   layers: Layer[] | null
   error: string | null
   visible: Record<string, boolean>
-  onToggle: (layerId: string) => void
+  onToggle: (layerId: string, show: boolean) => void
 }
 
 export function LayerPanel({ health, layers, error, visible, onToggle }: Props) {
@@ -46,7 +46,7 @@ export function LayerPanel({ health, layers, error, visible, onToggle }: Props) 
                 <input
                   type="checkbox"
                   checked={visible[layer.id] ?? false}
-                  onChange={() => onToggle(layer.id)}
+                  onChange={(e) => onToggle(layer.id, e.target.checked)}
                 />
                 <strong>{layer.title}</strong>
               </label>

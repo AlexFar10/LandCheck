@@ -29,7 +29,8 @@ const layersBody = {
       limitations: ['Sample data.'],
       legend: [],
       feature_count: 2,
-      coverage: { type: 'Polygon', coordinates: [[[27.72, 45.58], [27.88, 45.58], [27.88, 45.68], [27.72, 45.58]]] },      method_version: 'fixture-0',
+      coverage: { type: 'Polygon', coordinates: [[[27.72, 45.58], [27.88, 45.58], [27.88, 45.68], [27.72, 45.58]]] },      
+      method_version: 'fixture-0',
       dataset_version: 'fixture-0',
       sample: true,
     },
@@ -121,5 +122,32 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
 
     expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+  })
+
+  it('keeps the evidence when the selected zone is clicked again', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/layers')) return json(layersBody)
+      if (url.includes('/api/v1/zones?'))
+        return json({ type: 'FeatureCollection', coverage: [], features: [] })
+      if (url.endsWith('/api/v1/zones/sample_flood_history_v0-0001')) return json(zoneBody)
+      return json({}, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<App />)
+    const zoneButton = screen.getByRole('button', { name: 'Select test zone' })
+
+    fireEvent.click(zoneButton)
+    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+
+    fireEvent.click(zoneButton)
+
+    expect(screen.getByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+    expect(screen.queryByText(/Loading evidence/)).not.toBeInTheDocument()
+    const zoneCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/api/v1/zones/sample_flood_history_v0-0001'),
+    )
+    expect(zoneCalls).toHaveLength(1)
   })
 })

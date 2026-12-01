@@ -62,10 +62,12 @@ export default function App() {
     }
   }, [selectedId, retryCount])
   // Loading starts in the event that causes it, not in the effect.
-const selectZone = (id: string | null) => {
-  setSelectedId(id)
-  if (id !== null) setEvidence({ status: 'loading' })
-}
+  // Clicking the zone that is already selected changes nothing, so it must not start loading.
+  const selectZone = (id: string | null) => {
+    if (id === selectedId) return
+    setSelectedId(id)
+    if (id !== null) setEvidence({ status: 'loading' })
+  }
 
   const retryEvidence = () => {
     setEvidence({ status: 'loading' })
@@ -96,6 +98,7 @@ const selectZone = (id: string | null) => {
         selectedId={selectedId}
         onSelect={selectZone}
       />
-    <EvidencePanel evidence={shownEvidence} onRetry={retryEvidence} />    </div>
+      <EvidencePanel evidence={shownEvidence} onRetry={retryEvidence} />    
+    </div>
   )
 }

@@ -1011,7 +1011,7 @@ As the team, we want one agreed layout so that implementation does not drift.
 - [ ] All Section 10.3 states are represented
 
 #### LC-12 Build the clickable fixture demo
-**Owner:** Emilia · **Reviewer:** Alexandra · **Priority:** P0 · **Depends on:** LC-07
+**Owner:** Emilia · **Reviewer:** Raul, for Alexandra · **Priority:** P0 · **Depends on:** LC-07
 
 As an analyst, I want to click a zone so that I can see how evidence is presented.
 
@@ -1086,7 +1086,7 @@ As the frontend, I want real API data so that the map shows source values.
 - [ ] Unknown IDs and invalid bboxes return the standard error
 
 #### LC-17 Display the first real layer
-**Owner:** Emilia · **Reviewer:** Alexandra · **Priority:** P0 · **Depends on:** LC-12, LC-16
+**Owner:** Emilia · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-12, LC-16
 
 As an analyst, I want to see real flood polygons so that I can inspect the event.
 
@@ -1115,7 +1115,7 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 - [ ] Missing values print as "Not available"
 
 #### LC-18 Replace all fixture reads
-**Owner:** Emilia · **Reviewer:** Alexandra · **Priority:** P0 · **Depends on:** LC-16
+**Owner:** Emilia · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-16
 
 As an analyst, I want the UI to show API values so that the screen matches the evidence.
 
@@ -1133,7 +1133,7 @@ As an analyst, I want to compare dates so that I do not confuse acquisitions.
 - [ ] The CEMS source is visible on the flood control. If C5 is built, the team map is visually distinct from it
 
 #### LC-20 Implement all evidence and coverage states
-**Owner:** Emilia · **Reviewer:** Alexandra, with Raul on wording · **Priority:** P0 · **Depends on:** LC-18
+**Owner:** Emilia · **Reviewer:** Bianca, with Raul on wording · **Priority:** P0 · **Depends on:** LC-18
 
 As an analyst, I want clear states so that missing data is never mistaken for safety.
 
@@ -1159,7 +1159,7 @@ As an evaluator, I want evidence that displayed data matches the source.
 - [ ] Mismatches are fixed or documented
 
 #### LC-23 Test the full demo path
-**Owner:** Alexandra · **Reviewer:** Emilia, with Ceca on integration · **Priority:** P0 · **Depends on:** LC-19, LC-20
+**Owner:** Raul, for Alexandra · **Reviewer:** Emilia, with Ceca on integration · **Priority:** P0 · **Depends on:** LC-19, LC-20
 
 As the team, we want the core path proven before polish.
 
@@ -1207,7 +1207,7 @@ As the team, we want a stable release so that the demo is predictable.
 - [ ] No major merges follow without team agreement
 
 #### LC-28 Create and test the fallback demo
-**Owner:** Emilia · **Reviewer:** Alexandra, with Raul on the walkthrough · **Priority:** P0 · **Depends on:** LC-23
+**Owner:** Emilia · **Reviewer:** Raul, for Alexandra · **Priority:** P0 · **Depends on:** LC-23
 
 As a presenter, I want a fallback so that a network outage does not end the demo.
 
@@ -1236,7 +1236,7 @@ flowchart LR
     M -->|Auto-deploy| P[Live app]
 ```
 
-**Review pairs:** Ceca reviews Raul's requirements. Alexandra and Emilia review each other. Stefana and Alexandru review each other. Bianca and available teammates cross-review infrastructure and workflow PRs.
+**Review pairs:** Ceca reviews Raul's requirements. Raul covers Alexandra for now, and Bianca reviews Emilia. Stefana and Alexandru review each other. Bianca and available teammates cross-review infrastructure and workflow PRs.
 
 ---
 
@@ -1289,7 +1289,7 @@ Store the sample IDs and results in `docs/validation/`.
 
 | Risk | Likelihood | Impact | Mitigation | Owner |
 |---|---|---|---|---|
-| Empty area is read as safe | Medium | High | Coverage states, tests and copy review | Alexandra + Emilia |
+| Empty area is read as safe | Medium | High | Coverage states, tests and copy review | Raul + Emilia |
 | CEMS reuse terms restrict the use case | Medium | High | Confirm by Nov 25, keep demo non-commercial if needed | Raul |
 | Optional Sentinel-1 work delays the must-haves | Medium | High | Keep C5 at P2 and start it only after the must-haves | Raul |
 | An address result is read as a property-level finding | Medium | High | Show the containing cell and use "this area" wording | Raul |
@@ -1298,7 +1298,7 @@ Store the sample IDs and results in `docs/validation/`.
 | Unreviewed merge deploys to production | Medium | High | Protect `main` on Nov 23 | Bianca |
 | Conditional layers delay the core flood demo | High | High | Apply the LC-24 gates before adding conditional layers | Raul |
 | Integration happens too late | Medium | High | Fixtures on Nov 25, real API by Dec 2 | Ceca |
-| Network outage on demo day | Medium | High | Cached data and tested fallback | Alexandra + Emilia |
+| Network outage on demo day | Medium | High | Cached data and tested fallback | Raul + Emilia |
 | Secret or infrastructure detail is published | Low | High | Public-repo rules, PR review | Everyone |
 | Multiple dates are misread as a precise trend | Medium | Medium | Label dates and sensors, add limitations | Raul |
 

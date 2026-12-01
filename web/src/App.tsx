@@ -121,8 +121,10 @@ export default function App() {
         layers={layers ?? []}
         zones={zones}
         visible={visible}
-        selection={selection}
-        onSelect={select}
+        selectedId={selectedId}
+        point={selection?.kind === 'point' ? selection : null}
+        onSelect={(id) => select(id === null ? null : { kind: 'zone', id })}
+        onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
       />
       <EvidencePanel
         evidence={shownEvidence}

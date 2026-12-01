@@ -2,19 +2,24 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { DISCLAIMER } from './copy'
-import type { Selection } from './types'
 
 // MapLibre needs WebGL, which jsdom lacks. This stand-in only offers a way to select a zone.
 vi.mock('./MapView', () => ({
-  MapView: ({ onSelect }: { onSelect: (selection: Selection) => void }) => (
+  MapView: ({
+    onSelect,
+    onSelectPoint,
+  }: {
+    onSelect: (zoneId: string | null) => void
+    onSelectPoint: (lng: number, lat: number) => void
+  }) => (
     <div data-testid="map">
       <button
         type="button"
-        onClick={() => onSelect({ kind: 'zone', id: 'sample_flood_history_v0-0001' })}
+        onClick={() => onSelect('sample_flood_history_v0-0001')}
       >
         Select test zone
       </button>
-      <button type="button" onClick={() => onSelect({ kind: 'point', lng: 27.8, lat: 45.6 })}>
+      <button type="button" onClick={() => onSelectPoint(27.8, 45.6)}>
         Click empty map
       </button>
     </div>

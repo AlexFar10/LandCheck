@@ -36,7 +36,21 @@ DATASET_VERSION = "v1"
 METRIC_CRS = "EPSG:32635"
 SOURCE_NAME = "Copernicus EMS Rapid Mapping EMSR758"
 SOURCE_URL = "https://mapping.emergency.copernicus.eu/activations/EMSR758"
-ATTRIBUTION = "Copernicus Emergency Management Service (CEMS), EMSR758, AOI03"
+# Citation form required by the CEMS terms (issue #36). One product name per layer.
+PRODUCT_NAMES = {
+    "flood_emsr758_aoi03_fep_v1": "First Estimate Product",
+    "flood_emsr758_aoi03_del_v1": "Delineation",
+    "flood_emsr758_aoi03_monit01_v1": "Delineation Monitoring 1",
+}
+CLASSIFICATION = "Flooded area"  # CEMS's own `notation` value, kept verbatim (LAYER_FORMAT Section 3)
+
+
+def attribution(layer_id: str) -> str:
+    return (
+        "Copernicus Emergency Management Service (\u00a9 2024 European Union), "
+        f"[EMSR758] Pechea (AOI03): {PRODUCT_NAMES[layer_id]}. "
+        "Contains modified Copernicus Service information [2024]."
+    )
 GRID = 1e-6  # about 0.1 m; coordinates are snapped so output is stable across runs
 
 
@@ -209,7 +223,7 @@ def layer_meta(spec: LayerSpec) -> dict[str, Any]:
         "sensor": spec.sensor,
         "source_name": SOURCE_NAME,
         "source_url": SOURCE_URL,
-        "attribution": ATTRIBUTION,
+        "attribution": attribution(spec.layer_id),
         "meaning": (
             "Area mapped as flooded from satellite radar after the 13-14 September 2024 flood "
             "near Pechea, Galati. It shows where water was seen on the observation date."
@@ -270,7 +284,7 @@ def run(raw_dir: Path, out_dir: Path, created_at: datetime | None = None,
         props_base = {
             "layer_id": spec.layer_id,
             "hazard_type": "flood_history",
-            "classification": "Mapped as flooded",
+            "classification": CLASSIFICATION,
             "measurement": None,
             "unit": None,
             "observation_date": spec.observation_date,

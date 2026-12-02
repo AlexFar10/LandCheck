@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { DISCLAIMER } from './copy'
 import { displayValue } from './format'
-import { isCemsReference } from './legend'
+import { isCemsReference } from './legendStyle'
 import type { Layer } from './types'
 
 /** Button and dialog that explain where the data comes from and what it cannot show (FR-22).

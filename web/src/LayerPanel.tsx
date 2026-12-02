@@ -1,5 +1,5 @@
 import { displayValue } from './format'
-import { isCemsReference } from './legend'
+import { isCemsReference } from './legendStyle'
 import type { Health, Layer } from './types'
 
 interface Props {

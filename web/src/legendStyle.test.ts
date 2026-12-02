@@ -7,7 +7,7 @@ import {
   legendItems,
   outlineDashes,
   zoneColor,
-} from './legend'
+} from './legendStyle'
 import type { Layer, Zone } from './types'
 
 function layer(id: string, extra: Partial<Layer> = {}): Layer {

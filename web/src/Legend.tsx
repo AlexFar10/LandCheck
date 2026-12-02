@@ -5,7 +5,7 @@ import {
   OUTLINE_WIDTH,
   legendItems,
   outlineDashes,
-} from './legend'
+} from './legendStyle'
 import type { Layer, Zone } from './types'
 
 interface Props {

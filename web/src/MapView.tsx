@@ -5,7 +5,7 @@ import type { FeatureCollection } from 'geojson'
 import './maplibre-worker'
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
 import { escapeHtml } from './format'
-import { COVERAGE_COLOR, COVERAGE_DASH, OUTLINE_WIDTH, outlineDashes, zoneColor } from './legend'
+import { COVERAGE_COLOR, COVERAGE_DASH, OUTLINE_WIDTH, outlineDashes, zoneColor } from './legendStyle'
 import type { Layer, Zone } from './types'
 
 const SELECTED_COLOR = '#111827'

@@ -8,8 +8,8 @@ December 4 go/no-go (PRD C4).
 |---|---|---|
 | 1. Export summer NDVI on Copernicus Data Space (openEO, needs a free account) | `pip install openeo` then `python docs/landuse/export_ndvi_cdse.py --out data/landuse/cdse` | `data/landuse/cdse/pechea_ndvi_summer_<year>.tif` (not in Git) and `export_record.json` |
 | 2. Quick check of one year | `python docs/landuse/check_ndvi.py data/landuse/cdse/pechea_ndvi_summer_2021.tif` | Median NDVI, clear observations |
-| 3. Build the dataset | `python -m landcheck.ingest.ndvi_cells --input data/landuse/cdse --out datasets/pilot-pechea-landuse/v1` | One grid layer per year, shared layer format |
-| 4. Compare with WorldCover 2021 | `python docs/landuse/worldcover_compare.py --worldcover <tile> --dataset datasets/pilot-pechea-landuse/v1 --out docs/landuse/worldcover_2021_comparison.md` | Agreement table per class |
+| 3. Build the dataset | `python -m landcheck.ingest.ndvi_cells --input data/landuse/cdse --out datasets/pechea-landuse/v1` | One grid layer per year, shared layer format |
+| 4. Compare with WorldCover 2021 | `python docs/landuse/worldcover_compare.py --worldcover <tile> --dataset datasets/pechea-landuse/v1 --out docs/landuse/worldcover_2021_comparison.md` | Agreement table per class |
 
 Why Copernicus Data Space and not Earth Engine: the free Earth Engine tier is for non-commercial
 use, and the demo is shown to insurers (#28). The export masks SCL classes 0, 1, 3, 8, 9, 10 and

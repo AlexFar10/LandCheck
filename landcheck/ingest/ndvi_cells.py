@@ -2,7 +2,7 @@
 
 Usage (from the repo root):
     python -m landcheck.ingest.ndvi_cells --input data/landuse/cdse \
-        --out datasets/pilot-pechea-landuse/v1
+        --out datasets/pechea-landuse/v1
 
 Input: one GeoTIFF per year, pechea_ndvi_summer_<year>.tif, made by
 docs/landuse/export_ndvi_cdse.py on Copernicus Data Space (openEO). Each file has two bands:

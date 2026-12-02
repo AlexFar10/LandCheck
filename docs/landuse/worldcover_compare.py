@@ -2,7 +2,7 @@
 
     python docs/landuse/worldcover_compare.py \
         --worldcover data/worldcover/ESA_WorldCover_10m_2021_v200_N45E027_Map.tif \
-        --dataset datasets/pilot-pechea-landuse/v1 --year 2021 \
+        --dataset datasets/pechea-landuse/v1 --year 2021 \
         --out docs/landuse/worldcover_2021_comparison.md
 
 WorldCover 2021 v200: https://esa-worldcover.org (CC BY 4.0). Tile N45E027 covers Pechea.

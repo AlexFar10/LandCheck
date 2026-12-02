@@ -1,0 +1,99 @@
+"""Merging datasets into one version the API can serve (issue #65).
+
+Uses the packaged pilot-pechea/v1 and a synthetic EGMS ground dataset. No real EGMS data.
+"""
+
+import json
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from landcheck.api.config import REPO_ROOT
+from landcheck.api.dataset import DatasetError, load_dataset
+from landcheck.ingest import merge_datasets as md
+from tests.test_ingest_egms_cells import POINTS, STEM_U, _rows, build, write_csv
+
+PILOT_V1 = REPO_ROOT / "datasets" / "pilot-pechea" / "v1"
+GROUND = "ground_egms_ortho_vertical_2020_2025"
+WHEN = datetime(2026, 12, 2, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def ground(tmp_path) -> Path:
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    write_csv(raw / f"{STEM_U}.csv", _rows(POINTS))
+    out = tmp_path / "datasets" / "galati-ground" / "v1"
+    build([raw], out)
+    return out
+
+
+def test_merge_keeps_every_layer_and_the_api_loads_it(ground, tmp_path):
+    out = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    ids = md.merge([PILOT_V1, ground], out, created_at=WHEN, code_commit="test")
+
+    v1 = load_dataset(PILOT_V1)
+    merged = load_dataset(out)
+    assert ids == [*v1.layers, GROUND]
+    assert merged.manifest.dataset_id == "pilot-pechea"
+    assert merged.manifest.dataset_version == "v2"
+    for layer_id, old in v1.layers.items():
+        new = merged.layers[layer_id]
+        assert new.meta.feature_count == old.meta.feature_count
+        assert new.coverage_geometry == old.coverage_geometry
+        assert merged.manifest.method_version_of(new.meta) == v1.manifest.method_version
+        copied = new.meta.provenance["copied_from"]
+        assert (copied["dataset_id"], copied["dataset_version"]) == ("pilot-pechea", "v1")
+        assert len(copied["manifest_sha256"]) == 64
+    ground_meta = merged.layers[GROUND].meta
+    assert merged.manifest.method_version_of(ground_meta) == load_dataset(ground).manifest.method_version
+    assert all(z.properties.dataset_version == "v2" for z, _ in merged.zones.values())
+    assert (out / "cells" / f"{GROUND}.csv").read_bytes() == (
+        ground / "cells" / f"{GROUND}.csv"
+    ).read_bytes()
+
+
+def test_inputs_are_not_changed(ground, tmp_path):
+    before = (PILOT_V1 / "manifest.json").read_bytes()
+    md.merge([PILOT_V1, ground], tmp_path / "x" / "v2", created_at=WHEN, code_commit="test")
+    assert (PILOT_V1 / "manifest.json").read_bytes() == before
+    assert json.loads((ground / "manifest.json").read_text())["dataset_version"] == "v1"
+
+
+def test_existing_output_is_refused(ground, tmp_path):
+    out = tmp_path / "x" / "v2"
+    out.mkdir(parents=True)
+    with pytest.raises(md.MergeError, match="already exists"):
+        md.merge([PILOT_V1, ground], out)
+
+
+def test_duplicate_layer_ids_are_refused(tmp_path):
+    copy = tmp_path / "copy" / "v1"
+    shutil.copytree(PILOT_V1, copy)
+    with pytest.raises(md.MergeError, match="more than one input"):
+        md.merge([PILOT_V1, copy], tmp_path / "x" / "v2")
+    assert not (tmp_path / "x" / "v2").exists()
+
+
+def test_a_broken_input_stops_the_run(ground, tmp_path):
+    bad = tmp_path / "bad" / "v1"
+    shutil.copytree(ground, bad)
+    layer = bad / "layers" / f"{GROUND}.geojson"
+    layer.write_bytes(layer.read_bytes().replace(b"-3.0", b"-4.0"))  # checksum no longer matches
+    with pytest.raises(DatasetError):
+        md.merge([PILOT_V1, bad], tmp_path / "x" / "v2")
+    assert not (tmp_path / "x" / "v2").exists()
+
+
+def test_the_dataset_the_container_serves_loads():
+    # The Dockerfile's LANDCHECK_DATASET_DIR is what the demo shows, so it must exist and load.
+    line = next(
+        line
+        for line in (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines()
+        if line.startswith("ENV LANDCHECK_DATASET_DIR=")
+    )
+    path = line.split("=", 1)[1].strip().removeprefix("/app/")
+    dataset = load_dataset(REPO_ROOT / path)
+    assert not dataset.manifest.sample

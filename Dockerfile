@@ -46,7 +46,7 @@ COPY --from=web /web/dist ./web/dist
 USER app
 ENV PORT=3000
 # The image serves the packaged pilot dataset, never the sample fixture.
-ENV LANDCHECK_DATASET_DIR=/app/datasets/pilot-pechea/v1
+ENV LANDCHECK_DATASET_DIR=/app/datasets/pilot-pechea/v2
 EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=5 \
   CMD ["python", "-c", "import os, urllib.request as r; r.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '3000') + '/health', timeout=2)"]

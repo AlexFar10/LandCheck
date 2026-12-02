@@ -122,7 +122,7 @@ Unit strings: `%`, `ha`, `m`, `mm/year`, and `NDVI` for the unitless index. Add 
 |---|---|---|
 | `observed` | The source detected or measured something here | Stored on the zone |
 | `not_observed` | Inside the source's coverage, the source looked and detected nothing | Stored on the zone, **detection layers only** |
-| `no_coverage` | Outside the source's coverage | Never stored. The API reports it per query (`coverage` status `none` or `partial`) |
+| `no_coverage` | Outside the source's coverage | Never stored. The API reports it per query (`coverage` status `none` or `partial`). A bbox that only touches the coverage edge is `none` |
 | `not_assessed` | Layer unavailable, unbuilt or failed | Never stored. The layer is missing from the dataset |
 
 **Detection layers** say whether something was seen: flood extent (CEMS, our Sentinel-1 map). A cell where the sensor looked and saw no water is `not_observed`.

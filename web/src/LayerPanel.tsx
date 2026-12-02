@@ -5,12 +5,14 @@ interface Props {
   health: Health | null
   layers: Layer[] | null
   error: string | null
+  visible: Record<string, boolean>
+  onToggle: (layerId: string, show: boolean) => void
 }
 
-export function LayerPanel({ health, layers, error }: Props) {
+export function LayerPanel({ health, layers, error, visible, onToggle }: Props) {
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
   return (
-    <aside className="panel">
+    <aside className="panel layers-panel">
       <h1>Land Check</h1>
       <p className="lede">Pilot: Pechea, Galați County. Screening only.</p>
 
@@ -40,7 +42,14 @@ export function LayerPanel({ health, layers, error }: Props) {
         <ul className="layers">
           {layers.map((layer) => (
             <li key={layer.id}>
-              <strong>{layer.title}</strong>
+              <label className="layer-toggle">
+                <input
+                  type="checkbox"
+                  checked={visible[layer.id] ?? false}
+                  onChange={(e) => onToggle(layer.id, e.target.checked)}
+                />
+                <strong>{layer.title}</strong>
+              </label>
               {layer.sample && <span className="badge">Sample</span>}
               <dl>
                 <dt>Date</dt>

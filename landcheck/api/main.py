@@ -14,6 +14,7 @@ from typing import Annotated, Any
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
@@ -36,12 +37,14 @@ SERVED_LAYER_FIELDS = {
     "limitations",
     "legend",
 }
+WEB_DIST = REPO_ROOT / "web" / "dist"
 
 
 def git_commit() -> str:
-    """GIT_COMMIT if set (container builds have no .git), else the checkout's HEAD."""
-    if commit := os.environ.get("GIT_COMMIT", "").strip():
-        return commit
+    """Use the configured or deployed commit, then fall back to the checkout's HEAD."""
+    for name in ("GIT_COMMIT", "SOURCE_COMMIT"):
+        if commit := os.environ.get(name, "").strip():
+            return commit
     try:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"],
@@ -174,6 +177,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "attribution": layer.meta.attribution,
             }
         )
+
+    if WEB_DIST.is_dir():
+        app.router.default = StaticFiles(directory=WEB_DIST, html=True)
 
     return app
 

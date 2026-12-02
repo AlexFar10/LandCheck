@@ -30,8 +30,8 @@ The research report's Lower Olt product, five-week plan and larger architecture 
 - `landcheck/` (repo root) is the satellite-data package. The API in `landcheck/api/` does not call the modules yet.
 - Built: `landcheck/core/` and its tests.
 - Stubs: `landcheck/modules/flood.py`, `ground.py`, `landuse.py`.
-- Skeleton: FastAPI app in `landcheck/api/` with the PRD Section 12 endpoints, and React + MapLibre map in `web/`. The API serves a labelled sample fixture from `landcheck/api/fixtures/sample/` until the pilot dataset exists.
-- Not started: pilot dataset, working deployment.
+- Skeleton: FastAPI app in `landcheck/api/` with the PRD Section 12 endpoints, and React + MapLibre map in `web/`. The container serves `datasets/pilot-pechea/v1`. Without `LANDCHECK_DATASET_DIR`, the API serves a labelled sample fixture from `landcheck/api/fixtures/sample/`.
+- Not started: working deployment.
 - CI: `.github/workflows/ci.yml` runs on `dev` and `main`. The `ci` stage in `Dockerfile` makes lint and test results visible in Coolify build logs, so keep its `COPY --from=ci` dependency.
 - Before using Sentinel-2 output, read defects D1 and D3 in PRD Section 6.2. `s2.offset_for_item` currently returns the wrong offset for many EOCube items.
 
@@ -63,7 +63,7 @@ npm run dev -- --host 127.0.0.1
 npm run lint && npm test && npm run build
 ```
 
-`docker build -t landcheck:local .` builds the interim image and runs lint and tests. On Windows, use the Docker engine inside WSL.
+`docker build -t landcheck:local .` runs lint and tests and builds one image that serves the React app and FastAPI. On Windows, use the Docker engine inside WSL.
 
 ## Repository map
 
@@ -74,6 +74,7 @@ docs/                    PRD, addendum and research
 landcheck/core/          Shared parcel, Sentinel-2, output and config code
 landcheck/modules/       Hazard modules
 landcheck/pipeline.py    Runs all modules on one parcel
+landcheck/processing/    Our own satellite processing (Sentinel-1 flood extent, docs/S1_FLOOD_METHOD.md)
 tests/                   Pytest suite for landcheck/
 landcheck/api/           FastAPI app (PRD Section 12) and its sample fixture
 landcheck/grid.py        Grid cells and the per-cell zone rule

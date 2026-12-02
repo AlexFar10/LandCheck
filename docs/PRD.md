@@ -770,6 +770,8 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 400 | `INVALID_BBOX` | Wrong format, order or range |
 | 404 | `LAYER_NOT_FOUND` | Unknown layer ID |
 | 404 | `ZONE_NOT_FOUND` | Unknown zone ID |
+| 404 | `NOT_FOUND` | Unknown path |
+| 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
 
@@ -1243,8 +1245,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-09 | ANAR hazard map access | Request it, do not block the MVP | Raul | Nov 28 | Open |
 | D-10 | EGMS coverage in the pilot | Check before committing to C3 | Stefana or Alexandru | Dec 2 | Open |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
-| D-12 | Final basemap provider | Open basemap with visible attribution | Alexandra + Emilia | Nov 25 | Open |
-
+| D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 ---
 
 ## 21. Demo script

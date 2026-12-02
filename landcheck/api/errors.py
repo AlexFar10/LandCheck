@@ -4,9 +4,17 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse, Response
+from starlette.exceptions import HTTPException
 
 log = logging.getLogger(__name__)
+
+# Raised by the router, not by an endpoint: an unknown path or a method it does not accept.
+ROUTING_ERRORS = {
+    404: ("NOT_FOUND", "Unknown path."),
+    405: ("METHOD_NOT_ALLOWED", "Method not allowed."),
+}
 
 
 class ApiError(Exception):
@@ -28,6 +36,14 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
         return JSONResponse(error_body(exc.code, exc.message, exc.details), exc.status)
+
+    @app.exception_handler(HTTPException)
+    async def _routing_error(request: Request, exc: HTTPException) -> Response:
+        if exc.status_code not in ROUTING_ERRORS:
+            return await http_exception_handler(request, exc)
+        code, message = ROUTING_ERRORS[exc.status_code]
+        # The headers carry Allow on a 405.
+        return JSONResponse(error_body(code, message), exc.status_code, headers=exc.headers)
 
     @app.exception_handler(Exception)
     async def _internal_error(request: Request, exc: Exception) -> JSONResponse:

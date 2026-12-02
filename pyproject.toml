@@ -3,13 +3,13 @@ name = "landcheck"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [
-  "shapely>=2", "pyproj", "numpy", "xarray", "pyyaml",
+  "shapely>=2", "pyproj", "numpy", "pandas", "xarray", "pyyaml",
   "pystac-client", "odc-stac",
 ]
 
 [project.optional-dependencies]
 api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2"]
-flood = ["rasterio", "scikit-image", "lightgbm"]
+flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]
 landuse = ["lightgbm", "rasterio"]

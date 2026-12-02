@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  COVERAGE_DASH,
   MAPPED_AREA,
   NOT_CLASSIFIED,
   UNCLASSIFIED_COLOR,
@@ -118,6 +119,17 @@ describe('outlineDashes', () => {
     expect(dashes.default).toBeNull()
     const patterns = layers.map((l) => JSON.stringify(dashes[l.id]))
     expect(new Set(patterns).size).toBe(3)
+  })
+
+  it('never gives a layer the coverage line pattern', () => {
+    // The coverage boundary must not look like a layer outline in another colour (PRD 10.4).
+    const layers = [layer('a', { default_visible: true }), layer('b'), layer('c'), layer('d')]
+    const dashes = outlineDashes(layers)
+    for (const l of layers) {
+      expect(dashes[l.id]).not.toEqual(COVERAGE_DASH)
+    }
+    // A dash-dot, so it differs in shape from the plain dashes, not only in length.
+    expect(COVERAGE_DASH).toHaveLength(4)
   })
 })
 

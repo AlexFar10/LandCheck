@@ -9,9 +9,10 @@ export const MAPPED_AREA = 'Mapped area'
 
 /** Same width as the zone outlines on the map. */
 export const OUTLINE_WIDTH = 2
-/** The dashed line around the area a layer covers. */
+/** The dash-dot line around the area a layer covers. Its pattern differs from every layer
+ * outline below, so it is not told apart by colour alone (PRD 10.4). */
 export const COVERAGE_COLOR = '#334155'
-export const COVERAGE_DASH = [2, 2]
+export const COVERAGE_DASH = [4, 2, 1, 2]
 
 /** Outline styles, so layers with the same colour still look different (PRD 10.4).
  * Dash lengths are in line widths, as MapLibre's line-dasharray expects. */

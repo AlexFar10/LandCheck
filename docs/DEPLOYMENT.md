@@ -10,7 +10,7 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 |---|---|
 | Live site | Old "under construction" page |
 | Last deployment | Failed because the build could not resolve DNS while downloading Python |
-| Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using labelled sample data |
+| Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using the packaged pilot dataset |
 | Auto-deploy | On for `main`, so every push to `main` starts a deployment |
 | CI | GitHub Actions passes on `dev`, including the container build. Coolify has not run it yet. The VPS agent's steps are in [`VPS_AGENT_TASK.md`](VPS_AGENT_TASK.md) |
 
@@ -95,7 +95,7 @@ curl -f http://localhost:3000/health
 curl -f http://localhost:3000/api/v1/layers
 ```
 
-Open <http://localhost:3000> and click through the sample map. With the bundled fixture, `/health` reports `"status": "ok"`, `"dataset_id": "sample-fixture"` and `"sample": true`.
+Open <http://localhost:3000> and check the pilot layers. `/health` reports `"status": "ok"`, `"dataset_id": "pilot-pechea"` and `"sample": false`.
 
 ### Step 5: Configure Coolify
 
@@ -117,7 +117,7 @@ Runtime environment variables:
 | Variable | Value |
 |---|---|
 | `PORT` | `3000` |
-| `LANDCHECK_DATASET_DIR` | Leave unset for sample staging. Once the pinned pilot dataset is available inside the container, set this to its path. |
+| `LANDCHECK_DATASET_DIR` | Leave unset. The image sets it to the packaged pilot dataset, `/app/datasets/pilot-pechea/v1`. |
 
 The demo must run from the packaged dataset. Coolify's runtime `SOURCE_COMMIT` supplies the commit reported by `/health`. Use the Dockerfile `HEALTHCHECK` and leave the build target empty so the final stage and its CI dependency both run.
 

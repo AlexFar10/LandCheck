@@ -9,6 +9,13 @@ a .tif and an .xml) or as the unpacked .csv. `--input` takes files or folders. O
 component (U) is accepted: an east-west (E) file passed by name is refused, and one found in a
 folder is skipped and reported.
 
+Getting the data: data/ is gitignored, so the EGMS input is never committed (about 230 MB, own
+licence terms). From egms.land.copernicus.eu download EGMS Ortho (Level 3), Vertical (U), release
+2020-2025, tiles E56N26 and E57N26, and put the two CSV files in data/egms/galati/. The .tiff,
+.xml and E (east-west) files are not needed. These tiles cover Galați city, Pechea and most of the
+county but not its northern edge (north of about 45.8-46.0° N); add E56N27 and E57N27 for that.
+Tests do not need the data: they build synthetic EGMS files.
+
 Each CSV row is one EGMS 100 m cell: pid, easting, northing (EPSG:3035, the cell centre),
 height, rmse, mean_velocity (mm/year), mean_velocity_std, acceleration, acceleration_std,
 seasonality, seasonality_std, then one column per acquisition date (yyyymmdd). Only those 11

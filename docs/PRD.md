@@ -162,17 +162,17 @@ The project does **not** set a model-accuracy target. No model is required, and 
 | C1 | CEMS flood-depth categories | Depth unit confirmed as metres (D-07). The FABDEM licence is checked, because the depth maps list it as an elevation source |
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
 | C3 | Ground movement from EGMS in Galați city. **Now must-have M14** | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
-| C4 | Land-use history for Pechea | **December 4 go/no-go.** Proceed if the flood and EGMS paths work, the required Sentinel-2 radiometry fixes are in place and historical coverage is confirmed |
+| C4 | Land-use history for Pechea | **December 4 go/no-go** ([#28](https://github.com/AlexFar10/LandCheck/issues/28), Alexandru reviews). It goes into the demo only as a per-cell layer for Pechea with summer NDVI 2018–2025 in three vegetation classes (little or no vegetation, sparse or moderate, dense), checked against ESA WorldCover 2021, with its limits documented and passing the loader and contract tests. Otherwise the app shows "Not assessed" (decided December 2) |
 | C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Only if time remains after the must-haves. The method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)), so [#26](https://github.com/AlexFar10/LandCheck/issues/26) can add it as a comparison layer. CEMS stays the default flood layer |
 
 M14 and C4 are computed per grid cell. Every layer stays a separate evidence layer. None feeds a combined score.
 
 ### 4.3 Added on November 25, and optional work
 
-The November 25 meeting added two capabilities. Their priority was not recorded, so **P1 is proposed**.
+The November 25 meeting added two capabilities. The December 2 meeting made both **P1**.
 
-- **Address search.** The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. The geocoder is open (D-14).
-- **PDF export.** A simple, print-friendly export of a cell's evidence panel with values, sources, dates and limitations.
+- **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. Bianca proposes the geocoder (D-14). Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
+- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export of a cell's evidence panel with values, sources, dates and limitations.
 
 Optional if time remains: draw a parcel, summarize overlapping hazards, and support additional zones.
 
@@ -214,7 +214,7 @@ The Pechea bounding box applies to flood and land use. The December 11 flood dat
 | Bounding box (W, S, E, N) | `27.9436, 45.3913, 28.2114, 45.6086` |
 | Bounding box source | Eurostat GISCO LAU 2024, Galați municipality `RO_75098`, WGS84 extent rounded outward. Use it for the search and map view. EGMS points define measurement coverage. [GISCO LAU 2024](https://gisco-services.ec.europa.eu/distribution/v2/lau/lau-2024-files.html) |
 | Source dataset | EGMS Ortho (Level 3), vertical component (U), release 2020–2025, version 1. Tiles `EGMS_L3_E56N26_100km_U_2020_2025_1` and `EGMS_L3_E57N26_100km_U_2020_2025_1` |
-| Land Check dataset | The ground layer goes in `pilot-pechea/v2`, next to the flood layers, because the API serves one dataset ([#65](https://github.com/AlexFar10/LandCheck/issues/65)) |
+| Land Check dataset | The ground layer goes in `pilot-pechea/v2`, next to the flood layers, because the API serves one dataset ([#65](https://github.com/AlexFar10/LandCheck/issues/65)). It covers Galați city only, using the bounding box above, so about 2,000 to 3,000 cells instead of the 17,419 of both whole tiles (decided December 2) |
 
 The [November 24 EGMS Explorer review](https://github.com/AlexFar10/LandCheck/issues/1) reported mostly stable measured points in Pechea village and sparse or absent points in nearby fields. It found denser coverage in Galați city and reported Ortho point `40WKPSGf2W` at −17.4 mm/year, with an RMSE of 1.2 mm, over the December 2020 to September 2025 samples. The pinned export gives the same value, −17.4 mm/year (±0.1) ([#64](https://github.com/AlexFar10/LandCheck/pull/64)). Its 200 m cell `E580800_N5031800` shows the median of its 5 points, −4.2 mm/year, so the cell value can hide a faster point ([#66](https://github.com/AlexFar10/LandCheck/issues/66)). Areas without measurements show `no_coverage`.
 
@@ -844,7 +844,8 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | Requirements and issues | **Raul** | MVP scope, stories, acceptance criteria, milestones, priorities, pilot decision | Ceca |
 | Environment and skeleton | **Ceca** | `AGENTS.md`, `CLAUDE.md`, FastAPI, React, run guide, Docker if feasible, `/health`, sample response | Bianca |
 | Repository workflow | **Bianca** | Branches, `main` and `dev` protection, PR template, issue conventions, merge support | Ceca or an available teammate |
-| Clickable demo | **Alexandra + Emilia** | Figma wireframe, React map, selectable layer, clickable zone, evidence panel | Each other |
+| Clickable demo | **Alexandra + Emilia** | Figma wireframe, React map, selectable layer, clickable zone, evidence panel. Since December 2, Raul owns the legend ([#34](https://github.com/AlexFar10/LandCheck/issues/34)) and the evidence states ([#35](https://github.com/AlexFar10/LandCheck/issues/35)), and Emilia continues the design pass ([#40](https://github.com/AlexFar10/LandCheck/issues/40)) with help if needed | Each other |
+| Deployment | **Raul** (from Ceca, December 2) | `docs/DEPLOYMENT.md` steps 2 to 7, first production release on December 5 | Bianca |
 | Satellite data and integration | **Stefana + Alexandru** | EOCube project and access, one real dataset, backend exposure, source agreement | Each other |
 
 ### 14.2 Integration ownership
@@ -1105,14 +1106,14 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 ### M3: Real API and states (Dec 2)
 
 #### LC-33 Add address search
-**Owner:** Needs assignment · **Priority:** P1 (proposed) · **Depends on:** LC-16, LC-32, D-14
+**GitHub:** [#70](https://github.com/AlexFar10/LandCheck/issues/70) · **Owner:** Bianca · **Reviewer:** Emilia · **Priority:** P1 · **Depends on:** LC-16, LC-32, D-14
 
 - [ ] An address resolves to a point and opens the containing cell's evidence
 - [ ] The panel says "this area" and makes no claim about the exact property
 - [ ] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
 
 #### LC-34 Export a cell's evidence as PDF
-**Owner:** Needs assignment · **Priority:** P1 (proposed) · **Depends on:** LC-20
+**GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20
 
 - [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer
 - [ ] Missing values print as "Not available"
@@ -1126,7 +1127,7 @@ As an analyst, I want the UI to show API values so that the screen matches the e
 - [ ] A test or manual check confirms panel values equal API values
 
 #### LC-19 Add layer controls and legend
-**GitHub:** [#34](https://github.com/AlexFar10/LandCheck/issues/34) · **Owner:** Bianca · **Reviewer:** Emilia · **Priority:** P0 · **Depends on:** LC-18
+**GitHub:** [#34](https://github.com/AlexFar10/LandCheck/issues/34) · **Owner:** Raul (from Bianca, December 2) · **Reviewer:** Emilia · **Priority:** P0 · **Depends on:** LC-18
 
 As an analyst, I want to compare dates so that I do not confuse acquisitions.
 
@@ -1136,7 +1137,7 @@ As an analyst, I want to compare dates so that I do not confuse acquisitions.
 - [ ] The CEMS source is visible on the flood control. If C5 is built, the team map is visually distinct from it
 
 #### LC-20 Implement all evidence and coverage states
-**Owner:** Emilia · **Reviewer:** Bianca, with Raul on wording · **Priority:** P0 · **Depends on:** LC-18
+**GitHub:** [#35](https://github.com/AlexFar10/LandCheck/issues/35) · **Owner:** Raul (from Emilia, December 2) · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-18
 
 As an analyst, I want clear states so that missing data is never mistaken for safety.
 
@@ -1204,6 +1205,7 @@ As a presenter, I want a rehearsed script so that the demo fits its time slot.
 
 As the team, we want a stable release so that the demo is predictable.
 
+- [ ] The first release reaches `main` on December 5, before the pause (decided December 2)
 - [ ] `main` holds the tested `dev` commit, moved there by the promotion job (Section 17, rule 7)
 - [ ] Promotion is paused from December 8 (repository variable `PROMOTE_PAUSED=true`)
 - [ ] The deployed version reports the expected commit and dataset version
@@ -1320,10 +1322,10 @@ Store the sample IDs and results in `docs/validation/`.
 | D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Alexandru owns flood, Stefana land use, Ceca ground stability, the shared layer format and `core/` ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Team | Nov 25 | **Decided** |
 | D-07 | CEMS depth unit | Metres. The maps in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages have the legend "Estimated flood depth (m)". Before C1 shows depth, check the licence of FABDEM, which those maps list as an elevation source ([#38](https://github.com/AlexFar10/LandCheck/issues/38)) | Stefana | Dec 2 | **Decided** |
 | D-08 | CEMS 918.4 ha summary discrepancy | Display only if reconciled with the source | Alexandru | Dec 5 | Open |
-| D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Asked INHGA and ANAR on December 1 ([#37](https://github.com/AlexFar10/LandCheck/issues/37)): whether CC BY 4.0 covers the WMS maps, whether the app may show them with credit, including in demos to insurers, whether derived data may be published in this public repository, whether the F10, F100 and F1000 extents can be downloaded as vector or raster, and which credit wording to use. The answer is due within 30 days, plus up to 15 more. Do not store derived data or block the MVP before that | Raul | Nov 28 | Open, waiting for the answer |
+| D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Asked INHGA and ANAR on December 1 ([#37](https://github.com/AlexFar10/LandCheck/issues/37)): whether CC BY 4.0 covers the WMS maps, whether the app may show them with credit, including in demos to insurers, whether derived data may be published in this public repository, whether the F10, F100 and F1000 extents can be downloaded as vector or raster, and which credit wording to use. The answer is due within 30 days, plus up to 15 more, so after the demo; #37 is out of the milestones. Do not store derived data or block the MVP before that | Raul | Nov 28 | Open, waiting for the answer |
 | D-10 | EGMS pilot area | Use Galați city for C3 based on the November 24 Ortho review. Verify the export and coverage before release | Stefana | Nov 24 | **Decided** |
 | D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
-| D-14 | Geocoder for address search | Choose a provider whose terms allow this use, and check privacy and offline behavior | Needs assignment | Dec 2 (proposed) | Open |
+| D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 

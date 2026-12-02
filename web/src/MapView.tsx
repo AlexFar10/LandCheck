@@ -55,8 +55,8 @@ export function MapView({
     })
     // Top right, because the legend sits top left (PRD 10.5).
     instance.addControl(new NavigationControl(), 'top-right')
-    // Bottom left, because the attribution line sits bottom right.
-    instance.addControl(new ScaleControl(), 'bottom-left')
+    // Under the zoom buttons. At the bottom the attribution line can run under it.
+    instance.addControl(new ScaleControl(), 'top-right')
     // Zone fill layers currently on the map. Only these are clickable.
     const zoneFillIds = () =>
       instance

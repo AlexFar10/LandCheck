@@ -5,3 +5,17 @@
 - **It is a reference, not the app.** The app in `web/` is the source of truth. Where they differ, PRD Section 10.5 lists the changes.
 - **It needs a network connection.** It loads React from jsDelivr and the IBM Plex fonts from Google Fonts. The app itself bundles its fonts.
 - **Values in it are illustrative.** Placeholders such as `[−x.x] mm/year` and `[date]` stand for values the API will provide. The account menu's address was changed to `analyst@example.com`, because sign-in does not exist yet (#73).
+
+## Screenshots of the app
+
+`screenshots/` shows the app from #74 with the real Pechea dataset (`pilot-pechea/v1`), taken with Playwright on December 3:
+
+| File | State |
+|---|---|
+| `01-flood-zone-selected-1440.jpg` | A flood zone selected, 1440 × 900 |
+| `02-nothing-selected-1440.jpg` | Nothing selected |
+| `03-inside-coverage-nothing-mapped-1440.jpg` | A click inside coverage where nothing was mapped |
+| `04-outside-coverage-1440.jpg` | A click outside coverage |
+| `05-methodology-1440.jpg` | The methodology dialog |
+| `06-flood-zone-selected-1366.jpg` | A flood zone selected, 1366 × 768 |
+| `07-tablet-portrait.jpg` | Tablet in portrait, 800 × 1280, with the panels stacked |

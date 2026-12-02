@@ -9,7 +9,7 @@ dependencies = [
 
 [project.optional-dependencies]
 api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2"]
-flood = ["rasterio", "scikit-image", "lightgbm"]
+flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]
 landuse = ["lightgbm", "rasterio"]

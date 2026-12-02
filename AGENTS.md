@@ -74,6 +74,7 @@ docs/                    PRD, addendum and research
 landcheck/core/          Shared parcel, Sentinel-2, output and config code
 landcheck/modules/       Hazard modules
 landcheck/pipeline.py    Runs all modules on one parcel
+landcheck/processing/    Our own satellite processing (Sentinel-1 flood extent, docs/S1_FLOOD_METHOD.md)
 tests/                   Pytest suite for landcheck/
 landcheck/api/           FastAPI app (PRD Section 12) and its sample fixture
 landcheck/grid.py        Grid cells and the per-cell zone rule

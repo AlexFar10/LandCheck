@@ -67,3 +67,12 @@ export function legendItems(layer: Layer, zones: Zone[] = []): LegendEntry[] {
   )
   return unclassified ? [...entries, { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR }] : entries
 }
+
+/** How a layer's source is labelled: sample data, the Copernicus EMS reference map, or Land Check's
+ * own analysis. Sample data is never labelled as a result of either kind. */
+export type SourceKind = 'sample' | 'cems' | 'analysis'
+
+export function sourceKind(item: { method_version: string; sample: boolean }): SourceKind {
+  if (item.sample) return 'sample'
+  return item.method_version.startsWith('cems-ingest') ? 'cems' : 'analysis'
+}

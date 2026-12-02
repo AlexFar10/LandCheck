@@ -42,3 +42,17 @@ export function pointStatus(layer: Layer, response: ZonesResponse): CoverageStat
   if (coverage.status !== 'full') return 'no_coverage'
   return DETECTION.includes(layer.hazard_type) ? 'not_observed' : 'no_coverage'
 }
+
+/** The module a layer belongs to, for grouping layers and evidence by hazard. */
+export function moduleTitle(hazardType: string): string {
+  if (hazardType.startsWith('flood')) return 'Flood'
+  return MODULES.find((module) => module.hazardType === hazardType)?.title ?? hazardType
+}
+
+/** Short labels for the four coverage states. They never say "safe" or "low risk". */
+export const STATUS_LABEL: Record<CoverageStatus, string> = {
+  observed: 'Observed',
+  not_observed: 'Not observed',
+  no_coverage: 'No data',
+  not_assessed: 'Not assessed',
+}

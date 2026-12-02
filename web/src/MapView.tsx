@@ -4,6 +4,7 @@ import type { GeoJSONSource, PointLike } from 'maplibre-gl'
 import type { FeatureCollection } from 'geojson'
 import './maplibre-worker'
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
+import { escapeHtml } from './format'
 import type { Layer, Zone } from './types'
 
 const COVERAGE_COLOR = '#334155'
@@ -40,7 +41,8 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
       attributionControl: { compact: false },
     })
     instance.addControl(new NavigationControl(), 'top-left')
-    instance.addControl(new ScaleControl(), 'bottom-left')
+    // Top right, because the attribution line can fill the bottom of the map.
+    instance.addControl(new ScaleControl(), 'top-right')
     // Zone fill layers currently on the map. Only these are clickable.
     const zoneFillIds = () =>
       instance
@@ -110,7 +112,9 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
         } else {
           // First legend entry for now. Layers with several classes will need one colour per class.
           const color = layer.legend[0]?.color ?? COVERAGE_COLOR
-          instance.addSource(zonesId, { type: 'geojson', data })
+          // Shown on the map while the layer is visible (FR-20).
+          const attribution = escapeHtml(layer.attribution)
+          instance.addSource(zonesId, { type: 'geojson', data, attribution })
           instance.addLayer({
             id: `${zonesId}-fill`,
             type: 'fill',

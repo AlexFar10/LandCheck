@@ -3,6 +3,8 @@ import { getHealth, getLayers, getZones, getZone } from './api'
 import { LayerPanel } from './LayerPanel'
 import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
+import { Methodology } from './Methodology'
+import { DISCLAIMER } from './copy'
 import type { Evidence, Health, Layer, Zone } from './types'
 import { bboxOf } from './geo'
 
@@ -99,7 +101,11 @@ export default function App() {
         selectedId={selectedId}
         onSelect={selectZone}
       />
-      <EvidencePanel evidence={shownEvidence} onRetry={retryEvidence} />    
+      <EvidencePanel evidence={shownEvidence} onRetry={retryEvidence} />
+      <footer className="app-footer">
+        <p>{DISCLAIMER}</p>
+        <Methodology layers={layers ?? []} />
+      </footer>
     </div>
   )
 }

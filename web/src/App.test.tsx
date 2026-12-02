@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { DISCLAIMER } from './copy'
 
 // MapLibre needs WebGL, which jsdom lacks. This stand-in only offers a way to select a zone.
 vi.mock('./MapView', () => ({
@@ -101,6 +102,8 @@ describe('App', () => {
     )
     expect(screen.queryByText('Loading layers…')).not.toBeInTheDocument()
     expect(screen.getByTestId('map')).toBeInTheDocument()
+    // The disclaimer does not depend on the API (FR-21).
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(DISCLAIMER)
   })
 
   it('shows the evidence of a zone selected on the map', async () => {

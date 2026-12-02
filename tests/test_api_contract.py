@@ -307,7 +307,8 @@ def assert_zone_properties(props: dict[str, Any]) -> None:
     classification = props["classification"]
     assert classification is None or isinstance(classification, str)
     if isinstance(classification, str):
-        assert classification.strip().lower() not in RISK_CLASS_WORDS
+        # Match words, not the whole value, so "High risk" is caught too.
+        assert not set(re.findall(r"[a-z]+", classification.lower())) & RISK_CLASS_WORDS
 
     measurement = props["measurement"]
     if measurement is None:
@@ -445,14 +446,18 @@ def test_zones_lie_inside_their_layer_coverage(all_zones, layers):
         assert shape(feature["geometry"]).within(coverage[feature["properties"]["layer_id"]])
 
 
-def test_zones_only_returns_features_that_intersect_the_bbox(client, layers):
+def test_zones_only_returns_features_that_intersect_the_bbox(client, layers, all_zones):
     west, south, east, north = shape(layers[0]["coverage"]).bounds
     # The south-west quarter of the first layer's coverage.
     bbox = (west, south, (west + east) / 2, (south + north) / 2)
     body = client.get("/api/v1/zones", params={"bbox": ",".join(map(str, bbox))}).json()
     query = box(*bbox)
-    for feature in body["features"]:
-        assert shape(feature["geometry"]).intersects(query)
+    expected = {f["id"] for f in all_zones["features"] if shape(f["geometry"]).intersects(query)}
+    assert expected, "the bbox must select at least one zone for this test to mean anything"
+    returned = [f["id"] for f in body["features"]]
+    assert len(returned) == len(set(returned))
+    # Every returned zone intersects the bbox, and no intersecting zone is dropped.
+    assert set(returned) == expected
 
 
 def test_zones_outside_every_layer_is_200_empty_and_none(client, layers):

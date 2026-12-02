@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibreMap, NavigationControl, ScaleControl } from 'maplibre-gl'
+import { Map as MapLibreMap, Marker, NavigationControl, ScaleControl } from 'maplibre-gl'
 import type { GeoJSONSource, PointLike } from 'maplibre-gl'
 import type { FeatureCollection } from 'geojson'
 import './maplibre-worker'
@@ -15,20 +15,33 @@ interface Props {
   zones: Record<string, Zone[]>
   visible: Record<string, boolean>
   selectedId: string | null
+  /** A clicked place that has no zone. */
+  point?: { lng: number; lat: number } | null
   onSelect: (zoneId: string | null) => void
+  onSelectPoint: (lng: number, lat: number) => void
 }
 
 /** MapLibre map centred on the pilot. Draws each layer's coverage boundary and its zones. */
-export function MapView({ layers, zones, visible, selectedId, onSelect }: Props) {
+export function MapView({
+  layers,
+  zones,
+  visible,
+  selectedId,
+  point = null,
+  onSelect,
+  onSelectPoint,
+}: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
-  // The click handler is registered once, so it reads the latest onSelect from here.
+  // The click handler is registered once, so it reads the latest callbacks from here.
   const onSelectRef = useRef(onSelect)
+  const onSelectPointRef = useRef(onSelectPoint)
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
     onSelectRef.current = onSelect
-  }, [onSelect])
+    onSelectPointRef.current = onSelectPoint
+  }, [onSelect, onSelectPoint])
 
   useEffect(() => {
     if (!container.current) return
@@ -58,8 +71,13 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
 
     instance.on('click', (e) => {
       const hit = zoneAt(e.point)
-      // A click on empty map clears the selection.
-      onSelectRef.current(hit ? String(hit.properties.zone_id) : null)
+      if (hit) {
+        onSelectRef.current(String(hit.properties.zone_id))
+      } else {
+        // No zone here. The API says whether the layers looked at this place.
+        const { lng, lat } = e.lngLat.wrap()
+        onSelectPointRef.current(lng, lat)
+      }
     })
 
     // Double-clicking a zone selects it like a single click. Without this the map also zooms, and
@@ -147,6 +165,18 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
     }
     draw()
   }, [ready, layers, zones, visible, selectedId])
+
+  // Marks a clicked place that has no zone. It lets clicks through to the map.
+  useEffect(() => {
+    const instance = map.current
+    if (!instance || !point) return
+    const marker = new Marker({ color: SELECTED_COLOR }).setLngLat([point.lng, point.lat])
+    marker.getElement().style.pointerEvents = 'none'
+    marker.addTo(instance)
+    return () => {
+      marker.remove()
+    }
+  }, [point])
 
   return <div ref={container} className="map" data-testid="map" />
 }

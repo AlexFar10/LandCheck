@@ -6,10 +6,11 @@ interface Props {
   layers: Layer[] | null
   error: string | null
   visible: Record<string, boolean>
+  failed?: Record<string, boolean>
   onToggle: (layerId: string, show: boolean) => void
 }
 
-export function LayerPanel({ health, layers, error, visible, onToggle }: Props) {
+export function LayerPanel({ health, layers, error, visible, failed = {}, onToggle }: Props) {
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
   return (
     <aside className="panel layers-panel">
@@ -51,6 +52,11 @@ export function LayerPanel({ health, layers, error, visible, onToggle }: Props) 
                 <strong>{layer.title}</strong>
               </label>
               {layer.sample && <span className="badge">Sample</span>}
+              {failed[layer.id] && (
+                <p className="error" role="alert">
+                  This layer could not be loaded.
+                </p>
+              )}
               <dl>
                 <dt>Date</dt>
                 <dd>{layer.observation_date}</dd>

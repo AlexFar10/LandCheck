@@ -68,3 +68,14 @@ export const getZones = (bbox: BBox, layerId?: string) => {
 
 export const getZone = (id: string) =>
   getJson<ZoneDetail>(`/api/v1/zones/${encodeURIComponent(id)}`)
+
+// The API takes a bbox with an area, so a point becomes a box of about 0.2 m.
+const POINT_HALF_DEG = 1e-6
+
+export const getZonesAt = (lng: number, lat: number) =>
+  getZones([
+    lng - POINT_HALF_DEG,
+    lat - POINT_HALF_DEG,
+    lng + POINT_HALF_DEG,
+    lat + POINT_HALF_DEG,
+  ])

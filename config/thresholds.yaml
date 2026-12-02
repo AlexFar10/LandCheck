@@ -1,6 +1,6 @@
 # Versioned thresholds. Change values here, not in code, and bump the version.
 # All values below are PLACEHOLDERS to be decided and validated by each module owner.
-version: "0.1"
+version: "0.2"
 
 s2:
   min_clear_fraction: 0.8      # date kept if >= 80% of parcel+buffer is clear
@@ -11,12 +11,40 @@ flood:
   jrc_permanent_occurrence: 50 # % above which a pixel counts as permanent water
   max_slope_deg: 5
   max_hand_m: 15
+  # Sentinel-1 flood extent (landcheck/processing/s1_flood.py, docs/S1_FLOOD_METHOD.md).
+  # status: unvalidated. No value below has been checked against ground truth. Each one is a
+  # first guess taken from the literature or a default, and the first comparison with CEMS
+  # (Sentinel-1 based, so not independent) cannot validate them. Never present them as validated.
+  s1:
+    status: unvalidated
+    method: change_detection   # or: threshold (event image only)
+    speckle_filter: lee        # in linear power, nodata pixels never enter the statistics
+    speckle_window_px: 5       # 5 x 5 pixels = 50 m x 50 m at 10 m
+    speckle_enl: 4.4           # assumed equivalent number of looks of a GRDH scene
+    change_db: -3              # event minus before, in dB; water must drop by at least this
+    min_patch_ha: 0.5          # patches smaller than this are removed (50 pixels at 10 m)
+    max_nodata_share: 0.1      # fail if more of the scene is nodata than this
 
 ground:
-  min_points: 3
+  min_points: 3                # parcel module (PR #21): confidence from the points near a parcel
   vertical_mm_yr:              # negative = sinking
     medium: -2
     high: -5
+  cell:                        # per-cell layer, landcheck/ingest/egms_cells.py (issue #27)
+    # PLACEHOLDER, open decision. Cells with fewer EGMS Ortho points are left out (no_coverage,
+    # never stable). A 200 m cell holds 3-5 of the 100 m points, usually 4. Must be at least
+    # min_valid_share in config/grid.yaml x 4 (= 2), or the grid rule drops kept cells.
+    min_points: 2
+    vertical_classes:
+      # PLACEHOLDER, open decision. While source is null, classification stays null and only
+      # the measured velocity is shown (AGENTS.md rule 3). Set source to the cited document
+      # before using the classes. Checked in order: the first class whose max_mm_yr is >= the
+      # cell's median velocity applies. The last class has no upper bound.
+      source: null
+      classes:
+        - {label: "Sinking 5 mm/year or faster", max_mm_yr: -5}
+        - {label: "Sinking 2 to 5 mm/year", max_mm_yr: -2}
+        - {label: "Sinking slower than 2 mm/year, or rising", max_mm_yr: null}
 
 landuse:
   start_year: 2017

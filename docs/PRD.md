@@ -770,6 +770,8 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 400 | `INVALID_BBOX` | Wrong format, order or range |
 | 404 | `LAYER_NOT_FOUND` | Unknown layer ID |
 | 404 | `ZONE_NOT_FOUND` | Unknown zone ID |
+| 404 | `NOT_FOUND` | Unknown path |
+| 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
 

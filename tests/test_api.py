@@ -88,7 +88,9 @@ def test_serves_built_web_app_alongside_api(tmp_path, monkeypatch):
     assert client.get("/assets/app.js").text == "console.log('Land Check')"
     assert client.get("/health").json()["status"] == "ok"
     assert client.get("/api/v1/layers").json()["layers"][0]["id"] == LAYER_ID
-    assert client.get("/api/v1/missing").status_code == 404
+    assert_error(client.get("/api/v1/missing"), 404, "NOT_FOUND")
+    assert_error(client.get("/missing.js"), 404, "NOT_FOUND")
+    assert_error(client.post("/api/v1/layers"), 405, "METHOD_NOT_ALLOWED")
 
 
 def test_openapi_docs_load(client):
@@ -273,3 +275,19 @@ def test_cors_allows_configured_origin():
     )
     response = client.get("/health", headers={"Origin": "http://localhost:5173"})
     assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status", "code"),
+    [
+        ("GET", "/api/v1/unknown", 404, "NOT_FOUND"),
+        ("GET", "/unknown", 404, "NOT_FOUND"),
+        ("POST", "/api/v1/layers", 405, "METHOD_NOT_ALLOWED"),
+        ("DELETE", "/health", 405, "METHOD_NOT_ALLOWED"),
+    ],
+)
+def test_routing_errors_use_the_standard_object(client, method, path, status, code):
+    response = client.request(method, path)
+    assert_error(response, status, code)
+    if status == 405:
+        assert response.headers["allow"] == "GET"

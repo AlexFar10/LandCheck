@@ -64,7 +64,7 @@ The MVP makes four product commitments:
 3. **Every value is traceable.** Each displayed value links to a source, a date and a dataset version.
 4. **The demo is deterministic.** Data is prepared offline, versioned and served from small REST responses. A click never starts satellite processing.
 
-**Pilot region:** Galați County. Pechea (EMSR758 AOI03) is the primary area for flood mapping and conditional land use. Galați city is the candidate area for the conditional EGMS ground-motion layer (Section 5).
+**Pilot region:** Galați County. Pechea (EMSR758 AOI03) is the primary area for flood mapping and conditional land use. Galați city is the area for the EGMS ground-motion layer, a must-have since December 2 (Section 5).
 
 ---
 
@@ -87,9 +87,9 @@ The original concept document (`Idea(1).docx`) is cited by the dossier but is no
 |---|---|---|---|
 | Product | Lower Olt EO Monitor for reservoirs and vegetation | Land Check for insurance hazard screening | **Land Check** |
 | Schedule | Five weeks | About two working weeks, demo December 11 | **Addendum dates** |
-| Geography | Ipotești, Drăgănești, Frunzaru | One small pilot zone | **Galați County pilot**, with a Pechea core and a conditional Galați city area (Section 5) |
+| Geography | Ipotești, Drăgănești, Frunzaru | One small pilot zone | **Galați County pilot**, with a Pechea core and a Galați city ground-motion area (Section 5) |
 | Primary hazard | Surface-water extent anomaly | Flood history and/or official flood-hazard zones | **Pechea flood extent from Copernicus EMS EMSR758**. A team Sentinel-1 map is optional (P2) |
-| Ground motion | Out of scope | Conditional | **Conditional** |
+| Ground motion | Out of scope | Conditional | **Must-have (M14)**, decided December 2 |
 | Insurance | Scoring excluded | Screening in scope, premiums and actuarial predictions excluded | **Screening only** |
 | Processing | Async analysis jobs | Offline, precomputed data | **Precomputed** |
 | Storage | PostGIS, Redis, S3, worker | GeoJSON first, PostGIS only if needed | **Versioned GeoJSON** |
@@ -153,6 +153,7 @@ The project does **not** set a model-accuracy target. No model is required, and 
 | M11 | Attribution and limitations visible in the product |
 | M12 | Reproducible startup guide, stable `main` and a tested offline fallback |
 | M13 | Pilot area split into a grid of cells with stable IDs, served as zones in the existing zone format (Section 7.6) |
+| M14 | Ground movement from EGMS in Galați city, per grid cell. Was C3, made a must-have on December 2 ([#46](https://github.com/AlexFar10/LandCheck/pull/46)). Built in [#64](https://github.com/AlexFar10/LandCheck/pull/64), served through [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
 
 ### 4.2 Conditional, only after the core path works
 
@@ -160,11 +161,11 @@ The project does **not** set a model-accuracy target. No model is required, and 
 |---|---|---|
 | C1 | CEMS flood-depth categories | Depth unit confirmed as metres (D-07). The FABDEM licence is checked, because the depth maps list it as an elevation source |
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
-| C3 | Ground movement from EGMS in Galați city | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
+| C3 | Ground movement from EGMS in Galați city. **Now must-have M14** | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
 | C4 | Land-use history for Pechea | **December 4 go/no-go.** Proceed if the flood and EGMS paths work, the required Sentinel-2 radiometry fixes are in place and historical coverage is confirmed |
-| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**) | Only if time remains after the must-haves |
+| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Only if time remains after the must-haves. The method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)), so [#26](https://github.com/AlexFar10/LandCheck/issues/26) can add it as a comparison layer. CEMS stays the default flood layer |
 
-C3 and C4 are computed per grid cell. Conditional layers stay separate evidence layers. They do not feed a combined score.
+M14 and C4 are computed per grid cell. Every layer stays a separate evidence layer. None feeds a combined score.
 
 ### 4.3 Added on November 25, and optional work
 
@@ -195,7 +196,7 @@ Optional if time remains: draw a parcel, summarize overlapping hazards, and supp
 
 ### 5.1 Decision
 
-**Selected pilot region: Galați County.** Pechea remains the primary area. The November 24 review added Galați city for conditional ground-motion work.
+**Selected pilot region: Galați County.** Pechea remains the primary area. The November 24 review added Galați city for ground-motion work, which became must-have M14 on December 2.
 
 | Property | Value |
 |---|---|
@@ -287,7 +288,7 @@ The CEMS vectors are already processed and compact, so the team can serve a vers
 | EOCube `jrc-gsw-v1-5-occurrence` | Possible permanent-water context | Covers the zone | JRC terms: no restriction of use, credit EC JRC/Google and cite the paper (D-03) | Verified terms |
 | EOCube `copernicus-dem-30` | Possible terrain context | Covers the zone | COP-DEM-GLO-30-F licence: reuse allowed with two mandatory notices (D-03) | Verified terms |
 | EOCube `esa-worldcover-2021` | Possible land-cover context | No items returned for the zone | CC-BY-4.0 | Do not rely on it |
-| EGMS Ortho (Level 3), 2020–2025 | Conditional ground movement | Review found sparse points in fields near Pechea and denser coverage in Galați city | Copernicus policy | Export pinned and check point matched (Section 5.1, [#64](https://github.com/AlexFar10/LandCheck/pull/64)) |
+| EGMS Ortho (Level 3), 2020–2025 | Ground movement (M14) | Review found sparse points in fields near Pechea and denser coverage in Galați city | Copernicus policy | Export pinned and check point matched (Section 5.1, [#64](https://github.com/AlexFar10/LandCheck/pull/64)) |
 | CORINE, CLMS Water and Wetness | Possible context | Not checked | CLMS attribution required | Needs confirmation |
 | UVT land suitability and soil layers on EOCube | **Do not use** | Not checked | CC-BY-NC-ND-4.0 | Non-commercial, no derivatives |
 
@@ -509,7 +510,7 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 |---|---|---|
 | FR-30 | CEMS flood-depth category layer | C1 |
 | FR-31 | Official ANAR hazard-zone layer | C2 |
-| FR-32 | EGMS ground-movement layer | C3 |
+| FR-32 | EGMS ground-movement layer | M14 (was C3) |
 | FR-33 | Land-use history layer | C4 |
 | FR-34 | Team Sentinel-1 flood map, distinct from the CEMS layer and viewable with it | C5 |
 | FR-40 | Draw a parcel | Optional |
@@ -860,7 +861,7 @@ Each issue has one accountable owner. Partners can contribute and review each ot
 
 ### 14.3 Unassigned code ownership
 
-Decision D-06 names the module owners: Alexandru for flood, Stefana for land use, and Ceca for ground stability and the shared layer format (`docs/LAYER_FORMAT.md`). The owner of `core/` is not named yet.
+Decision D-06 names the owners: Alexandru for flood, Stefana for land use, and Ceca for ground stability, the shared layer format (`docs/LAYER_FORMAT.md`) and `core/`. Changes to `core/` need Ceca's review.
 
 ---
 
@@ -1203,7 +1204,8 @@ As a presenter, I want a rehearsed script so that the demo fits its time slot.
 
 As the team, we want a stable release so that the demo is predictable.
 
-- [ ] `dev` is promoted to `main` through a reviewed PR
+- [ ] `main` holds the tested `dev` commit, moved there by the promotion job (Section 17, rule 7)
+- [ ] Promotion is paused from December 8 (repository variable `PROMOTE_PAUSED=true`)
 - [ ] The deployed version reports the expected commit and dataset version
 - [ ] A release tag is created
 - [ ] No major merges follow without team agreement
@@ -1227,14 +1229,14 @@ As a presenter, I want a fallback so that a network outage does not end the demo
 4. Open the PR into `dev` using the template: issue reference, tests, UI screenshots and reviewer.
 5. **One person writes, another reviews.** No self-approval.
 6. Rebase on the latest `dev` before merging.
-7. Promote tested, demo-ready work from `dev` to `main` through a reviewed PR.
+7. `main` follows tested `dev`. Once [#47](https://github.com/AlexFar10/LandCheck/pull/47) is merged, the `Promote dev to main` job fast-forwards `main` to a `dev` commit after every GitHub check passes and staging reports that commit. The review on the PR into `dev` is the release review. Nobody pushes to `main` directly. Promotion is paused from December 8 (`PROMOTE_PAUSED=true`) so `main` stays stable for the demo. Until #47 is merged, `dev` reaches `main` through a reviewed PR.
 8. Avoid merging untested data changes immediately before the demo.
 
 ```mermaid
 flowchart LR
     I[Issue] --> F[feature/ID-name]
     F -->|Reviewed PR| D[dev]
-    D -->|Tested, reviewed PR| M[main]
+    D -->|CI and staging pass, promotion job| M[main]
     M -->|Auto-deploy| P[Live app]
 ```
 
@@ -1314,8 +1316,8 @@ Store the sample IDs and results in `docs/validation/`.
 | D-02 | Default layer | Delineation, Sep 15, 2024 (`flood_emsr758_aoi03_del_v1`) | Stefana | Nov 25 | **Decided** |
 | D-03 | CEMS citation and reuse in a commercial-facing demo, and committing derived GeoJSON | Allowed for CEMS, EGMS, Copernicus DEM, JRC and ANM rainfall, as long as each source's notice ships with the data (`datasets/pilot-pechea/ATTRIBUTION.md`, requested in PR #21). No non-commercial clause found. The EGMS citation wording is still to be checked on the CLMS site | Raul | Nov 25 | **Decided** |
 | D-04 | EOCube commercial-use terms and supported processing | Terms (version 1.1, in force since September 28, 2026): the default licence is CC BY-SA 4.0, which allows commercial use with attribution and needs adapted data to be shared under the same licence. A dataset's own licence prevails: the JRC water record points to the JRC terms, and the ANM rain record is CC BY 4.0. The `uvt-*` collections are CC BY-NC-ND 4.0 and are not used. The terms do not cover supported processing, so Stefana asks support@eocube.ro ([#16](https://github.com/AlexFar10/LandCheck/issues/16)) | Stefana | Nov 25 | **Decided** for the terms. Supported processing open |
-| D-05 | Deployment approach | Single Dockerfile on Coolify | Ceca | Nov 25 | Open |
-| D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Alexandru owns flood, Stefana land use, Ceca ground stability and the shared layer format ([#46](https://github.com/AlexFar10/LandCheck/pull/46)). The owner of `core/` is not named yet | Team | Nov 25 | **Decided** for the modules. `core/` open |
+| D-05 | Deployment approach | One multi-stage root Dockerfile on Coolify that runs the checks, builds the web app and serves it with the API, as built in [#45](https://github.com/AlexFar10/LandCheck/pull/45). Getting Coolify to deploy it stays in [#6](https://github.com/AlexFar10/LandCheck/issues/6) | Ceca | Nov 25 | **Decided** |
+| D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Alexandru owns flood, Stefana land use, Ceca ground stability, the shared layer format and `core/` ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Team | Nov 25 | **Decided** |
 | D-07 | CEMS depth unit | Metres. The maps in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages have the legend "Estimated flood depth (m)". Before C1 shows depth, check the licence of FABDEM, which those maps list as an elevation source ([#38](https://github.com/AlexFar10/LandCheck/issues/38)) | Stefana | Dec 2 | **Decided** |
 | D-08 | CEMS 918.4 ha summary discrepancy | Display only if reconciled with the source | Alexandru | Dec 5 | Open |
 | D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Asked INHGA and ANAR on December 1 ([#37](https://github.com/AlexFar10/LandCheck/issues/37)): whether CC BY 4.0 covers the WMS maps, whether the app may show them with credit, including in demos to insurers, whether derived data may be published in this public repository, whether the F10, F100 and F1000 extents can be downloaded as vector or raster, and which credit wording to use. The answer is due within 30 days, plus up to 15 more. Do not store derived data or block the MVP before that | Raul | Nov 28 | Open, waiting for the answer |

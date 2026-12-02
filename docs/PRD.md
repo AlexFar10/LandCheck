@@ -598,7 +598,7 @@ flowchart LR
 
 ### 10.5 Visual design
 
-Decided on December 2 (D-15). The design was made with Claude Design from the current app and this PRD, and reviewed against Sections 8 and 10. The prototype file is attached to the LC-35 pull request, not stored in the repository.
+Decided on December 2 (D-15). The design was made with Claude Design from the current app and this PRD, and reviewed against Sections 8 and 10. The prototype is in [`docs/design/`](design/README.md) (added in [#74](https://github.com/AlexFar10/LandCheck/pull/74)).
 
 - **Layout:** a 56 px header with the name, the address-search slot (LC-33) and the API and dataset status, then three columns (layers 320 px, map, evidence 360 px) and a footer with the disclaimer and "Methodology and sources". Below 900 px the panels stack under the map.
 - **Type:** IBM Plex Sans for text and IBM Plex Mono for dates, IDs and versions. The fonts ship with the app, so it makes no font requests at runtime.

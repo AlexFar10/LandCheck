@@ -26,10 +26,25 @@ flood:
     max_nodata_share: 0.1      # fail if more of the scene is nodata than this
 
 ground:
-  min_points: 3
+  min_points: 3                # parcel module (PR #21): confidence from the points near a parcel
   vertical_mm_yr:              # negative = sinking
     medium: -2
     high: -5
+  cell:                        # per-cell layer, landcheck/ingest/egms_cells.py (issue #27)
+    # PLACEHOLDER, open decision. Cells with fewer EGMS Ortho points are left out (no_coverage,
+    # never stable). A 200 m cell holds 3-5 of the 100 m points, usually 4. Must be at least
+    # min_valid_share in config/grid.yaml x 4 (= 2), or the grid rule drops kept cells.
+    min_points: 2
+    vertical_classes:
+      # PLACEHOLDER, open decision. While source is null, classification stays null and only
+      # the measured velocity is shown (AGENTS.md rule 3). Set source to the cited document
+      # before using the classes. Checked in order: the first class whose max_mm_yr is >= the
+      # cell's median velocity applies. The last class has no upper bound.
+      source: null
+      classes:
+        - {label: "Sinking 5 mm/year or faster", max_mm_yr: -5}
+        - {label: "Sinking 2 to 5 mm/year", max_mm_yr: -2}
+        - {label: "Sinking slower than 2 mm/year, or rising", max_mm_yr: null}
 
 landuse:
   start_year: 2017

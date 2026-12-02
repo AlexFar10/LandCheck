@@ -99,10 +99,20 @@ def test_bad_inputs_fail_loudly(tmp_path, kwargs, message):
         nc.build([src], tmp_path / "ds" / "v1", grid=GRID, params=PARAMS, code_commit="abc")
 
 
+def test_few_out_of_range_pixels_are_masked_not_clipped(tmp_path):
+    ndvi = np.full((40, 40), 0.6)  # 16 cells, 1600 pixels
+    ndvi[0, 0] = -1.2  # dark water after the reflectance offset: 1 pixel, under 0.1%
+    src = _write(tmp_path / "pechea_ndvi_summer_2024.tif", ndvi, np.full((40, 40), 9.0))
+    raster = nc.read_year(2024, src, GRID, PARAMS)
+    assert raster.pixels_out_of_range == 1
+    assert raster.stats["valid_pixels"].sum() == 1599
+    assert raster.stats["mean_ndvi"].max() == pytest.approx(0.6)
+
+
 def test_ndvi_out_of_range_fails(tmp_path):
     src = _write(tmp_path / "pechea_ndvi_summer_2021.tif", np.full((10, 10), 1500.0),
                  np.full((10, 10), 9.0))
-    with pytest.raises(nc.NdviError, match="outside -1..1"):
+    with pytest.raises(nc.NdviError, match="outside -1..1, check"):
         nc.build([src], tmp_path / "ds" / "v1", grid=GRID, params=PARAMS, code_commit="abc")
 
 

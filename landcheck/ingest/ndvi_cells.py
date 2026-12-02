@@ -51,6 +51,7 @@ ATTRIBUTION = (
     "Contains modified Copernicus Sentinel data {year}, processed through the Copernicus Data "
     "Space Ecosystem."
 )
+MAX_OUT_OF_RANGE_SHARE = 0.001  # more than 0.1% of pixels outside -1..1 = broken export
 FILE_RE = re.compile(r"^pechea_ndvi_summer_(\d{4})\.tif$")
 
 
@@ -112,6 +113,7 @@ class YearRaster:
     pixel_m: float
     aligned: bool
     stats: pd.DataFrame  # index cell_id; columns valid_pixels, mean_ndvi
+    pixels_out_of_range: int
 
 
 def sha256_file(path: Path) -> str:
@@ -156,8 +158,15 @@ def read_year(year: int, path: Path, grid: Grid, params: CellParams) -> YearRast
             raise NdviError(f"{path.name}: pixel {pixel} m does not divide the {grid.cell_size_m} m cell")
         ndvi = src.read(1, masked=True).astype("float64").filled(np.nan)
         clear = src.read(2, masked=True).astype("float64").filled(0)
-    if np.nanmax(np.abs(ndvi)) > 1.0 + 1e-6:
-        raise NdviError(f"{path.name}: NDVI outside -1..1, check the export")
+    # After the -1000 reflectance offset, very dark pixels (deep water, shadow) can have a
+    # slightly negative band value, which pushes NDVI just outside -1..1. Such pixels have no
+    # meaningful NDVI: they are masked and counted, never clipped. Many of them means a wrong
+    # export (for example a missing offset or the wrong bands), so the ingest stops.
+    out_of_range = np.isfinite(ndvi) & (np.abs(ndvi) > 1.0)
+    n_out = int(out_of_range.sum())
+    if n_out > MAX_OUT_OF_RANGE_SHARE * np.isfinite(ndvi).sum():
+        raise NdviError(f"{path.name}: {n_out} pixels have NDVI outside -1..1, check the export")
+    ndvi[out_of_range] = np.nan
     aligned = (t.c % pixel == 0) and (t.f % pixel == 0)
 
     rows, cols = ndvi.shape
@@ -173,7 +182,8 @@ def read_year(year: int, path: Path, grid: Grid, params: CellParams) -> YearRast
     df = pd.DataFrame({"cx": cx[inside], "cy": cy[inside], "ndvi": ndvi[r, c][inside]})
     g = df.groupby(["cx", "cy"])["ndvi"].agg(valid_pixels="size", mean_ndvi="mean")
     g.index = [f"E{x}_N{y}" for x, y in g.index]
-    return YearRaster(year, path, sha256_file(path), grid.crs, pixel, aligned, g.sort_index())
+    return YearRaster(year, path, sha256_file(path), grid.crs, pixel, aligned, g.sort_index(),
+                      n_out)
 
 
 def cell_results(raster: YearRaster, grid: Grid, params: CellParams) -> list[CellResult]:
@@ -267,7 +277,10 @@ def layer_files(raster: YearRaster, grid: Grid, params: CellParams, dataset_vers
             "period": [f"{year}-06-01", f"{year}-08-31"],
             "export": export_record,
             "aggregation": "mean NDVI of valid pixels per cell (by pixel centre), rounded to 0.001",
-            "valid_pixel_rule": f"NDVI finite and CLEAR >= {params.min_clear_observations}",
+            "valid_pixel_rule": (
+                f"NDVI finite, within -1..1, and CLEAR >= {params.min_clear_observations}"
+            ),
+            "pixels_ndvi_out_of_range_masked": raster.pixels_out_of_range,
             "cells_with_valid_pixels": len(raster.stats),
             "cells_in_layer": len(features),
             "cells_below_min_valid_share": len(raster.stats) - len(features),

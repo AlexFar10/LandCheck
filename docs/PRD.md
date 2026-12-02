@@ -174,6 +174,11 @@ The November 25 meeting added two capabilities. The December 2 meeting made both
 - **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. Bianca proposes the geocoder (D-14). Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
 - **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export of a cell's evidence panel with values, sources, dates and limitations.
 
+Raul added two more on December 2 (D-15, D-16), both **P1**:
+
+- **New frontend design on shadcn/ui** (LC-35, Raul). The web app is rebuilt with shadcn/ui React components on Tailwind CSS, following the December 2 design (Section 10.5). Every state, wording rule and test from Sections 8 and 10 stays.
+- **Sign in with Google** (LC-36, Raul). Analysts sign in with a Google account. The server checks the account against an allowlist and keeps a session cookie. There is no user database and no password. A setting turns sign-in off, so development, CI and the offline fallback run without Google (Section 11.5).
+
 Optional if time remains: draw a parcel, summarize overlapping hazards, and support additional zones.
 
 ### 4.4 Out of scope for December 11
@@ -185,10 +190,10 @@ Optional if time remains: draw a parcel, summarize overlapping hazards, and supp
 - Real-time satellite ingestion or emergency alerting
 - Complex ML without credible training data and validation, including the planned `flood_susceptibility` model
 - Combined multi-hazard score
-- Account management
+- Account management beyond Google sign-in: roles, invitations, user administration, passwords and self-registration
 - LLM-generated hazard conclusions
 
-**Not blockers for the demo:** missing ML model, team Sentinel-1 map, automated ingestion, full multi-hazard score and polished account management.
+**Not blockers for the demo:** missing ML model, team Sentinel-1 map, automated ingestion, full multi-hazard score, polished account management and sign-in. The demo can run with sign-in off.
 
 ---
 
@@ -503,6 +508,8 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 | FR-21 | The screening disclaimer is visible without opening a menu | P0 |
 | FR-22 | A short methodology view explains the source, dates and limits | P1 |
 | FR-23 | A prerecorded or screenshot fallback is available | P0 |
+| FR-27 | With sign-in on, the app and every `/api/v1` request need a signed-in Google account on the allowlist. `/health` stays public | P1 |
+| FR-28 | The frontend uses shadcn/ui components and follows the December 2 design (Section 10.5) | P1 |
 
 ### 9.5 Conditional and optional
 
@@ -567,6 +574,8 @@ flowchart LR
 
 **Screen 3: Methodology view** is a modal or drawer with the data source, dates, processing steps, limitations and citations.
 
+**Screen 4: Sign-in**, only with sign-in on. It shows the app name, a "Sign in with Google" button and the screening disclaimer. An account that is not on the allowlist gets its own message, and nothing from the dataset is shown before sign-in. Once signed in, the header shows the account and a "Sign out" action.
+
 ### 10.3 Required states
 
 | State | Trigger | Message |
@@ -581,11 +590,24 @@ flowchart LR
 
 ### 10.4 Design and accessibility
 
-- Prioritize a functional desktop map over visual polish.
+- Follow the December 2 design (Section 10.5). A design change must not remove a state or break a rule in this section.
 - Never rely on color alone. Pair color with labels, patterns or outlines.
 - Do not use green for `not_observed` or `no_coverage`, because it implies safety.
 - Controls must work with a keyboard and have visible focus.
 - Text and legend colors must meet WCAG AA contrast.
+
+### 10.5 Visual design
+
+Decided on December 2 (D-15). The design was made with Claude Design from the current app and this PRD, and reviewed against Sections 8 and 10. The prototype file is attached to the LC-35 pull request, not stored in the repository.
+
+- **Layout:** a 56 px header with the name, the address-search slot (LC-33) and the API and dataset status, then three columns (layers 320 px, map, evidence 360 px) and a footer with the disclaimer and "Methodology and sources". Below 900 px the panels stack under the map.
+- **Type:** IBM Plex Sans for text and IBM Plex Mono for dates, IDs and versions. The fonts ship with the app, so it makes no font requests at runtime.
+- **Colour:** slate neutrals. Flood layers keep `#1D4ED8`, unclassified cells `#6B7280`, the coverage line `#334155`, sample data `#9333EA`, and a Land Check analysis layer such as C5 uses an orange hatch (`#C2410C`). No green.
+- **Status badges:** Observed is filled dark, Not observed and No data are outlined, and Not assessed is dashed. Each has a text label and an icon, so none relies on colour.
+- **Layer panel:** layers are grouped by module. A module without a layer shows "Not assessed". Each layer shows its tag (CEMS reference, Land Check analysis or Sample; the EGMS cell layer counts as Land Check analysis, because the cells are our aggregation), date, sensor, source, features, method and a collapsible "Meaning and limitations".
+- **Evidence panel:** a summary sentence, then a details list (classification, measurement, observed date, sensor, source, zone, method), what it means, limitations and the citation with a copy button. A clicked place without a zone shows one card per module.
+- **Changes from the prototype:** the C5 summary says "Water mapped on {date}." instead of "Flooding observed on {date}.", and the account menu appears only with sign-in on and shows the real signed-in account.
+- **Components:** shadcn/ui (Button, Badge, Checkbox, Collapsible, Dialog, Separator, Alert) on Radix UI, with the colours above as CSS variables.
 
 ---
 
@@ -611,10 +633,11 @@ flowchart TB
 | Layer | Technology | Status |
 |---|---|---|
 | Backend | Python, FastAPI | Agreed |
-| Frontend | TypeScript, React | Agreed |
+| Frontend | TypeScript, React, shadcn/ui components on Tailwind CSS and Radix UI | Agreed; shadcn/ui decided December 2 (D-15) |
 | Build tool | Vite | Proposed |
 | Map | MapLibre GL JS | Proposed by addendum |
-| Design | Figma | Agreed |
+| Design | Figma wireframe, then the December 2 Claude Design design (Section 10.5) | Decided December 2 (D-15) |
+| Sign-in | Google OAuth 2.0 and OpenID Connect, handled by FastAPI on the server | Decided December 2 (D-16), not built |
 | Satellite platform | EOCube | Agreed, capabilities being verified |
 | Storage | Versioned GeoJSON, PostGIS only if needed | Agreed |
 | Deployment | Coolify with a root Dockerfile | Proposed |
@@ -662,8 +685,12 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | `LANDCHECK_DATASET_DIR` | Dataset path | `datasets/pilot-pechea/v1` |
 | `LANDCHECK_CORS_ORIGINS` | Allowed dev origins | Empty in production |
 | `EOCUBE_*`, `CDSE_*`, `EGMS_*` | Offline data access only | Unset |
+| `LANDCHECK_AUTH` | `off` or `google` (LC-36) | `off` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client, only with `LANDCHECK_AUTH=google`. The secret lives only in `.env` | Unset |
+| `LANDCHECK_SESSION_SECRET` | Signs the session cookie. Secret, only in `.env` | Unset |
+| `LANDCHECK_ALLOWED_EMAILS`, `LANDCHECK_ALLOWED_DOMAINS` | Comma-separated allowlist for sign-in | Empty, so nobody can sign in |
 
-Runtime demo paths must not require upstream credentials.
+Runtime demo paths must not require upstream credentials. Sign-in is the one exception: with `LANDCHECK_AUTH=google`, signing in needs Google. The offline fallback runs with `LANDCHECK_AUTH=off`.
 
 ---
 
@@ -679,6 +706,15 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/layers` | Available layers and metadata |
 | `GET` | `/api/v1/zones?bbox=W,S,E,N[&layer=ID]` | Features in a bounding box |
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
+
+Planned for sign-in (LC-36, Section 12.8), not built yet:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/auth/login` | Redirects to Google |
+| `GET` | `/auth/callback` | Google returns here. Checks the account and sets the session cookie |
+| `POST` | `/auth/logout` | Ends the session |
+| `GET` | `/api/v1/me` | The signed-in account's email and name, or 401 |
 
 ### 12.2 Minimal zone object
 
@@ -814,6 +850,18 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
+| 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (planned, LC-36) |
+| 403 | `NOT_ALLOWED` | The Google account is not on the allowlist (planned, LC-36) |
+
+### 12.8 Sign-in (planned)
+
+Only with `LANDCHECK_AUTH=google`:
+
+- FastAPI runs the OAuth 2.0 authorization code flow with PKCE and verifies Google's ID token, including its audience, issuer, expiry and `email_verified`.
+- An account is allowed if its email is in `LANDCHECK_ALLOWED_EMAILS` or its domain is in `LANDCHECK_ALLOWED_DOMAINS`.
+- The session is a signed cookie that is `HttpOnly`, `Secure` and `SameSite=Lax`, and holds only the email, name and expiry. Google tokens are not stored.
+- `/health` and the sign-in routes stay public. Every other `/api/v1` route returns 401 without a session.
+- With `LANDCHECK_AUTH=off`, nothing changes from Sections 12.1 to 12.7 and `/api/v1/me` returns 404.
 
 ---
 
@@ -823,10 +871,10 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 |---|---|
 | Performance | Proposed target: `/api/v1/layers` and pilot `/api/v1/zones` respond in under 1 second on the demo server. Measure before December 8 |
 | Determinism | The same dataset version always returns the same values |
-| Availability | The demo runs without live EOCube, CDSE or CEMS access. Address search may need network access, and the rest of the app works without it |
-| Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details |
+| Availability | The demo runs without live EOCube, CDSE or CEMS access. Address search may need network access, and the rest of the app works without it. Signing in needs Google, so the offline fallback runs with sign-in off |
+| Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details. The Google client secret and session secret stay in `.env`, and the session cookie follows Section 12.8 |
 | Input safety | Validate all parameters. Accept no user-supplied file paths or URLs |
-| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. If D-14 selects an external geocoder, the UI says the address is sent to it |
+| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. If D-14 selects an external geocoder, the UI says the address is sent to it. With sign-in on, only the signed-in email and name are kept, in the session cookie. There is no user database |
 | Accessibility | Keyboard-usable controls, visible focus, and no meaning conveyed by color alone |
 | Attribution | Required source credits remain visible |
 | Observability | Structured logs with request path, status and duration, without secrets |
@@ -845,6 +893,8 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | Environment and skeleton | **Ceca** | `AGENTS.md`, `CLAUDE.md`, FastAPI, React, run guide, Docker if feasible, `/health`, sample response | Bianca |
 | Repository workflow | **Bianca** | Branches, `main` and `dev` protection, PR template, issue conventions, merge support | Ceca or an available teammate |
 | Clickable demo | **Alexandra + Emilia** | Figma wireframe, React map, selectable layer, clickable zone, evidence panel. Since December 2, Raul owns the legend ([#34](https://github.com/AlexFar10/LandCheck/issues/34)) and the evidence states ([#35](https://github.com/AlexFar10/LandCheck/issues/35)), and Emilia continues the design pass ([#40](https://github.com/AlexFar10/LandCheck/issues/40)) with help if needed | Each other |
+| Frontend design and shadcn/ui rebuild | **Raul** (December 2) | Section 10.5 design in `web/` with shadcn/ui, every existing state and test kept (LC-35) | Emilia |
+| Sign-in | **Raul** (December 2) | Google sign-in and allowlist, off by default (LC-36) | Bianca |
 | Deployment | **Raul** (from Ceca, December 2) | `docs/DEPLOYMENT.md` steps 2 to 7, first production release on December 5 | Bianca |
 | Satellite data and integration | **Stefana + Alexandru** | EOCube project and access, one real dataset, backend exposure, source agreement | Each other |
 
@@ -1198,6 +1248,30 @@ As a presenter, I want a rehearsed script so that the demo fits its time slot.
 - [ ] The script is timed and rehearsed by two people
 - [ ] Every number spoken comes from the running app or this PRD's verified data
 
+#### LC-35 Rebuild the frontend on shadcn/ui with the December 2 design
+**Owner:** Raul · **Reviewer:** Emilia · **Priority:** P1 · **Depends on:** LC-19, LC-20, D-15
+
+As an analyst, I want a clear, consistent interface so that I can read the evidence quickly.
+
+- [ ] `web/` uses Tailwind CSS and shadcn/ui components, with the Section 10.5 colours as CSS variables
+- [ ] Every state in Section 10.3 and every wording rule in Section 8 still holds, and the existing frontend tests pass
+- [ ] Fonts ship with the app, and the app makes no extra runtime requests
+- [ ] Keyboard use, visible focus and WCAG AA contrast are checked on the main screens
+- [ ] Screenshots of the main states are in the pull request
+- [ ] Merged before the December 8 promotion pause, or the current UI stays for the demo
+
+#### LC-36 Sign in with Google
+**Owner:** Raul · **Reviewer:** Bianca · **Priority:** P1 · **Depends on:** D-16
+
+As an agency, we want only our analysts to open the app.
+
+- [ ] Section 12.8 is built behind `LANDCHECK_AUTH`, which is `off` by default
+- [ ] An allowed account signs in, a disallowed one gets the "not allowed" message, and sign-out ends the session
+- [ ] Without a session, `/api/v1` returns 401 and the app shows the sign-in screen, while `/health` stays public
+- [ ] Tests mock Google, so CI needs no network or real credentials
+- [ ] `.env.example` lists the new variables with safe example values
+- [ ] The Google OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository
+
 ### M6: Release freeze (Dec 10)
 
 #### LC-27 Freeze and release `main`
@@ -1255,7 +1329,7 @@ flowchart LR
 | Core | UTM selection, parcel handling, offsets, masks, `no_coverage` |
 | Ingest | Checksum failure, geometry repair, stable IDs, deterministic output |
 | API | Required fields, bbox validation, errors, coverage states |
-| Frontend | Null values, evidence states, layer toggles |
+| Frontend | Null values, evidence states, layer toggles, sign-in and sign-out |
 | End-to-end | Open map, enable layer, click feature, read evidence |
 
 ### 18.2 Mandatory safety cases
@@ -1288,6 +1362,7 @@ Store the sample IDs and results in `docs/validation/`.
 - Attribution and disclaimer remain visible
 - No secrets appear in Git or the frontend bundle
 - Fallback demo opens on the presentation machine
+- With sign-in on, an account outside the allowlist is refused. With sign-in off, the app opens without it
 
 ---
 
@@ -1307,6 +1382,8 @@ Store the sample IDs and results in `docs/validation/`.
 | Network outage on demo day | Medium | High | Cached data and tested fallback | Raul + Emilia |
 | Secret or infrastructure detail is published | Low | High | Public-repo rules, PR review | Everyone |
 | Multiple dates are misread as a precise trend | Medium | Medium | Label dates and sensors, add limitations | Raul |
+| The redesign lands late or drops a state | Medium | High | Keep every state and test in LC-35, merge before the December 8 pause, otherwise demo the current UI | Raul |
+| Sign-in fails on demo day (Google unreachable, wrong redirect URI, consent screen not ready) | Medium | High | Test sign-in on the deployed domain before December 8, and demo with `LANDCHECK_AUTH=off` if it is not reliable | Raul |
 
 ---
 
@@ -1326,6 +1403,8 @@ Store the sample IDs and results in `docs/validation/`.
 | D-10 | EGMS pilot area | Use Galați city for C3 based on the November 24 Ortho review. Verify the export and coverage before release | Stefana | Nov 24 | **Decided** |
 | D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
 | D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
+| D-15 | Frontend components and design | shadcn/ui on Tailwind CSS and Radix UI, following the December 2 Claude Design design (Section 10.5) ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Raul | Dec 2 | **Decided** |
+| D-16 | Sign-in | Google sign-in with an allowlist and no user database (Section 12.8). Still open: whether the demo runs with sign-in on, and who is on the allowlist | Raul | Dec 2 | **Decided** to build. Demo use open |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 
@@ -1346,6 +1425,8 @@ Store the sample IDs and results in `docs/validation/`.
 | 3:30 | Click outside coverage | "Here we have no data, so the product says exactly that." |
 | 4:00 | Click a grid cell. If built, search an address and print the evidence | "This describes the area around the point. It is not a finding about one property." |
 | 4:30 | Show the disclaimer and close | "Land Check speeds up screening and shows its evidence. It does not replace an inspection or an underwriting decision." |
+
+If the demo runs with sign-in on (D-16), sign in before the session starts.
 
 **Fallback order:** deployed app, then local app with cached data, then recording or screenshots.
 

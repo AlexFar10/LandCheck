@@ -17,6 +17,9 @@ import shapely
 
 DS = Path("datasets/pilot-pechea/v1")
 SEED = 20261202
+# Ingest snaps coordinates to 1e-6 deg (~0.1 m, landcheck/ingest/cems.py GRID), so small
+# polygons cannot match the source exactly. 0.99 = at most 1% of a polygon moved by rounding.
+IOU_MIN = 0.99
 PINS = {  # PRD 7.2 / 7.3
     "flood_emsr758_aoi03_fep_v1": ("EMSR758_AOI03_FEP_PRODUCT_v1.zip",
         "95e81d5839d3fd8b24ebb68651bc7f3b349168ac04847204a8e3dadc36df133b", 108, 1078.6),
@@ -92,7 +95,8 @@ def main() -> int:
         for f in sample:
             resp = api.get(f"/api/v1/zones/{f['id']}")
             props = resp.json().get("properties", {}) if resp.status_code == 200 else None
-            if props is None or any(props.get(k) != v for k, v in f["properties"].items() if k in props):
+            # every dataset property must be present in the API response, with the same value
+            if props is None or any(k not in props or props[k] != v for k, v in f["properties"].items()):
                 api_bad.append(f["id"])
         r["7_api_mismatches"] = api_bad
 
@@ -114,7 +118,7 @@ def main() -> int:
         ok = (r["1_manifest_sha_matches_prd"] and r.get("1_zip_sha_matches_prd", True)
               and r["2_feature_count"][0] == n_expected and abs(ha - ha_expected) < 0.1
               and r["3_repair_change_pct"] <= 0.1 and r["4_all_valid"] and r["4_in_wgs84_bounds"]
-              and not api_bad and all(x["iou"] >= 0.999 for x in r.get("5_sample_vs_source", [])))
+              and not api_bad and all(x["iou"] >= IOU_MIN for x in r.get("5_sample_vs_source", [])))
         r["pass"] = bool(ok)
         if not ok:
             failures.append(lid)

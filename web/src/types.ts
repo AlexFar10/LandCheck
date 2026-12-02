@@ -1,5 +1,5 @@
 // Mirrors the API contract in docs/PRD.md Section 12.
-import type { Geometry } from 'geojson'
+import type { Geometry, Feature, FeatureCollection } from 'geojson'
 
 export interface Health {
   status: 'ok' | 'error'
@@ -42,3 +42,46 @@ export interface LayersResponse {
 export interface ApiErrorBody {
   error: { code: string; message: string; details: Record<string, unknown> }
 }
+
+// PRD Section 8.2 per-zone coverage, and 12.5 per-query coverage.
+export type CoverageStatus = 'observed' | 'not_observed' | 'no_coverage' | 'not_assessed'
+export type QueryCoverage = 'full' | 'partial' | 'none'
+
+export interface ZoneProperties {
+  layer_id: string
+  hazard_type: string
+  classification: string | null
+  measurement: number | null
+  unit: string | null
+  observation_date: string
+  source_name: string
+  source_url: string
+  coverage_status: CoverageStatus
+  method_version: string
+  dataset_version: string
+  sample: boolean
+}
+
+// GET /api/v1/zones/{id} adds the layer's explanation to the zone.
+export interface ZoneDetailProperties extends ZoneProperties {
+  meaning: string
+  limitations: string[]
+  attribution: string
+}
+
+export type Zone = Feature<Geometry, ZoneProperties>
+export type ZoneDetail = Feature<Geometry, ZoneDetailProperties>
+
+export interface ZonesResponse extends FeatureCollection<Geometry, ZoneProperties> {
+  coverage: { layer_id: string; status: QueryCoverage }[]
+}
+
+export type Evidence =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'loaded'; zone: ZoneDetail }
+  | { status: 'point'; response: ZonesResponse }
+  | { status: 'error' }
+
+/** What the user clicked: a mapped zone, or a place with no zone under it. */
+export type Selection = { kind: 'zone'; id: string } | { kind: 'point'; lng: number; lat: number }

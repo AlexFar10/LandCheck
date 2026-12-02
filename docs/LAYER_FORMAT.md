@@ -26,6 +26,8 @@ datasets/<dataset_id>/<dataset_version>/
     └── <layer_id>.geojson   one FeatureCollection of zones per layer
 ```
 
+A layer may add a per-cell table that the zone schema cannot hold, as `cells/<layer_id>.csv`, with its SHA-256 under `provenance` (`cells_file`, `cells_file_sha256`). The API does not read it.
+
 - A published version is immutable. Any data change makes a new version folder. `write_dataset` refuses to write into a folder that is not empty.
 - Files are UTF-8 JSON. `write_dataset` writes canonical JSON (sorted keys, no spaces, one trailing newline), so the same input gives byte-identical files (PRD 7.5).
 - `.gitattributes` keeps LF line endings, so checksums hold on Windows and Linux.
@@ -122,7 +124,7 @@ Unit strings: `%`, `ha`, `m`, `mm/year`, and `NDVI` for the unitless index. Add 
 |---|---|---|
 | `observed` | The source detected or measured something here | Stored on the zone |
 | `not_observed` | Inside the source's coverage, the source looked and detected nothing | Stored on the zone, **detection layers only** |
-| `no_coverage` | Outside the source's coverage | Never stored. The API reports it per query (`coverage` status `none` or `partial`) |
+| `no_coverage` | Outside the source's coverage | Never stored. The API reports it per query (`coverage` status `none` or `partial`). A bbox that only touches the coverage edge is `none` |
 | `not_assessed` | Layer unavailable, unbuilt or failed | Never stored. The layer is missing from the dataset |
 
 **Detection layers** say whether something was seen: flood extent (CEMS, our Sentinel-1 map). A cell where the sensor looked and saw no water is `not_observed`.
@@ -178,7 +180,7 @@ The module owners confirm these. Thresholds go in `config/thresholds.yaml`, and 
 | Module | Kind | `measurement`, `unit` | Notes |
 |---|---|---|---|
 | Sentinel-1 flood extent | Detection | Flooded share of the cell's valid area, `%` | One layer per acquisition. `classification` stays `null` because there is no source category |
-| Ground stability (EGMS Ortho) | Measurement | Median vertical velocity of the points in the cell, `mm/year` | Points are in `EPSG:3035`. Transform them to `EPSG:32635` before `Grid.cell_id`. Cells with fewer than `ground.min_points` points are left out. The format has one date: use the last acquisition date and state the period in `meaning` |
+| Ground stability (EGMS Ortho) | Measurement | Median vertical velocity of the points in the cell, `mm/year` | Built by `landcheck/ingest/egms_cells.py` (issue #27). Points are in `EPSG:3035`. Transform them to the grid CRS before assigning cells. Cells with fewer than `ground.cell.min_points` points are left out. The format has one date: use the last acquisition date and state the period in `meaning`. Point count, median `mean_velocity_std`, median RMSE and the velocity range per cell go to `cells/<layer_id>.csv`, with its SHA-256 in the layer `provenance` |
 | Land use (summer NDVI) | Measurement | Mean summer NDVI of valid pixels, `NDVI` | One layer per year. A land-cover class would go in `classification`, verbatim from its source |
 
 ## 8. What the loader checks

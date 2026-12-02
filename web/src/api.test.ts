@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { API_UNREACHABLE, ApiError, getHealth, getLayers } from './api'
+import { API_UNREACHABLE, ApiError, getHealth, getLayers, getZone, getZones } from './api'
 
 function mockFetch(status: number, body: unknown) {
   const fetchMock = vi.fn(
@@ -51,5 +51,19 @@ describe('api', () => {
   it('fails loudly on other non-JSON errors', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('oops', { status: 500 })))
     await expect(getHealth()).rejects.toMatchObject({ status: 500, code: 'HTTP_ERROR' })
+  })
+
+  it('sends the bbox and layer to GET /api/v1/zones', async () => {
+    const fetchMock = mockFetch(200, { type: 'FeatureCollection', coverage: [], features: [] })
+    await getZones([27.72, 45.58, 27.88, 45.68], 'sample_flood_history_v0')
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      '/api/v1/zones?bbox=27.72%2C45.58%2C27.88%2C45.68&layer=sample_flood_history_v0',
+    )
+  })
+
+  it('encodes the zone ID in GET /api/v1/zones/{id}', async () => {
+    const fetchMock = mockFetch(200, {})
+    await getZone('a/b')
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/zones/a%2Fb')
   })
 })

@@ -12,5 +12,5 @@ dataset and must never be shown as a result.
 
 The folder uses the shared layer format (`docs/LAYER_FORMAT.md`, PRD Section 7.4 (`manifest.json`, `coverage.geojson`,
 `layers/<layer_id>.geojson`). The manifest holds the SHA-256 of `coverage.geojson` and of each
-layer file, so after editing a fixture file update its checksum (`sha256sum <file>`). The API serves it when `LANDCHECK_DATASET_DIR` is unset. Once the
-pilot dataset exists (LC-15), set `LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v1`.
+layer file, so after editing a fixture file update its checksum (`sha256sum <file>`). The API serves it when `LANDCHECK_DATASET_DIR` is unset. To
+serve the pilot dataset, as the container does, set `LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v1`.

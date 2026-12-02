@@ -68,16 +68,22 @@ class Dataset:
         for layer_id in layer_ids:
             layer = self.layers[layer_id]
             coverage.append({"layer_id": layer_id, "status": _coverage(layer, query)})
-            features.extend(z.feature() for z in layer.zones if z.shape.intersects(query))
+            features.extend(z.feature() for z in layer.zones if _overlaps(z.shape, query))
         return {"type": "FeatureCollection", "coverage": coverage, "features": features}
 
 
 def _coverage(layer: LoadedLayer, query: BaseGeometry) -> QueryCoverage:
     if layer.coverage_shape.contains(query):
         return "full"
-    if layer.coverage_shape.intersects(query):
+    if _overlaps(layer.coverage_shape, query):
         return "partial"
     return "none"
+
+
+def _overlaps(geometry: BaseGeometry, query: BaseGeometry) -> bool:
+    """True when they share an area. A bbox that only touches an edge has no data inside it, so
+    it must read as no coverage, never as a partial result."""
+    return geometry.intersects(query) and not geometry.touches(query)
 
 
 def _read_json(path: Path, sha256: str | None = None) -> Any:

@@ -5,7 +5,38 @@
 }
 body { margin: 0; }
 .app { display: grid; grid-template-columns: 340px 1fr 360px; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; }
+.map-area { position: relative; min-width: 0; min-height: 0; }
 .map { height: 100%; width: 100%; }
+/* Beside the zoom buttons. The scale is top right and the attribution can fill the bottom. */
+.legend {
+  position: absolute;
+  top: 10px;
+  left: 50px;
+  z-index: 2;
+  max-width: min(300px, calc(100% - 120px));
+  max-height: calc(100% - 60px);
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #888;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+.legend summary { font-weight: 600; cursor: pointer; }
+.legend p { margin: 6px 0 0; }
+.legend-list { list-style: none; padding: 0; margin: 6px 0 0; }
+.legend-list .legend-list { margin: 2px 0 6px; }
+.legend-layer { font-weight: 600; }
+.legend-item { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.swatch { flex: none; }
+.tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  color: #334155;
+  font-size: 0.75rem;
+}
 .panel { padding: 16px; overflow-y: auto; }
 .layers-panel { border-right: 1px solid #ddd; }
 .evidence-panel { border-left: 1px solid #ddd; }

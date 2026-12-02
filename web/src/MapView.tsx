@@ -5,9 +5,9 @@ import type { FeatureCollection } from 'geojson'
 import './maplibre-worker'
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
 import { escapeHtml } from './format'
+import { COVERAGE_COLOR, COVERAGE_DASH, OUTLINE_WIDTH, outlineDashes, zoneColor } from './legend'
 import type { Layer, Zone } from './types'
 
-const COVERAGE_COLOR = '#334155'
 const SELECTED_COLOR = '#111827'
 
 interface Props {
@@ -101,7 +101,9 @@ export function MapView({
   useEffect(() => {
     const instance = map.current
     if (!instance || !ready) return
-    const draw = () =>  {
+    const draw = () => {
+      // The legend shows the same outlines, so a line on the map can be matched to its layer.
+      const dashes = outlineDashes(layers)
       for (const layer of layers) {
         const coverageId = `coverage-${layer.id}`
         const zonesId = `zones-${layer.id}`
@@ -112,7 +114,11 @@ export function MapView({
             id: coverageId,
             type: 'line',
             source: coverageId,
-            paint: { 'line-color': COVERAGE_COLOR, 'line-width': 2, 'line-dasharray': [2, 2] },
+            paint: {
+              'line-color': COVERAGE_COLOR,
+              'line-width': OUTLINE_WIDTH,
+              'line-dasharray': COVERAGE_DASH,
+            },
           })
         }
 
@@ -128,8 +134,9 @@ export function MapView({
         if (existing) {
           existing.setData(data)
         } else {
-          // First legend entry for now. Layers with several classes will need one colour per class.
-          const color = layer.legend[0]?.color ?? COVERAGE_COLOR
+          // One colour per legend class. The legend names each of them.
+          const color = zoneColor(layer)
+          const dash = dashes[layer.id]
           // Shown on the map while the layer is visible (FR-20).
           const attribution = escapeHtml(layer.attribution)
           instance.addSource(zonesId, { type: 'geojson', data, attribution })
@@ -143,7 +150,11 @@ export function MapView({
             id: `${zonesId}-line`,
             type: 'line',
             source: zonesId,
-            paint: { 'line-color': color, 'line-width': 2 },
+            paint: {
+              'line-color': color,
+              'line-width': OUTLINE_WIDTH,
+              ...(dash ? { 'line-dasharray': dash } : {}),
+            },
           })
           instance.addLayer({
             id: `${zonesId}-selected`,

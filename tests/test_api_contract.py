@@ -2,14 +2,16 @@
 
 tests/test_api.py checks endpoint behaviour on the bundled sample fixture. This file pins the
 contract the web app relies on: the exact response shape, field types, allowed enum values and
-the error object. Every contract test runs twice, against:
+the error object. Every contract test runs three times, against:
 
-- the bundled sample fixture (landcheck/api/fixtures/sample), and
+- the bundled sample fixture (landcheck/api/fixtures/sample),
+- the real Pechea pilot dataset the container serves (datasets/pilot-pechea/v1), and
 - a small dataset written with write_dataset in tmp_path. It holds a source polygon layer, a
   grid detection layer with observed and not_observed cells, and a grid measurement layer with
   its own method_version, so non-null classification, measurement and unit are exercised too.
 
-All values in the written dataset are invented test data and are labelled sample.
+All values in the written dataset are invented test data and are labelled sample. The pilot
+dataset is read as packaged and is not modified.
 """
 
 import math
@@ -23,7 +25,7 @@ import pytest
 from fastapi.testclient import TestClient
 from shapely.geometry import box, shape
 
-from landcheck.api.config import Settings
+from landcheck.api.config import REPO_ROOT, Settings
 from landcheck.api.main import create_app
 from landcheck.dataset_files import LayerFiles, write_dataset
 from landcheck.grid import CellResult, LayerInfo, grid_layer, load_grid
@@ -95,11 +97,15 @@ ERROR_CODES = {
     "ZONE_NOT_FOUND",
     "INTERNAL_ERROR",
     "DATASET_UNAVAILABLE",
+    "NOT_FOUND",
+    "METHOD_NOT_ALLOWED",
 }
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 WORLD_BBOX = "-180,-90,180,90"
-OUTSIDE_BBOX = "21.20,45.70,21.30,45.80"  # Timișoara, outside both datasets
+OUTSIDE_BBOX = "21.20,45.70,21.30,45.80"  # Timișoara, outside every dataset
 GEOMETRY_TYPES = {"Polygon", "MultiPolygon"}
+
+PILOT_DIR = REPO_ROOT / "datasets" / "pilot-pechea" / "v1"
 
 # The written test dataset.
 SOURCE_URL = "https://example.org/test-source"
@@ -219,11 +225,13 @@ def written_dataset(tmp_path_factory) -> Path:
     return root
 
 
-@pytest.fixture(scope="module", params=["sample_fixture", "written_dataset"])
+@pytest.fixture(scope="module", params=["sample_fixture", "pilot_dataset", "written_dataset"])
 def client(request) -> TestClient:
-    dataset_dir = None if request.param == "sample_fixture" else request.getfixturevalue(
-        "written_dataset"
-    )
+    dataset_dir = {
+        "sample_fixture": lambda: None,
+        "pilot_dataset": lambda: PILOT_DIR,
+        "written_dataset": lambda: request.getfixturevalue("written_dataset"),
+    }[request.param]()
     return TestClient(create_app(Settings(dataset_dir=dataset_dir, cors_origins="")))
 
 
@@ -683,21 +691,16 @@ def test_unavailable_dataset_health_shape(tmp_path):
     assert str(tmp_path) not in response.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Contract break: unknown routes and wrong methods return FastAPI's default "
-        '{"detail": ...} body, not the PRD 12.7 error object, so a client that reads '
-        "error.code gets nothing. Needs an HTTPException handler in landcheck/api/errors.py."
-    ),
-)
 @pytest.mark.parametrize(
-    ("method", "path", "status"),
-    [("GET", "/api/v1/unknown", 404), ("POST", "/api/v1/layers", 405)],
+    ("method", "path", "status", "code"),
+    [
+        ("GET", "/api/v1/unknown", 404, "NOT_FOUND"),
+        ("POST", "/api/v1/layers", 405, "METHOD_NOT_ALLOWED"),
+    ],
 )
-def test_routing_errors_use_the_error_object(client, method, path, status):
+def test_routing_errors_use_the_error_object(client, method, path, status, code):
     response = client.request(method, path)
-    assert response.status_code == status
-    body = response.json()
-    assert set(body) == {"error"}
-    assert set(body["error"]) == {"code", "message", "details"}
+    error = assert_error(response, status, code)
+    assert error["details"] == {}
+    if status == 405:
+        assert "GET" in response.headers["allow"]

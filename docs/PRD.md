@@ -160,7 +160,7 @@ The project does **not** set a model-accuracy target. No model is required, and 
 |---|---|---|
 | C1 | CEMS flood-depth categories | Depth unit confirmed as metres (D-07). The FABDEM licence is checked, because the depth maps list it as an elevation source |
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
-| C3 | Ground movement from EGMS in Galați city | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented |
+| C3 | Ground movement from EGMS in Galați city | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
 | C4 | Land-use history for Pechea | **December 4 go/no-go.** Proceed if the flood and EGMS paths work, the required Sentinel-2 radiometry fixes are in place and historical coverage is confirmed |
 | C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**) | Only if time remains after the must-haves |
 
@@ -212,10 +212,10 @@ The Pechea bounding box applies to flood and land use. The December 11 flood dat
 |---|---|
 | Bounding box (W, S, E, N) | `27.9436, 45.3913, 28.2114, 45.6086` |
 | Bounding box source | Eurostat GISCO LAU 2024, Galați municipality `RO_75098`, WGS84 extent rounded outward. Use it for the search and map view. EGMS points define measurement coverage. [GISCO LAU 2024](https://gisco-services.ec.europa.eu/distribution/v2/lau/lau-2024-files.html) |
-| Source dataset | EGMS Ortho (Level 3), 2020–2025 release. Record the exact export identifier and component before publishing. |
-| Proposed Land Check dataset ID | `pilot-galati-egms`, conditional on C3 |
+| Source dataset | EGMS Ortho (Level 3), vertical component (U), release 2020–2025, version 1. Tiles `EGMS_L3_E56N26_100km_U_2020_2025_1` and `EGMS_L3_E57N26_100km_U_2020_2025_1` |
+| Land Check dataset | The ground layer goes in `pilot-pechea/v2`, next to the flood layers, because the API serves one dataset ([#65](https://github.com/AlexFar10/LandCheck/issues/65)) |
 
-The [November 24 EGMS Explorer review](https://github.com/AlexFar10/LandCheck/issues/1) reported mostly stable measured points in Pechea village and sparse or absent points in nearby fields. It found denser coverage in Galați city and reported Ortho point `40WKPSGf2W` at −17.4 mm/year, with an RMSE of 1.2 mm, over the December 2020 to September 2025 samples. Treat the point as a review observation until it is checked against the export. Areas without measurements show `no_coverage`.
+The [November 24 EGMS Explorer review](https://github.com/AlexFar10/LandCheck/issues/1) reported mostly stable measured points in Pechea village and sparse or absent points in nearby fields. It found denser coverage in Galați city and reported Ortho point `40WKPSGf2W` at −17.4 mm/year, with an RMSE of 1.2 mm, over the December 2020 to September 2025 samples. The pinned export gives the same value, −17.4 mm/year (±0.1) ([#64](https://github.com/AlexFar10/LandCheck/pull/64)). Its 200 m cell `E580800_N5031800` shows the median of its 5 points, −4.2 mm/year, so the cell value can hide a faster point ([#66](https://github.com/AlexFar10/LandCheck/issues/66)). Areas without measurements show `no_coverage`.
 
 ### 5.2 Why Pechea
 
@@ -287,7 +287,7 @@ The CEMS vectors are already processed and compact, so the team can serve a vers
 | EOCube `jrc-gsw-v1-5-occurrence` | Possible permanent-water context | Covers the zone | JRC terms: no restriction of use, credit EC JRC/Google and cite the paper (D-03) | Verified terms |
 | EOCube `copernicus-dem-30` | Possible terrain context | Covers the zone | COP-DEM-GLO-30-F licence: reuse allowed with two mandatory notices (D-03) | Verified terms |
 | EOCube `esa-worldcover-2021` | Possible land-cover context | No items returned for the zone | CC-BY-4.0 | Do not rely on it |
-| EGMS Ortho (Level 3), 2020–2025 | Conditional ground movement | Review found sparse points in fields near Pechea and denser coverage in Galați city | Copernicus policy | Review observations in Section 5.1. Export and point checks pending |
+| EGMS Ortho (Level 3), 2020–2025 | Conditional ground movement | Review found sparse points in fields near Pechea and denser coverage in Galați city | Copernicus policy | Export pinned and check point matched (Section 5.1, [#64](https://github.com/AlexFar10/LandCheck/pull/64)) |
 | CORINE, CLMS Water and Wetness | Possible context | Not checked | CLMS attribution required | Needs confirmation |
 | UVT land suitability and soil layers on EOCube | **Do not use** | Not checked | CC-BY-NC-ND-4.0 | Non-commercial, no derivatives |
 
@@ -860,7 +860,7 @@ Each issue has one accountable owner. Partners can contribute and review each ot
 
 ### 14.3 Unassigned code ownership
 
-The code still has blank owners for `core/`, `flood.py`, `ground.py` and `landuse.py`. See decision D-06.
+Decision D-06 names the module owners: Alexandru for flood, Stefana for land use, and Ceca for ground stability and the shared layer format (`docs/LAYER_FORMAT.md`). The owner of `core/` is not named yet.
 
 ---
 
@@ -1315,7 +1315,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-03 | CEMS citation and reuse in a commercial-facing demo, and committing derived GeoJSON | Allowed for CEMS, EGMS, Copernicus DEM, JRC and ANM rainfall, as long as each source's notice ships with the data (`datasets/pilot-pechea/ATTRIBUTION.md`, requested in PR #21). No non-commercial clause found. The EGMS citation wording is still to be checked on the CLMS site | Raul | Nov 25 | **Decided** |
 | D-04 | EOCube commercial-use terms and supported processing | Terms (version 1.1, in force since September 28, 2026): the default licence is CC BY-SA 4.0, which allows commercial use with attribution and needs adapted data to be shared under the same licence. A dataset's own licence prevails: the JRC water record points to the JRC terms, and the ANM rain record is CC BY 4.0. The `uvt-*` collections are CC BY-NC-ND 4.0 and are not used. The terms do not cover supported processing, so Stefana asks support@eocube.ro ([#16](https://github.com/AlexFar10/LandCheck/issues/16)) | Stefana | Nov 25 | **Decided** for the terms. Supported processing open |
 | D-05 | Deployment approach | Single Dockerfile on Coolify | Ceca | Nov 25 | Open |
-| D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Data pair owns `core/` and flood | Team | Nov 25 | Open |
+| D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Alexandru owns flood, Stefana land use, Ceca ground stability and the shared layer format ([#46](https://github.com/AlexFar10/LandCheck/pull/46)). The owner of `core/` is not named yet | Team | Nov 25 | **Decided** for the modules. `core/` open |
 | D-07 | CEMS depth unit | Metres. The maps in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages have the legend "Estimated flood depth (m)". Before C1 shows depth, check the licence of FABDEM, which those maps list as an elevation source ([#38](https://github.com/AlexFar10/LandCheck/issues/38)) | Stefana | Dec 2 | **Decided** |
 | D-08 | CEMS 918.4 ha summary discrepancy | Display only if reconciled with the source | Alexandru | Dec 5 | Open |
 | D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Asked INHGA and ANAR on December 1 ([#37](https://github.com/AlexFar10/LandCheck/issues/37)): whether CC BY 4.0 covers the WMS maps, whether the app may show them with credit, including in demos to insurers, whether derived data may be published in this public repository, whether the F10, F100 and F1000 extents can be downloaded as vector or raster, and which credit wording to use. The answer is due within 30 days, plus up to 15 more. Do not store derived data or block the MVP before that | Raul | Nov 28 | Open, waiting for the answer |
@@ -1452,13 +1452,14 @@ Checks ran on November 23, 2026, unless the row gives another date.
 | ANAR source for D-09 (December 1) | WMS GetCapabilities and GetMap on the pilot and Galați city | Fees "no conditions apply", access constraints "None", river flood extents returned for both areas |
 | EOCube terms for D-04 (December 1) | Read the published terms, version 1.1 | CC BY-SA 4.0 by default, commercial use allowed with attribution, dataset licences prevail, `uvt-*` is CC BY-NC-ND 4.0 |
 | CEMS depth unit for D-07 (December 1) | Read the map legends in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages | "Estimated flood depth (m)" |
+| EGMS export for C3 (December 2, by Ceca in [#64](https://github.com/AlexFar10/LandCheck/pull/64)) | Ran `landcheck.ingest.egms_cells` on the two pinned tiles over Galați city and compared the check point with the EGMS Explorer | 7,527 points, 2,046 cells in the layer, 508 cells below `min_points`. `40WKPSGf2W`: −17.4 mm/year in both |
 
 **Not verified:**
 
 - The CLMS citation wording for EGMS
 - EOCube supported processing and its limits
 - The FABDEM licence, needed before C1 shows depth
-- The EGMS export and point-level review observations recorded in Section 5.1
+- The other EGMS points from the November 24 review in Section 5.1. Only `40WKPSGf2W` was checked against the export
 - ANAR's permission to reuse its WMS hazard maps
 - The current server state, which comes from the team's audit and was not rechecked for this document
 

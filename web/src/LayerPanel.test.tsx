@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { LayerPanel } from './LayerPanel'
 import type { Health, Layer } from './types'
 
@@ -32,9 +32,12 @@ const layer: Layer = {
   sample: true,
 }
 
+// Toggle props for tests that are not about toggling.
+const noToggle = { visible: {}, onToggle: () => {} }
+
 describe('LayerPanel', () => {
   it('lists layers from the API with date and source link', () => {
-    render(<LayerPanel health={health} layers={[layer]} error={null} />)
+    render(<LayerPanel health={health} layers={[layer]} error={null} {...noToggle} />)
     expect(screen.getByText(layer.title)).toBeInTheDocument()
     expect(screen.getByText('2000-01-01')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: layer.source_name })).toHaveAttribute(
@@ -44,26 +47,57 @@ describe('LayerPanel', () => {
   })
 
   it('labels sample data clearly', () => {
-    render(<LayerPanel health={health} layers={[layer]} error={null} />)
+    render(<LayerPanel health={health} layers={[layer]} error={null} {...noToggle} />)
     expect(screen.getByRole('status')).toHaveTextContent('SAMPLE DATA')
     expect(screen.getByText('Sample')).toBeInTheDocument()
   })
 
   it('has no sample banner for a real dataset', () => {
     const real = { ...layer, sample: false, title: 'Flood extent' }
-    render(<LayerPanel health={{ ...health, sample: false }} layers={[real]} error={null} />)
+    render(
+      <LayerPanel
+        health={{ ...health, sample: false }}
+        layers={[real]}
+        error={null}
+        {...noToggle}
+      />,
+    )
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('renders null as "Not available", never 0', () => {
-    render(<LayerPanel health={health} layers={[layer]} error={null} />)
+    render(<LayerPanel health={health} layers={[layer]} error={null} {...noToggle} />)
     expect(screen.getByText('Not available')).toBeInTheDocument()
     expect(screen.queryByText('0')).not.toBeInTheDocument()
   })
 
   it('shows API errors instead of an empty list', () => {
-    render(<LayerPanel health={null} layers={null} error="The dataset is not available." />)
+    render(
+      <LayerPanel
+        health={null}
+        layers={null}
+        error="The dataset is not available."
+        {...noToggle}
+      />,
+    )
     expect(screen.getByRole('alert')).toHaveTextContent('The dataset is not available.')
     expect(screen.queryByText('Loading layers…')).not.toBeInTheDocument()
+  })
+
+  it('toggles a layer with its checkbox', () => {
+    const onToggle = vi.fn()
+    render(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        onToggle={onToggle}
+      />,
+    )
+    const checkbox = screen.getByRole('checkbox', { name: layer.title })
+    expect(checkbox).toBeChecked()
+    fireEvent.click(checkbox)
+    expect(onToggle).toHaveBeenCalledWith(layer.id)
   })
 })

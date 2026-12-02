@@ -63,7 +63,7 @@ npm run dev -- --host 127.0.0.1
 npm run lint && npm test && npm run build
 ```
 
-`docker build -t landcheck:local .` builds the interim image and runs lint and tests. On Windows, use the Docker engine inside WSL.
+`docker build -t landcheck:local .` runs lint and tests and builds one image that serves the React app and FastAPI. On Windows, use the Docker engine inside WSL.
 
 ## Repository map
 

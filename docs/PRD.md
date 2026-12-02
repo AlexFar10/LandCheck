@@ -158,7 +158,7 @@ The project does **not** set a model-accuracy target. No model is required, and 
 
 | ID | Capability | Condition |
 |---|---|---|
-| C1 | CEMS flood-depth categories | Depth unit confirmed from the source product |
+| C1 | CEMS flood-depth categories | Depth unit confirmed as metres (D-07). The FABDEM licence is checked, because the depth maps list it as an elevation source |
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
 | C3 | Ground movement from EGMS in Galați city | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented |
 | C4 | Land-use history for Pechea | **December 4 go/no-go.** Proceed if the flood and EGMS paths work, the required Sentinel-2 radiometry fixes are in place and historical coverage is confirmed |
@@ -282,7 +282,7 @@ The CEMS vectors are already processed and compact, so the team can serve a vers
 | **Copernicus EMS EMSR758 AOI03** | **Required flood layer** | Three public packages downloaded and read | Free reuse with the CEMS citation and a "modified" notice (D-03) | Verified availability and terms |
 | **CDSE Sentinel-1 GRD** | Optional input for the team flood map (C5) | Candidate source for the event and pre-event scenes | Sentinel data terms | Retrieval tracked in [#11](https://github.com/AlexFar10/LandCheck/issues/11) (closed) |
 | ANAR flood hazard maps | Conditional official layer | Official WMS covers Pechea and Galați city, linked from ANAR's cycle II dataset on data.gov.ro | Dataset is CC BY 4.0. Reuse of the WMS maps needs ANAR's confirmation (D-09) | Source verified, **terms need confirmation** |
-| EOCube `sentinel-2-l2a` | Optional visual context | 12 items in September 2024. Collection starts December 31, 2023 | Sentinel open data, EOCube platform terms unconfirmed | Verified availability |
+| EOCube `sentinel-2-l2a` | Optional visual context | 12 items in September 2024. Collection starts December 31, 2023 | Sentinel open data. EOCube terms allow commercial use with attribution (D-04) | Verified availability |
 | EOCube `sentinel-1-rtc`, `sentinel-1-slc` | Not used for the event | No items for September 10 to 20, 2024 | n/a | Verified gap |
 | EOCube `jrc-gsw-v1-5-occurrence` | Possible permanent-water context | Covers the zone | JRC terms: no restriction of use, credit EC JRC/Google and cite the paper (D-03) | Verified terms |
 | EOCube `copernicus-dem-30` | Possible terrain context | Covers the zone | COP-DEM-GLO-30-F licence: reuse allowed with two mandatory notices (D-03) | Verified terms |
@@ -307,7 +307,7 @@ The three CEMS products below are public and form the flood layer. If C5 is buil
 
 If C5 is built, compare it first with the September 14 First Estimate, because CEMS used Sentinel-1 for that product. Confirm the scene match before interpreting agreement.
 
-The Delineation products also contain flood-depth categories (`Below 0.50`, `0.50 - 1.00`, `1.00 - 2.00`, `2.00 - 4.00`). The vector metadata does not state the unit, so depth is conditional (C1) until the unit is confirmed from the product map.
+The Delineation products also contain flood-depth categories (`Below 0.50`, `0.50 - 1.00`, `1.00 - 2.00`, `2.00 - 4.00`). The vector metadata does not state the unit. The product maps do: their legend reads "Estimated flood depth (m)", so the unit is metres (D-07). Depth stays conditional (C1) until the FABDEM licence is checked.
 
 **Unresolved value:** the CEMS activation summary reports a maximum extent of 918.4 ha, which does not match any of the three package totals. Its event extent of 427.4 ha matches Monitoring 1. Do not display the 918.4 ha figure unless the team can explain it.
 
@@ -1000,7 +1000,7 @@ As the data pair, we want confirmed access so that blockers surface early.
 - [ ] One person creates the EOCube project and invites all seven members
 - [ ] The other confirms each member's access
 - [ ] Supported exports, APIs and processing permissions are documented
-- [ ] Commercial-use terms are checked or recorded as open
+- [x] Commercial-use terms are checked or recorded as open (D-04)
 
 #### LC-11 Create the Figma wireframe
 **Owner:** Alexandra · **Reviewer:** Emilia · **Priority:** P0
@@ -1311,10 +1311,10 @@ Store the sample IDs and results in `docs/validation/`.
 | D-01 | Pilot region | Galați County. Pechea (EMSR758 AOI03) for flood and land use, Galați city for conditional ground movement | Raul | Nov 24 | **Decided** |
 | D-02 | Default layer | Delineation, Sep 15, 2024 (`flood_emsr758_aoi03_del_v1`) | Stefana | Nov 25 | **Decided** |
 | D-03 | CEMS citation and reuse in a commercial-facing demo, and committing derived GeoJSON | Allowed for CEMS, EGMS, Copernicus DEM, JRC and ANM rainfall, as long as each source's notice ships with the data (`datasets/pilot-pechea/ATTRIBUTION.md`, requested in PR #21). No non-commercial clause found. The EGMS citation wording is still to be checked on the CLMS site | Raul | Nov 25 | **Decided** |
-| D-04 | EOCube commercial-use terms and supported processing | Ask the EOCube team | Stefana | Nov 25 | Open |
+| D-04 | EOCube commercial-use terms and supported processing | Terms (version 1.1, in force since September 28, 2026): the default licence is CC BY-SA 4.0, which allows commercial use with attribution and needs adapted data to be shared under the same licence. A dataset's own licence prevails: the JRC water record points to the JRC terms, and the ANM rain record is CC BY 4.0. The `uvt-*` collections are CC BY-NC-ND 4.0 and are not used. The terms do not cover supported processing, so Stefana asks support@eocube.ro ([#16](https://github.com/AlexFar10/LandCheck/issues/16)) | Stefana | Nov 25 | **Decided** for the terms. Supported processing open |
 | D-05 | Deployment approach | Single Dockerfile on Coolify | Ceca | Nov 25 | Open |
 | D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Data pair owns `core/` and flood | Team | Nov 25 | Open |
-| D-07 | CEMS depth unit | Read it from the product map before using C1 | Stefana | Dec 2 | Open |
+| D-07 | CEMS depth unit | Metres. The maps in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages have the legend "Estimated flood depth (m)". Before C1 shows depth, check the licence of FABDEM, which those maps list as an elevation source ([#38](https://github.com/AlexFar10/LandCheck/issues/38)) | Stefana | Dec 2 | **Decided** |
 | D-08 | CEMS 918.4 ha summary discrepancy | Display only if reconciled with the source | Alexandru | Dec 5 | Open |
 | D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Ask ANAR to confirm reuse of the WMS maps. Do not store derived data or block the MVP before that | Raul | Nov 28 | Open |
 | D-10 | EGMS pilot area | Use Galați city for C3 based on the November 24 Ortho review. Verify the export and coverage before release | Stefana | Nov 24 | **Decided** |
@@ -1448,12 +1448,14 @@ Checks ran on November 23, 2026, unless the row gives another date.
 | EOCube pilot coverage | STAC search with the AOI03 polygon | S2 L2A 12 items for Sep 2024, S1 none for Sep 10 to 20, 2024, JRC and DEM present, WorldCover 2021 none |
 | Data terms for D-03 (December 1) | Read the published terms. Compared the rain and water files in PR #21 with the originals | Rain: 21,000 of 21,000 values equal ANM's file. Water: 687,240 of 687,240 cells equal JRC's file |
 | ANAR source for D-09 (December 1) | WMS GetCapabilities and GetMap on the pilot and Galați city | Fees "no conditions apply", access constraints "None", river flood extents returned for both areas |
+| EOCube terms for D-04 (December 1) | Read the published terms, version 1.1 | CC BY-SA 4.0 by default, commercial use allowed with attribution, dataset licences prevail, `uvt-*` is CC BY-NC-ND 4.0 |
+| CEMS depth unit for D-07 (December 1) | Read the map legends in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages | "Estimated flood depth (m)" |
 
 **Not verified:**
 
 - The CLMS citation wording for EGMS
-- EOCube commercial-use terms and processing limits
-- The CEMS flood-depth unit
+- EOCube supported processing and its limits
+- The FABDEM licence, needed before C1 shows depth
 - The EGMS export and point-level review observations recorded in Section 5.1
 - ANAR's permission to reuse its WMS hazard maps
 - The current server state, which comes from the team's audit and was not rechecked for this document

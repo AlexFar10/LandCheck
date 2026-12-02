@@ -1,0 +1,20 @@
+{
+  "seed": 3,
+  "features": {
+    "flood_emsr758_aoi03_fep_v1": [
+      "flood_emsr758_aoi03_fep_v1-e7107e23deed",
+      "flood_emsr758_aoi03_fep_v1-e6ba16ead9ff",
+      "flood_emsr758_aoi03_fep_v1-450e6b24cb5b"
+    ],
+    "flood_emsr758_aoi03_del_v1": [
+      "flood_emsr758_aoi03_del_v1-1674af9b868c",
+      "flood_emsr758_aoi03_del_v1-acc15f9ef7f2",
+      "flood_emsr758_aoi03_del_v1-02326ba2d180"
+    ],
+    "flood_emsr758_aoi03_monit01_v1": [
+      "flood_emsr758_aoi03_monit01_v1-bf30708d7c2a",
+      "flood_emsr758_aoi03_monit01_v1-3d4e93c9a57a",
+      "flood_emsr758_aoi03_monit01_v1-37aa3cab9a72"
+    ]
+  }
+}

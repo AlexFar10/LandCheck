@@ -1,10 +1,21 @@
 """Comparison with CEMS First Estimate (issue #25). Uses synthetic data: CI has no network."""
 
+import importlib
+
 import numpy as np
 import pytest
 
-rasterio = pytest.importorskip("rasterio")
-pytest.importorskip("geopandas")
+
+def _need(name):
+    """Skip the module when a geo library cannot be imported (the CI image lacks libexpat for rasterio)."""
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        pytest.skip(f"{name} cannot be imported here", allow_module_level=True)
+
+
+rasterio = _need("rasterio")
+_need("geopandas")
 from rasterio.transform import from_origin
 
 from landcheck.processing import s1_compare as cmp
@@ -15,12 +26,12 @@ def test_wrong_zip_checksum_fails(tmp_path):
     z = tmp_path / "x.zip"
     z.write_bytes(b"not the pinned package")
     with pytest.raises(s1.S1FloodError, match="checksum"):
-        cmp._read_cems(z, str(tmp_path))
+        cmp._read_cems(z, str(tmp_path), "EPSG:32635")
 
 
 def test_mask_with_bad_values_fails(tmp_path, monkeypatch):
     from shapely.geometry import box
-    monkeypatch.setattr(cmp, "_read_cems", lambda z, t: (box(550000, 5049900, 550050, 5050000),
+    monkeypatch.setattr(cmp, "_read_cems", lambda z, t, c: (box(550000, 5049900, 550050, 5050000),
                                                          box(549900, 5049800, 550200, 5050000)))
     p = tmp_path / "m.tif"
     arr = np.zeros((20, 20), "uint8")
@@ -35,7 +46,7 @@ def test_mask_with_bad_values_fails(tmp_path, monkeypatch):
 def test_metrics_on_known_overlap(tmp_path, monkeypatch):
     from shapely.geometry import box
     # CEMS floods columns 0-9 (100 m wide), we flood columns 5-14. Rows 0-9. 10 m pixels.
-    monkeypatch.setattr(cmp, "_read_cems", lambda z, t: (box(550000, 5049900, 550100, 5050000),
+    monkeypatch.setattr(cmp, "_read_cems", lambda z, t, c: (box(550000, 5049900, 550100, 5050000),
                                                          box(550000, 5049800, 550300, 5050000)))
     arr = np.zeros((20, 30), "uint8")
     arr[0:10, 5:15] = 1

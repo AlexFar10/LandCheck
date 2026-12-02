@@ -8,13 +8,13 @@ Usage:
         --out data/s1_flood
 
 Steps
-1. Read both VV scenes (dB, 10 m, EPSG:32635). Nodata is NaN. It is counted, never filled.
+1. Read both VV scenes (dB, 10 m, a WGS84 UTM zone; the zone is checked against where the data is). Nodata is NaN. It is counted, never filled.
 2. Speckle filter (Lee, in linear power). Nodata pixels never enter the local statistics.
 3. Water = event VV below the water threshold AND a drop of at least `change_db` against the
    "before" scene (method change_detection), or the first condition alone (method threshold).
 4. Remove permanent water: JRC GSW v1.5 occurrence >= jrc_permanent_occurrence.
 5. Remove patches smaller than min_patch_ha.
-6. Areas come from the raster grid, which is metric (EPSG:32635), and are checked against the
+6. Areas come from the raster grid, which is metric (UTM), and are checked against the
    polygon areas. Output: mask GeoTIFF (1 water, 0 dry, 255 no data), polygons in WGS84 and a
    report with parameters, checksums and the area at every step.
 
@@ -40,8 +40,9 @@ from scipy import ndimage
 from shapely.geometry import mapping, shape
 
 from landcheck.core.config import thresholds
+from landcheck.core.parcel import utm_epsg
 
-METRIC_CRS = "EPSG:32635"
+PILOT_CRS = "EPSG:32635"  # recorded export setting for Pechea. Data is checked, never assumed (utm_crs_of).
 MASK_NODATA = 255
 JRC_NODATA = 255
 METHOD_VERSION = "s1-flood-0.1"
@@ -57,7 +58,7 @@ EXPORT_SETTINGS: dict[str, Any] = {
     "relative_orbit": 109,
     "area_rectangle_wgs84": [27.6159, 45.4607, 27.8670, 45.7384],
     "scale_m": 10,
-    "crs": METRIC_CRS,
+    "crs": PILOT_CRS,
     "units": "dB (10 * log10 of sigma0)",
     "preprocessing_already_applied_by_earth_engine": [
         "orbit file", "border noise removal", "thermal noise removal",
@@ -73,6 +74,25 @@ EXPORT_SETTINGS: dict[str, Any] = {
 
 class S1FloodError(ValueError):
     """The input does not match what the method expects. Never continue past this."""
+
+
+def utm_crs_of(crs: Any, bounds: tuple[float, float, float, float], name: str) -> str:
+    """The raster's UTM CRS, after checking it is the right zone for where the data is.
+
+    Fails if the CRS is not a WGS84 UTM zone, if the data crosses a zone boundary, or if the
+    zone of the data is not the zone of the CRS. Areas are only measured in a CRS that passes."""
+    epsg = crs.to_epsg() if crs is not None else None
+    if epsg is None or not (32601 <= epsg <= 32660 or 32701 <= epsg <= 32760):
+        raise S1FloodError(f"{name}: CRS is {crs}, expected a WGS84 UTM zone (EPSG:326xx or 327xx)")
+    west, south, east, north = bounds
+    to_wgs = Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True)
+    points = [(west, south), (west, north), (east, south), (east, north),
+              ((west + east) / 2, (south + north) / 2)]
+    zones = {utm_epsg(*to_wgs.transform(x, y)) for x, y in points}
+    if zones != {epsg}:
+        raise S1FloodError(f"{name}: data is in UTM zone(s) {sorted(zones)} but its CRS is EPSG:{epsg}. "
+                           "Areas would be wrong. Reproject it to the zone of the data first")
+    return f"EPSG:{epsg}"
 
 
 @dataclass(frozen=True)
@@ -129,8 +149,7 @@ def read_vv(path: Path, max_nodata_share: float) -> Scene:
     with rasterio.open(path) as src:
         if src.count != 1:
             raise S1FloodError(f"{path.name}: expected 1 band, found {src.count}")
-        if src.crs is None or src.crs.to_string() != METRIC_CRS:
-            raise S1FloodError(f"{path.name}: CRS is {src.crs}, expected {METRIC_CRS}")
+        crs = utm_crs_of(src.crs, tuple(src.bounds), path.name)
         if src.descriptions[0] != "VV":
             raise S1FloodError(f"{path.name}: band is {src.descriptions[0]!r}, expected 'VV'")
         if abs(abs(src.res[0]) - 10) > 1e-6 or abs(abs(src.res[1]) - 10) > 1e-6:
@@ -148,7 +167,7 @@ def read_vv(path: Path, max_nodata_share: float) -> Scene:
     if share > max_nodata_share:
         raise S1FloodError(f"{path.name}: {share:.1%} nodata, more than the allowed {max_nodata_share:.1%}")
     db = np.where(valid, raw, np.nan).astype("float32")
-    return Scene(str(path), sha256_file(path), db, valid, transform, METRIC_CRS)
+    return Scene(str(path), sha256_file(path), db, valid, transform, crs)
 
 
 def lee_filter(db: np.ndarray, valid: np.ndarray, window: int, enl: float) -> np.ndarray:
@@ -199,10 +218,11 @@ def jrc_on_grid(jrc_path: Path, like: Scene, valid: np.ndarray) -> np.ndarray:
     """JRC occurrence (0-100) on the S1 grid (nearest neighbour). Fails if it does not cover
     every valid S1 pixel: a hole is never read as 'no permanent water'."""
     with rasterio.open(jrc_path) as src:
-        if src.crs is None or src.crs.to_string() != METRIC_CRS:
-            raise S1FloodError(f"{Path(jrc_path).name}: CRS is {src.crs}, expected {METRIC_CRS}")
+        jrc_crs = utm_crs_of(src.crs, tuple(src.bounds), Path(jrc_path).name)
+        if jrc_crs != like.crs:
+            raise S1FloodError(f"{Path(jrc_path).name}: CRS is {jrc_crs}, the S1 scenes are in {like.crs}")
         dst = np.full(valid.shape, JRC_NODATA, dtype="uint8")
-        reproject(rasterio.band(src, 1), dst, dst_transform=like.transform, dst_crs=METRIC_CRS,
+        reproject(rasterio.band(src, 1), dst, dst_transform=like.transform, dst_crs=like.crs,
                   src_nodata=JRC_NODATA, dst_nodata=JRC_NODATA, resampling=Resampling.nearest)
     holes = int(((dst == JRC_NODATA) & valid).sum())
     if holes:
@@ -254,7 +274,7 @@ def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path) -> d
     p = Params.from_config()
     before = read_vv(before_path, p.max_nodata_share)
     event = read_vv(event_path, p.max_nodata_share)
-    if before.transform != event.transform or before.db.shape != event.db.shape:
+    if before.crs != event.crs or before.transform != event.transform or before.db.shape != event.db.shape:
         raise S1FloodError("the two scenes are not on the same grid")
     valid = before.valid & event.valid
     jrc = jrc_on_grid(jrc_path, event, valid)
@@ -272,13 +292,13 @@ def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path) -> d
     out_dir.mkdir(parents=True, exist_ok=True)
     out = np.where(valid, mask.astype("uint8"), MASK_NODATA).astype("uint8")
     with rasterio.open(out_dir / "s1_flood_mask_2024-09-14.tif", "w", driver="GTiff", height=out.shape[0],
-                       width=out.shape[1], count=1, dtype="uint8", crs=METRIC_CRS,
+                       width=out.shape[1], count=1, dtype="uint8", crs=event.crs,
                        transform=event.transform, nodata=MASK_NODATA, compress="deflate") as dst:
         dst.write(out, 1)
         dst.set_band_description(1, "1 = water (not validated), 0 = dry, 255 = no data")
 
     polys = polygons_utm(mask, event.transform)
-    to_wgs = Transformer.from_crs(METRIC_CRS, "EPSG:4326", always_xy=True).transform
+    to_wgs = Transformer.from_crs(event.crs, "EPSG:4326", always_xy=True).transform
     features = []
     for i, poly in enumerate(sorted(polys, key=lambda g: (g.bounds[1], g.bounds[0]))):
         wgs = shapely.transform(poly, lambda c: np.column_stack(to_wgs(c[:, 0], c[:, 1])))
@@ -302,7 +322,7 @@ def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path) -> d
                    "event": {"file": Path(event.path).name, "sha256": event.sha256},
                    "jrc": {"file": Path(jrc_path).name, "sha256": sha256_file(Path(jrc_path)),
                            "collection": "JRC Global Surface Water v1.5 occurrence, via EOCube"}},
-        "grid": {"crs": METRIC_CRS, "shape": list(event.db.shape), "pixel_m": 10,
+        "grid": {"crs": event.crs, "shape": list(event.db.shape), "pixel_m": 10,
                  "nodata_pixels": int((~valid).sum()), "nodata_share": round(float((~valid).mean()), 4),
                  "nodata_handling": "kept as nodata (255 in the mask); never filled, never counted as dry"},
         "diagnostics": {"otsu_event_filtered_db": round(otsu(land), 2),

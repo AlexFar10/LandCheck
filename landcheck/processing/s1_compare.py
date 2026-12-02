@@ -8,7 +8,7 @@ Usage:
 Both maps come from the same Sentinel-1 acquisition (14 Sept 2024, 04:22), so agreement is
 NOT independent validation. It only shows whether our simple method reproduces a
 semi-automatic expert product. Compared only where we have data and inside the CEMS area of
-interest. Areas are measured on the EPSG:32635 grid.
+interest. Areas are measured on the mask's UTM grid (EPSG:32635 for Pechea).
 """
 
 import argparse
@@ -27,10 +27,10 @@ from shapely.ops import unary_union
 
 from landcheck.processing.s1_flood import (
     MASK_NODATA,
-    METRIC_CRS,
     S1FloodError,
     ha,
     sha256_file,
+    utm_crs_of,
 )
 
 # Pinned in PRD Section 7.3.
@@ -38,7 +38,7 @@ FEP_ZIP_SHA256 = "95e81d5839d3fd8b24ebb68651bc7f3b349168ac04847204a8e3dadc36df13
 FEP_PREFIX = "EMSR758_AOI03_FEP_PRODUCT_"
 
 
-def _read_cems(zip_path: Path, tmp: str) -> tuple[Any, Any]:
+def _read_cems(zip_path: Path, tmp: str, crs: str) -> tuple[Any, Any]:
     if sha256_file(zip_path) != FEP_ZIP_SHA256:
         raise S1FloodError(f"{zip_path.name}: checksum differs from the pinned First Estimate package")
     with zipfile.ZipFile(zip_path) as z:
@@ -46,7 +46,7 @@ def _read_cems(zip_path: Path, tmp: str) -> tuple[Any, Any]:
             for ext in ("shp", "shx", "dbf", "prj"):
                 z.extract(f"{FEP_PREFIX}{part}_v1.{ext}", tmp)
     def read(part: str) -> Any:
-        g = gpd.read_file(Path(tmp) / f"{FEP_PREFIX}{part}_v1.shp").to_crs(METRIC_CRS)
+        g = gpd.read_file(Path(tmp) / f"{FEP_PREFIX}{part}_v1.shp").to_crs(crs)
         geom = unary_union(g.geometry.make_valid())
         if geom.is_empty:
             raise S1FloodError(f"CEMS {part} is empty")
@@ -55,13 +55,12 @@ def _read_cems(zip_path: Path, tmp: str) -> tuple[Any, Any]:
 
 
 def compare(mask_path: Path, zip_path: Path) -> dict[str, Any]:
-    with tempfile.TemporaryDirectory() as tmp:
-        flood_geom, aoi_geom = _read_cems(Path(zip_path), tmp)
     with rasterio.open(mask_path) as src:
-        if src.crs.to_string() != METRIC_CRS:
-            raise S1FloodError(f"{Path(mask_path).name}: CRS is {src.crs}, expected {METRIC_CRS}")
+        crs = utm_crs_of(src.crs, tuple(src.bounds), Path(mask_path).name)
         m = src.read(1)
         transform, shape = src.transform, src.shape
+    with tempfile.TemporaryDirectory() as tmp:
+        flood_geom, aoi_geom = _read_cems(Path(zip_path), tmp, crs)
     if not np.isin(m, (0, 1, MASK_NODATA)).all():
         raise S1FloodError("mask has values other than 0, 1 and 255")
     have_data = m != MASK_NODATA
@@ -79,7 +78,8 @@ def compare(mask_path: Path, zip_path: Path) -> dict[str, Any]:
         "reference": "CEMS EMSR758 AOI03 First Estimate, 2024-09-14 04:22, Sentinel-1 (not independent)",
         "cems_package_sha256": FEP_ZIP_SHA256,
         "compared_region_ha": ha(int(region.sum()), transform),
-        "cems_vector_area_ha_in_epsg32635": round(flood_geom.area / 1e4, 1),
+        "crs": crs,
+        "cems_vector_area_ha": round(flood_geom.area / 1e4, 1),
         "cems_ha_in_region": ha(int(c.sum()), transform),
         "ours_ha_in_region": ha(int(o.sum()), transform),
         "both_ha": ha(tp, transform),

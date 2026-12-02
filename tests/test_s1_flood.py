@@ -1,10 +1,21 @@
 """Sentinel-1 flood extent (issue #25): reads fail loudly, nodata is never filled, areas are metric."""
 
+import importlib
+
 import numpy as np
 import pytest
 
-rasterio = pytest.importorskip("rasterio")
-pytest.importorskip("scipy")
+
+def _need(name):
+    """Skip the module when a geo library cannot be imported (the CI image lacks libexpat for rasterio)."""
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        pytest.skip(f"{name} cannot be imported here", allow_module_level=True)
+
+
+rasterio = _need("rasterio")
+_need("scipy")
 from rasterio.transform import from_origin
 
 from landcheck.core.config import thresholds
@@ -161,3 +172,41 @@ def test_nodata_pixels_are_not_dry_in_the_mask(tmp_path):
 def test_otsu_splits_two_modes():
     x = np.r_[np.full(500, -22.0), np.full(500, -8.0)] + np.random.default_rng(0).normal(0, 0.3, 1000)
     assert -22 < s1.otsu(x) < -8
+
+
+def test_data_in_wrong_utm_zone_fails(tmp_path):
+    # Easting 830000 in zone 34 (central meridian 21 E) is about 24.7 E, which is zone 35.
+    write_vv(tmp_path / "x.tif", np.zeros((5, 5)), crs="EPSG:32634",
+             transform=from_origin(830000, 5050000, 10, 10))
+    with pytest.raises(s1.S1FloodError, match="UTM zone"):
+        s1.read_vv(tmp_path / "x.tif", 0.1)
+
+
+def test_non_utm_projected_crs_fails(tmp_path):
+    write_vv(tmp_path / "x.tif", np.zeros((5, 5)), crs="EPSG:3857")
+    with pytest.raises(s1.S1FloodError, match="UTM"):
+        s1.read_vv(tmp_path / "x.tif", 0.1)
+
+
+def test_other_utm_zone_is_accepted_when_it_matches_the_data(tmp_path):
+    # Zone 34 (central meridian 21 E): x = 500000 is on it, so this is a valid zone 34 raster.
+    t = from_origin(500000, 5000000, 10, 10)
+    write_vv(tmp_path / "x.tif", np.full((5, 5), -10.0), crs="EPSG:32634", transform=t)
+    assert s1.read_vv(tmp_path / "x.tif", 0.1).crs == "EPSG:32634"
+
+
+def test_raster_crossing_a_zone_boundary_fails(tmp_path):
+    # 5 km wide raster whose west part is in zone 34: x about 170 km is ~ 18.4 E, so west of 18 E in zone 33.
+    t = from_origin(150000, 5000000, 10000, 10000)
+    write_vv(tmp_path / "x.tif", np.zeros((5, 60)), crs="EPSG:32634", transform=t)
+    with pytest.raises(s1.S1FloodError, match="UTM zone"):
+        s1.read_vv(tmp_path / "x.tif", 0.1)
+
+
+def test_jrc_in_another_zone_fails(tmp_path):
+    d = scenes(tmp_path)
+    with rasterio.open(d / "j.tif", "w", driver="GTiff", height=60, width=60, count=1, dtype="uint8",
+                       crs="EPSG:32634", transform=from_origin(500000, 5050000, 10, 10), nodata=255) as dst:
+        dst.write(np.zeros((60, 60), "uint8"), 1)
+    with pytest.raises(s1.S1FloodError, match="CRS"):
+        s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")

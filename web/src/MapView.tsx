@@ -60,6 +60,12 @@ export function MapView({ layers, zones, visible, selectedId, onSelect }: Props)
       onSelectRef.current(hit ? String(hit.properties.zone_id) : null)
     })
 
+    // Double-clicking a zone selects it like a single click. Without this the map also zooms, and
+    // the next click at the same place can hit something else.
+    instance.on('dblclick', (e) => {
+      if (zoneAt(e.point)) e.preventDefault()
+    })
+
     // Pointer cursor over zones, so it is clear they can be clicked.
     instance.on('mousemove', (e) => {
       instance.getCanvas().style.cursor = zoneAt(e.point) ? 'pointer' : ''

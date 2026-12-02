@@ -98,6 +98,6 @@ describe('LayerPanel', () => {
     const checkbox = screen.getByRole('checkbox', { name: layer.title })
     expect(checkbox).toBeChecked()
     fireEvent.click(checkbox)
-    expect(onToggle).toHaveBeenCalledWith(layer.id)
+    expect(onToggle).toHaveBeenCalledWith(layer.id, false)
   })
 })

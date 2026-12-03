@@ -142,6 +142,14 @@ python -m landcheck.api.accounts remove someone@example.com   # also ends that a
 
 Send each person their own code. Each code works once, for a password account or a new Google account.
 
+**Known limits** (PRD 12.8):
+
+- There is no password reset. To recover an account, run `remove EMAIL`, then send the person a new invite code so they can create the account again.
+- Five wrong passwords for an email lock that email for 15 minutes, so anyone who knows a teammate's email can lock them out for that long. Waiting, or a restart, clears it.
+- The attempt limits are kept in memory. They reset on a restart and only hold in one process, so the app runs one worker (`landcheck/api/__main__.py` sets it). Do not add workers.
+- Signing out clears the cookie in that browser. A copied session cookie stays valid until it expires (12 hours) or the account is removed. To end every session at once, change `LANDCHECK_SESSION_SECRET`.
+- Before recording the demo, create the accounts you need from fresh invite codes.
+
 **Google.** The OAuth client is a "Web application" client in Google Cloud Console. Its authorized redirect URI must be exactly `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, and its consent screen must be published or list the testers. Each environment (staging, production) needs its own redirect URI on the client. Test sign-in on the deployed domain before December 8. Email and password sign-in works without Google, and `LANDCHECK_AUTH=off` stays the fallback for the demo.
 
 The demo must run from the packaged dataset. Coolify's runtime `SOURCE_COMMIT` supplies the commit reported by `/health`. Use the Dockerfile `HEALTHCHECK` and leave the build target empty so the final stage and its CI dependency both run.

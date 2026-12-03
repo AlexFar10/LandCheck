@@ -34,7 +34,7 @@ export function SignIn({ reason }: { reason: SignInReason | null }) {
         <p className="text-[13.5px] leading-5">
           Sign in with the Google account your team added to Land Check.
         </p>
-        <Button asChild className="h-9 w-full">
+        <Button asChild className="h-9 w-full no-underline hover:no-underline">
           <a href={SIGN_IN_URL}>
             <LogInIcon aria-hidden="true" />
             Sign in with Google

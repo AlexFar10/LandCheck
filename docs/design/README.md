@@ -19,3 +19,7 @@
 | `05-methodology-1440.jpg` | The methodology dialog |
 | `06-flood-zone-selected-1366.jpg` | A flood zone selected, 1366 × 768 |
 | `07-tablet-portrait.jpg` | Tablet in portrait, 800 × 1280, with the panels stacked |
+| `08-sign-in-1440.jpg` | Sign-in screen, only with `LANDCHECK_AUTH=google` (#73) |
+| `09-sign-in-not-allowed-1440.jpg` | Sign-in screen after an account that is not on the allowlist |
+| `10-signed-in-1440.jpg` | Signed in: the account and Sign out in the header |
+| `11-sign-in-tablet.jpg` | Sign-in screen on a tablet in portrait |

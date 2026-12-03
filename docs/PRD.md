@@ -639,6 +639,7 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/layers` | Available layers and metadata |
 | `GET` | `/api/v1/zones?bbox=W,S,E,N[&layer=ID]` | Features in a bounding box |
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
+| `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` | One layer's zones as a Mapbox Vector Tile, for drawing the map (12.9) |
 
 ### 12.2 Minimal zone object
 
@@ -696,11 +697,19 @@ Additional properties: `layer_id` and `dataset_version`.
       "feature_count": 131,
       "coverage": { "type": "MultiPolygon", "coordinates": [] },
       "method_version": "cems-ingest-0.1",
-      "dataset_version": "v1"
+      "dataset_version": "v1",
+      "tiles": {
+        "url": "/api/v1/tiles/flood_emsr758_aoi03_del_v1/{z}/{x}/{y}.mvt",
+        "source_layer": "flood_emsr758_aoi03_del_v1",
+        "minzoom": 8,
+        "maxzoom": 14
+      }
     }
   ]
 }
 ```
+
+`tiles` says where the map gets the layer's vector tiles (12.9).
 
 ### 12.5 `GET /api/v1/zones`
 
@@ -768,12 +777,28 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | HTTP | Code | When |
 |---|---|---|
 | 400 | `INVALID_BBOX` | Wrong format, order or range |
+| 400 | `INVALID_TILE` | `z`, `x` or `y` is not a whole number, `z` is outside the served zooms, or `x` or `y` is outside `0` to `2^z - 1` |
 | 404 | `LAYER_NOT_FOUND` | Unknown layer ID |
 | 404 | `ZONE_NOT_FOUND` | Unknown zone ID |
 | 404 | `NOT_FOUND` | Unknown path |
 | 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
+
+### 12.9 `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt`
+
+The map draws each layer from vector tiles (issue #83). A browser fetches only the tiles on screen at the current zoom, instead of every zone of the layer.
+
+- **Format:** Mapbox Vector Tile 2.1, `Content-Type: application/vnd.mapbox-vector-tile`, Web Mercator tiles of 4096 units with a 64-unit buffer. Gzip as in 12.1.
+- **Zooms:** 8 to 14, the `minzoom` and `maxzoom` in 12.4. Below 8, a 200 m cell is smaller than a few tile units. Above 14, the map enlarges the zoom 14 tiles.
+- **Content:** one tile layer, named after `layer_id`. Each zone that shares an area with the tile or its buffer is one feature, clipped to the buffer, with these properties:
+  - `zone_id`: the zone ID for `GET /api/v1/zones/{id}`;
+  - `coverage_status`: as in 12.2;
+  - `classification` and `measurement`: as in 12.2, left out when null, because a tile cannot hold null. A missing value is shown as "Not available", never as `0`.
+- **Evidence:** the tile is for drawing and picking. The source, date, method, meaning and limitations of a zone come from `GET /api/v1/zones/{id}`.
+- **Empty tile:** a tile with no zone is `200` with an empty body. Whether a place is covered comes from the layer `coverage` and the `coverage` status in 12.5, not from an empty tile.
+- **Built from:** the zones loaded at startup. A request never starts satellite processing. Built tiles are kept in memory, and the response has `Cache-Control: private, max-age=300`.
+- **Errors:** `LAYER_NOT_FOUND` and `INVALID_TILE` (12.7).
 
 ---
 

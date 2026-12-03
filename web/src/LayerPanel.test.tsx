@@ -30,6 +30,12 @@ const layer: Layer = {
   method_version: 'fixture-0',
   dataset_version: 'fixture-0',
   sample: true,
+  tiles: {
+    url: '/api/v1/tiles/sample_flood_history_v0/{z}/{x}/{y}.mvt',
+    source_layer: 'sample_flood_history_v0',
+    minzoom: 8,
+    maxzoom: 14,
+  },
 }
 
 // Toggle props for tests that are not about toggling.

@@ -3,24 +3,30 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { DISCLAIMER } from './copy'
 
-// MapLibre needs WebGL, which jsdom lacks. This stand-in only offers a way to select a zone.
+// MapLibre needs WebGL, which jsdom lacks. This stand-in offers a way to select a zone, to
+// click a place without one, and to fail a layer's tiles as the real map reports it.
 vi.mock('./MapView', () => ({
   MapView: ({
     onSelect,
     onSelectPoint,
+    onLayerError,
   }: {
-    onSelect: (zoneId: string | null) => void
+    onSelect: (zoneId: string, layerId: string) => void
     onSelectPoint: (lng: number, lat: number) => void
+    onLayerError: (layerId: string) => void
   }) => (
     <div data-testid="map">
       <button
         type="button"
-        onClick={() => onSelect('sample_flood_history_v0-0001')}
+        onClick={() => onSelect('sample_flood_history_v0-0001', 'sample_flood_history_v0')}
       >
         Select test zone
       </button>
       <button type="button" onClick={() => onSelectPoint(27.8, 45.6)}>
         Click empty map
+      </button>
+      <button type="button" onClick={() => onLayerError('sample_flood_history_v0')}>
+        Fail layer tiles
       </button>
     </div>
   ),
@@ -46,6 +52,12 @@ const layersBody = {
       method_version: 'fixture-0',
       dataset_version: 'fixture-0',
       sample: true,
+      tiles: {
+        url: '/api/v1/tiles/sample_flood_history_v0/{z}/{x}/{y}.mvt',
+        source_layer: 'sample_flood_history_v0',
+        minzoom: 8,
+        maxzoom: 14,
+      },
     },
   ],
 }
@@ -95,7 +107,10 @@ describe('App', () => {
 
     expect(await screen.findByText(layersBody.layers[0].title)).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('SAMPLE DATA')
-    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/v1/layers')
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls).toContain('/api/v1/layers')
+    // The map draws zones from vector tiles, so no zones are downloaded up front (PRD 12.9).
+    expect(urls.some((url) => url.includes('/api/v1/zones'))).toBe(false)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -224,20 +239,17 @@ describe('App', () => {
     expect(screen.getByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
   })
 
-  // Answers the layer-wide zone request, the point request and the zone detail.
-  function api(point: unknown, layerStatus = 200) {
+  // Answers the point request and the zone detail.
+  function api(point: unknown) {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.endsWith('/api/v1/layers')) return json(layersBody)
-      if (url.includes('/api/v1/zones?') && url.includes('layer='))
-        return json({ type: 'FeatureCollection', coverage: [], features: [] }, layerStatus)
       if (url.includes('/api/v1/zones?')) return point === null ? json({}, 500) : json(point)
       if (url.includes('/api/v1/zones/')) return json(zoneBody)
       return json({}, 404)
     })
     vi.stubGlobal('fetch', fetchMock)
-    const pointCalls = () =>
-      fetchMock.mock.calls.filter(([u]) => /zones\?/.test(String(u)) && !/layer=/.test(String(u)))
+    const pointCalls = () => fetchMock.mock.calls.filter(([u]) => /zones\?/.test(String(u)))
     return { pointCalls }
   }
   const coverage = (status: string) => ({
@@ -306,9 +318,12 @@ describe('App', () => {
     expect(await screen.findByText('Evidence could not be loaded. Try again.')).toBeInTheDocument()
   })
 
-  it('marks a layer that fails to load as not assessed and keeps the app usable', async () => {
-    api(coverage('full'), 500)
+  it('marks a layer whose tiles fail to load as not assessed and keeps the app usable', async () => {
+    api(coverage('full'))
     render(<App />)
+    await screen.findByRole('checkbox')
+    expect(screen.queryByText('This layer could not be loaded.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Fail layer tiles' }))
     expect(await screen.findByText('This layer could not be loaded.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
     const section = await screen.findByRole('region', { name: layersBody.layers[0].title })

@@ -19,7 +19,8 @@
 | `05-methodology-1440.jpg` | The methodology dialog |
 | `06-flood-zone-selected-1366.jpg` | A flood zone selected, 1366 × 768 |
 | `07-tablet-portrait.jpg` | Tablet in portrait, 800 × 1280, with the panels stacked |
-| `08-sign-in-1440.jpg` | Sign-in screen, only with `LANDCHECK_AUTH=google` (#73) |
-| `09-sign-in-not-allowed-1440.jpg` | Sign-in screen after an account that is not on the allowlist |
+| `08-sign-in-1440.jpg` | Sign-in screen, only with `LANDCHECK_AUTH=on` (#73): email and password, and Google when a client is set |
+| `09-create-account-invalid-invite-1440.jpg` | Create account with a wrong invite code |
 | `10-signed-in-1440.jpg` | Signed in: the account and Sign out in the header |
 | `11-sign-in-tablet.jpg` | Sign-in screen on a tablet in portrait |
+| `14-google-invite-step-1440.jpg` | A new Google account enters its invite code |

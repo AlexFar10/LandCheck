@@ -80,14 +80,14 @@ export const getZonesAt = (lng: number, lat: number) =>
     lat + POINT_HALF_DEG,
   ])
 
-/** The signed-in Google account (PRD 12.8). */
+/** The signed-in account (PRD 12.8). */
 export interface Account {
   email: string
   name: string
 }
 
 /** The signed-in account, or null when sign-in is off: the API then answers 404 here.
- * Throws ApiError 401 without a session and 403 for an account no longer on the allowlist. */
+ * Throws ApiError 401 without a session. */
 export async function getMe(): Promise<Account | null> {
   try {
     return await getJson<Account>('/api/v1/me')
@@ -97,8 +97,57 @@ export async function getMe(): Promise<Account | null> {
   }
 }
 
+/** What the sign-in screen offers. Password sign-in is always there. */
+export interface AuthConfig {
+  google: boolean
+}
+
+export const getAuthConfig = () => getJson<AuthConfig>('/auth/config')
+
 /** Google sign-in starts with a full page visit, not a fetch. */
-export const SIGN_IN_URL = `${API_BASE}/auth/login`
+export const GOOGLE_SIGN_IN_URL = `${API_BASE}/auth/google/login`
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw unreachable(0)
+  }
+  if (!response.ok) {
+    let error: Partial<ApiErrorBody> | null = null
+    try {
+      error = (await response.json()) as Partial<ApiErrorBody>
+    } catch {
+      error = null
+    }
+    // The sign-in routes answer with messages written for the person signing in.
+    if (error?.error) throw new ApiError(response.status, error.error.code, error.error.message)
+    if ([502, 503, 504].includes(response.status)) throw unreachable(response.status)
+    throw new ApiError(response.status, 'HTTP_ERROR', `Request to ${path} failed (${response.status}).`)
+  }
+  return (await response.json()) as T
+}
+
+export const signIn = (email: string, password: string) =>
+  postJson<Account>('/auth/login', { email, password })
+
+export interface SignUp {
+  name: string
+  email: string
+  password: string
+  invite_code: string
+}
+
+export const signUp = (fields: SignUp) => postJson<Account>('/auth/signup', fields)
+
+/** Finishes a new Google account with an invite code, after the Google step. */
+export const completeGoogleSignIn = (inviteCode: string) =>
+  postJson<Account>('/auth/google/complete', { invite_code: inviteCode })
 
 /** Ends the session. Throws if the API did not confirm it. */
 export async function signOut(): Promise<void> {

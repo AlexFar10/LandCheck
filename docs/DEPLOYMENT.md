@@ -118,18 +118,31 @@ Runtime environment variables:
 |---|---|
 | `PORT` | `3000` |
 | `LANDCHECK_DATASET_DIR` | Leave unset. The image sets it to the packaged pilot dataset, `/app/datasets/pilot-pechea/v1`. |
-| `LANDCHECK_AUTH` | `off` (the default) or `google` for sign-in (PRD Section 12.8) |
+| `LANDCHECK_AUTH` | `off` (the default) or `on` for sign-in (PRD Section 12.8) |
 
-With `LANDCHECK_AUTH=google`, also set the variables below. The app refuses to start if one is missing.
+With `LANDCHECK_AUTH=on`, also set the variables below. The app refuses to start if one is missing, and names the variable, never its value.
 
 | Variable | Value |
 |---|---|
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From the Google OAuth client. Mark the secret as secret in Coolify |
-| `LANDCHECK_SESSION_SECRET` | A random value of at least 32 characters. Secret |
-| `LANDCHECK_ALLOWED_EMAILS`, `LANDCHECK_ALLOWED_DOMAINS` | Who may sign in, comma-separated. Never a public domain such as `gmail.com` |
-| `LANDCHECK_PUBLIC_URL` | The app's https address, without a trailing path |
+| `LANDCHECK_ACCOUNTS_DB` | `/data/accounts.sqlite3` |
+| `LANDCHECK_INVITE_SEED` | A random value of at least 32 characters. Secret. Changing it makes every unused invite code invalid |
+| `LANDCHECK_SESSION_SECRET` | Another random value of at least 32 characters. Secret. Changing it signs everyone out |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional, for "Continue with Google". Mark the secret as secret in Coolify |
+| `LANDCHECK_PUBLIC_URL` | With Google only: the app's https address, without a trailing path |
 
-The OAuth client is a "Web application" client in Google Cloud Console. Its authorized redirect URI must be exactly `{LANDCHECK_PUBLIC_URL}/auth/callback`, and its consent screen must be published or list the testers. Each environment (staging, production) needs its own redirect URI on the client. Test sign-in on the deployed domain before December 8, and keep `LANDCHECK_AUTH=off` as the fallback for the demo.
+**Accounts volume.** In Coolify, add a persistent volume mounted at `/data`. The accounts file lives there, so accounts survive redeploys. Without the volume, every redeploy deletes all accounts. The image creates `/data` owned by the app user, so a new volume is writable. Back up the file before removing the volume.
+
+**Invite codes.** Run the commands in the container's terminal in Coolify. They read the same variables as the app:
+
+```bash
+python -m landcheck.api.accounts invites --count 5            # codes 1 to 5, and which are used
+python -m landcheck.api.accounts list                         # accounts and how they sign in
+python -m landcheck.api.accounts remove someone@example.com   # also ends that account's sessions
+```
+
+Send each person their own code. Each code works once, for a password account or a new Google account.
+
+**Google.** The OAuth client is a "Web application" client in Google Cloud Console. Its authorized redirect URI must be exactly `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, and its consent screen must be published or list the testers. Each environment (staging, production) needs its own redirect URI on the client. Test sign-in on the deployed domain before December 8. Email and password sign-in works without Google, and `LANDCHECK_AUTH=off` stays the fallback for the demo.
 
 The demo must run from the packaged dataset. Coolify's runtime `SOURCE_COMMIT` supplies the commit reported by `/health`. Use the Dockerfile `HEALTHCHECK` and leave the build target empty so the final stage and its CI dependency both run.
 

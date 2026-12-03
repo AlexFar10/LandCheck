@@ -29,22 +29,28 @@ class Settings(BaseSettings):
     cors_origins: str = ""
 
     # Sign-in (PRD Section 12.8). "off" keeps every route public, as in development, CI and the
-    # offline demo. "google" needs every variable below; the app refuses to start without them.
-    auth: Literal["off", "google"] = "off"
-    # The Google OAuth client. No LANDCHECK_ prefix, as Google names them.
+    # offline demo. "on" needs the variables below; the app refuses to start without them.
+    auth: Literal["off", "on"] = "off"
+    # The accounts file (SQLite). Its folder must exist and survive redeploys, e.g. a volume.
+    accounts_db: Path | None = None
+    # Invite codes are derived from this seed (python -m landcheck.api.accounts invites).
+    # At least 32 characters. Changing it makes every unused code invalid.
+    invite_seed: SecretStr = SecretStr("")
+    # Signs the session cookie. At least 32 characters. Changing it signs everyone out.
+    session_secret: SecretStr = SecretStr("")
+    # Optional "Sign in with Google". Both set turns it on, both empty leaves it off.
+    # No LANDCHECK_ prefix, as Google names them.
     google_client_id: str = Field(default="", validation_alias=AliasChoices("GOOGLE_CLIENT_ID"))
     google_client_secret: SecretStr = Field(
         default=SecretStr(""), validation_alias=AliasChoices("GOOGLE_CLIENT_SECRET")
     )
-    # Signs the session cookie. At least 32 characters.
-    session_secret: SecretStr = SecretStr("")
-    # Comma-separated. An account is allowed if its email or its email's domain is listed.
-    # Both empty means nobody can sign in.
-    allowed_emails: str = ""
-    allowed_domains: str = ""
-    # The address people open, e.g. https://landcheck.example.com. Google sends them back to
-    # {public_url}/auth/callback, which must match the redirect URI set on the OAuth client.
+    # The address people open, e.g. https://landcheck.example.com. Needed for Google, which
+    # sends people back to {public_url}/auth/google/callback, the OAuth client's redirect URI.
     public_url: str = ""
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id or self.google_client_secret.get_secret_value())
 
     @property
     def resolved_dataset_dir(self) -> Path:

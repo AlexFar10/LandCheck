@@ -13,32 +13,62 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status })
 }
 
-function apiError(status: number, code: string) {
-  return json({ error: { code, message: code, details: {} } }, status)
+function apiError(status: number, code: string, message = code) {
+  return json({ error: { code, message, details: {} } }, status)
 }
 
-/** `me` answers GET /api/v1/me; `layers` answers GET /api/v1/layers. */
+type Handler = (body: unknown) => Response
+
+/** A fake API. `me` answers GET /api/v1/me; the others answer their POST routes. */
 function api({
   me,
   layers = () => json({ layers: [] }),
+  google = false,
+  login = () => json(ACCOUNT),
+  signup = () => json(ACCOUNT, 201),
+  complete = () => json(ACCOUNT, 201),
   logout = () => new Response(null, { status: 204 }),
 }: {
   me: () => Response
   layers?: () => Response
+  google?: boolean
+  login?: Handler
+  signup?: Handler
+  complete?: Handler
   logout?: () => Response
 }) {
+  const posts: Record<string, Handler> = {
+    '/auth/login': login,
+    '/auth/signup': signup,
+    '/auth/google/complete': complete,
+  }
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    if (init?.method === 'POST') {
+      if (url.endsWith('/auth/logout')) return logout()
+      const path = Object.keys(posts).find((p) => url.endsWith(p))
+      if (path) {
+        expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
+        return posts[path](JSON.parse(String(init.body)))
+      }
+    }
     if (url.endsWith('/api/v1/me')) return me()
+    if (url.endsWith('/auth/config')) return json({ google })
     if (url.endsWith('/api/v1/layers')) return layers()
-    if (url.endsWith('/auth/logout') && init?.method === 'POST') return logout()
     if (url.endsWith('/health'))
       return json({ status: 'ok', version: '0.1.0', git_commit: 'abc', dataset_id: 'd', dataset_version: 'v1', sample: false })
     return json({}, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
   const calls = (path: string) => fetchMock.mock.calls.filter(([url]) => String(url).endsWith(path))
-  return { calls }
+  const bodyOf = (path: string) => JSON.parse(String(calls(path)[0][1]?.body))
+  return { calls, bodyOf }
+}
+
+const signedOut = () => apiError(401, 'UNAUTHENTICATED')
+
+function fill(label: string, value: string, container: HTMLElement = document.body) {
+  fireEvent.change(within(container).getByLabelText(label), { target: { value } })
 }
 
 afterEach(() => {
@@ -47,26 +77,129 @@ afterEach(() => {
 })
 
 describe('Sign-in (PRD 12.8, Screen 4)', () => {
-  it('shows the sign-in screen without a session and loads nothing from the dataset', async () => {
-    const { calls } = api({ me: () => apiError(401, 'UNAUTHENTICATED') })
+  it('shows the sign-in form without a session and loads nothing from the dataset', async () => {
+    const { calls } = api({ me: signedOut })
     render(<App />)
 
-    const link = await screen.findByRole('link', { name: 'Sign in with Google' })
-    expect(link).toHaveAttribute('href', '/auth/login')
-    expect(screen.getByRole('heading', { name: 'Land Check' })).toBeInTheDocument()
+    const form = await screen.findByRole('form', { name: 'Sign in' })
+    expect(within(form).getByLabelText('Email')).toHaveAttribute('autocomplete', 'email')
+    expect(within(form).getByLabelText('Password')).toHaveAttribute('type', 'password')
+    expect(screen.getByRole('tab', { name: 'Create account' })).toBeInTheDocument()
     expect(screen.getByText(DISCLAIMER)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByTestId('map')).not.toBeInTheDocument()
     expect(calls('/api/v1/layers')).toHaveLength(0)
+    // Google is offered only when the server has a Google client.
+    expect(screen.queryByRole('link', { name: 'Continue with Google' })).not.toBeInTheDocument()
+  })
+
+  it('offers Google when the server has it', async () => {
+    api({ me: signedOut, google: true })
+    render(<App />)
+    const link = await screen.findByRole('link', { name: 'Continue with Google' })
+    expect(link).toHaveAttribute('href', '/auth/google/login')
+  })
+
+  it('signs in with an email and password and opens the map', async () => {
+    const { bodyOf, calls } = api({ me: signedOut })
+    render(<App />)
+    const form = await screen.findByRole('form', { name: 'Sign in' })
+    fill('Email', 'analyst@example.com', form)
+    fill('Password', 'correct horse battery', form)
+    fireEvent.click(within(form).getByRole('button', { name: 'Sign in' }))
+
+    await screen.findByTestId('map')
+    expect(bodyOf('/auth/login')).toEqual({ email: 'analyst@example.com', password: 'correct horse battery' })
+    const header = screen.getByRole('heading', { name: 'Land Check' }).closest('header')!
+    expect(await within(header).findByText(ACCOUNT.email)).toBeInTheDocument()
+    expect(calls('/api/v1/layers')).toHaveLength(1)
+  })
+
+  it('shows the API message when the password is wrong and stays on the form', async () => {
+    api({
+      me: signedOut,
+      login: () => apiError(401, 'INVALID_CREDENTIALS', 'The email or password is not correct.'),
+    })
+    render(<App />)
+    const form = await screen.findByRole('form', { name: 'Sign in' })
+    fill('Email', 'analyst@example.com', form)
+    fill('Password', 'wrong password!', form)
+    fireEvent.click(within(form).getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The email or password is not correct.')
+    expect(within(form).getByRole('button', { name: 'Sign in' })).toBeEnabled()
+    expect(screen.queryByTestId('map')).not.toBeInTheDocument()
+  })
+
+  it('creates an account with an invite code', async () => {
+    const { bodyOf } = api({ me: signedOut })
+    render(<App />)
+    // Radix tabs switch on mouse down.
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Create account' }), { button: 0 })
+    const form = await screen.findByRole('form', { name: 'Create account' })
+    fill('Name', 'Test Analyst', form)
+    fill('Email', 'analyst@example.com', form)
+    fill('Password', 'correct horse battery', form)
+    fill('Invite code', '0001-ABCDE-FGHIJ', form)
+    expect(within(form).getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password')
+    fireEvent.click(within(form).getByRole('button', { name: 'Create account' }))
+
+    await screen.findByTestId('map')
+    expect(bodyOf('/auth/signup')).toEqual({
+      name: 'Test Analyst',
+      email: 'analyst@example.com',
+      password: 'correct horse battery',
+      invite_code: '0001-ABCDE-FGHIJ',
+    })
+  })
+
+  it('shows why an account was not created', async () => {
+    api({
+      me: signedOut,
+      signup: () => apiError(400, 'INVALID_INVITE', 'This invite code is not valid or was already used.'),
+    })
+    render(<App />)
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Create account' }), { button: 0 })
+    const form = await screen.findByRole('form', { name: 'Create account' })
+    fill('Name', 'Test Analyst', form)
+    fill('Email', 'analyst@example.com', form)
+    fill('Password', 'correct horse battery', form)
+    fill('Invite code', 'wrong', form)
+    fireEvent.click(within(form).getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This invite code is not valid or was already used.')
+  })
+
+  it('asks a new Google account for an invite code and finishes sign-in', async () => {
+    window.history.replaceState(null, '', '/?signin=needs_invite')
+    const { bodyOf } = api({ me: signedOut, google: true })
+    render(<App />)
+
+    const form = await screen.findByRole('form', { name: 'Finish with Google' })
+    expect(screen.getByRole('status')).toHaveTextContent(SIGN_IN_MESSAGES.needs_invite)
+    expect(window.location.search).toBe('')
+    fill('Invite code', '0002-ABCDE-FGHIJ', form)
+    fireEvent.click(within(form).getByRole('button', { name: 'Finish with Google' }))
+
+    await screen.findByTestId('map')
+    expect(bodyOf('/auth/google/complete')).toEqual({ invite_code: '0002-ABCDE-FGHIJ' })
+  })
+
+  it('can leave the Google invite step', async () => {
+    window.history.replaceState(null, '', '/?signin=needs_invite')
+    api({ me: signedOut, google: true })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Back to sign-in' }))
+    expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Continue with Google' })).toBeInTheDocument()
   })
 
   it.each([
-    ['not_allowed', SIGN_IN_MESSAGES.not_allowed],
     ['failed', SIGN_IN_MESSAGES.failed],
     ['cancelled', SIGN_IN_MESSAGES.cancelled],
-  ])('shows the outcome of a sign-in that returned ?signin=%s, once', async (outcome, message) => {
+    ['email_taken', SIGN_IN_MESSAGES.email_taken],
+  ])('shows the outcome of a Google sign-in that returned ?signin=%s, once', async (outcome, message) => {
     window.history.replaceState(null, '', `/?signin=${outcome}`)
-    api({ me: () => apiError(401, 'UNAUTHENTICATED') })
+    api({ me: signedOut })
     render(<App />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
@@ -76,16 +209,10 @@ describe('Sign-in (PRD 12.8, Screen 4)', () => {
 
   it('ignores an unknown outcome in the address', async () => {
     window.history.replaceState(null, '', '/?signin=<b>hi</b>')
-    api({ me: () => apiError(401, 'UNAUTHENTICATED') })
+    api({ me: signedOut })
     render(<App />)
-    await screen.findByRole('link', { name: 'Sign in with Google' })
+    await screen.findByRole('form', { name: 'Sign in' })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
-
-  it('tells an account removed from the allowlist that it is not allowed', async () => {
-    api({ me: () => apiError(403, 'NOT_ALLOWED') })
-    render(<App />)
-    expect(await screen.findByRole('alert')).toHaveTextContent(SIGN_IN_MESSAGES.not_allowed)
   })
 
   it('shows the signed-in account in the header and signs out', async () => {
@@ -97,7 +224,7 @@ describe('Sign-in (PRD 12.8, Screen 4)', () => {
     expect(calls('/api/v1/layers')).toHaveLength(1)
 
     fireEvent.click(within(header).getByRole('button', { name: 'Sign out' }))
-    expect(await screen.findByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument()
+    expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument()
     expect(calls('/auth/logout')).toHaveLength(1)
     expect(screen.queryByTestId('map')).not.toBeInTheDocument()
   })
@@ -115,7 +242,7 @@ describe('Sign-in (PRD 12.8, Screen 4)', () => {
     api({ me: () => json(ACCOUNT), layers: () => apiError(401, 'UNAUTHENTICATED') })
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent(SIGN_IN_MESSAGES.expired)
-    expect(screen.getByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument()
+    expect(screen.getByRole('form', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('shows no account and no sign-out when sign-in is off', async () => {
@@ -124,6 +251,6 @@ describe('Sign-in (PRD 12.8, Screen 4)', () => {
     await screen.findByTestId('map')
     expect(calls('/api/v1/layers')).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Sign in with Google' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 })

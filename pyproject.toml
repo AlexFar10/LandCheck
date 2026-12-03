@@ -8,8 +8,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# httpx, pyjwt and itsdangerous are for Google sign-in (landcheck/api/auth.py).
-api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2", "httpx", "pyjwt[crypto]>=2.8", "itsdangerous"]
+# httpx, pyjwt, itsdangerous and bcrypt are for sign-in (landcheck/api/auth.py, accounts.py).
+api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2", "httpx", "pyjwt[crypto]>=2.8", "itsdangerous", "bcrypt>=4.1"]
 flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]

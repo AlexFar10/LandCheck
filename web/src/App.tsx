@@ -39,7 +39,7 @@ type Auth =
   | { kind: 'signed_in'; account: Account }
   | { kind: 'signed_out'; reason: SignInReason | null }
 
-/** The outcome the sign-in callback put in the address, e.g. /?signin=not_allowed. */
+/** The outcome the Google callback put in the address, e.g. /?signin=needs_invite. */
 function signInOutcome(): SignInReason | null {
   const value = new URLSearchParams(window.location.search).get('signin')
   return isSignInReason(value) ? value : null
@@ -66,8 +66,6 @@ export default function App() {
       .catch((err: unknown) => {
         if (cancelled) return
         if (err instanceof ApiError && err.status === 401) setAuth({ kind: 'signed_out', reason: outcome })
-        else if (err instanceof ApiError && err.status === 403)
-          setAuth({ kind: 'signed_out', reason: 'not_allowed' })
         // Any other failure shows up again, with its message, when the app loads its layers.
         else setAuth({ kind: 'open' })
       })
@@ -78,8 +76,8 @@ export default function App() {
 
   // A request that loses its session mid-use goes back to the sign-in screen.
   const onAuthError = useCallback((err: unknown): boolean => {
-    if (!(err instanceof ApiError) || (err.status !== 401 && err.status !== 403)) return false
-    setAuth({ kind: 'signed_out', reason: err.status === 403 ? 'not_allowed' : 'expired' })
+    if (!(err instanceof ApiError) || err.status !== 401) return false
+    setAuth({ kind: 'signed_out', reason: 'expired' })
     return true
   }, [])
 
@@ -95,7 +93,16 @@ export default function App() {
 
   if (auth.kind === 'checking')
     return <p className="p-4 text-[13px] text-muted-foreground">Loading Land Check…</p>
-  if (auth.kind === 'signed_out') return <SignIn reason={auth.reason} />
+  if (auth.kind === 'signed_out')
+    return (
+      <SignIn
+        reason={auth.reason}
+        onSignedIn={(account) => {
+          setSignOutFailed(false)
+          setAuth({ kind: 'signed_in', account })
+        }}
+      />
+    )
   return (
     <Workspace
       account={auth.kind === 'signed_in' ? auth.account : null}

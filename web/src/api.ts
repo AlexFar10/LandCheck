@@ -79,3 +79,34 @@ export const getZonesAt = (lng: number, lat: number) =>
     lng + POINT_HALF_DEG,
     lat + POINT_HALF_DEG,
   ])
+
+/** The signed-in Google account (PRD 12.8). */
+export interface Account {
+  email: string
+  name: string
+}
+
+/** The signed-in account, or null when sign-in is off: the API then answers 404 here.
+ * Throws ApiError 401 without a session and 403 for an account no longer on the allowlist. */
+export async function getMe(): Promise<Account | null> {
+  try {
+    return await getJson<Account>('/api/v1/me')
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null
+    throw err
+  }
+}
+
+/** Google sign-in starts with a full page visit, not a fetch. */
+export const SIGN_IN_URL = `${API_BASE}/auth/login`
+
+/** Ends the session. Throws if the API did not confirm it. */
+export async function signOut(): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}/auth/logout`, { method: 'POST' })
+  } catch {
+    throw unreachable(0)
+  }
+  if (!response.ok) throw new ApiError(response.status, 'HTTP_ERROR', 'Sign-out failed.')
+}

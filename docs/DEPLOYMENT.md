@@ -118,6 +118,18 @@ Runtime environment variables:
 |---|---|
 | `PORT` | `3000` |
 | `LANDCHECK_DATASET_DIR` | Leave unset. The image sets it to the packaged pilot dataset, `/app/datasets/pilot-pechea/v1`. |
+| `LANDCHECK_AUTH` | `off` (the default) or `google` for sign-in (PRD Section 12.8) |
+
+With `LANDCHECK_AUTH=google`, also set the variables below. The app refuses to start if one is missing.
+
+| Variable | Value |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From the Google OAuth client. Mark the secret as secret in Coolify |
+| `LANDCHECK_SESSION_SECRET` | A random value of at least 32 characters. Secret |
+| `LANDCHECK_ALLOWED_EMAILS`, `LANDCHECK_ALLOWED_DOMAINS` | Who may sign in, comma-separated. Never a public domain such as `gmail.com` |
+| `LANDCHECK_PUBLIC_URL` | The app's https address, without a trailing path |
+
+The OAuth client is a "Web application" client in Google Cloud Console. Its authorized redirect URI must be exactly `{LANDCHECK_PUBLIC_URL}/auth/callback`, and its consent screen must be published or list the testers. Each environment (staging, production) needs its own redirect URI on the client. Test sign-in on the deployed domain before December 8, and keep `LANDCHECK_AUTH=off` as the fallback for the demo.
 
 The demo must run from the packaged dataset. Coolify's runtime `SOURCE_COMMIT` supplies the commit reported by `/health`. Use the Dockerfile `HEALTHCHECK` and leave the build target empty so the final stage and its CI dependency both run.
 

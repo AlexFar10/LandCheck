@@ -133,6 +133,8 @@ GET /api/v1/zones?bbox=west,south,east,north
 GET /api/v1/zones/{id}
 ```
 
+With `LANDCHECK_AUTH=google`, every `/api/v1` route needs a signed-in Google account on the allowlist, and `/auth/login`, `/auth/callback`, `POST /auth/logout` and `GET /api/v1/me` exist (PRD Section 12.8, `landcheck/api/auth.py`). `/health` stays public. Sign-in is `off` by default, and CI and the offline demo run with it off.
+
 Zone fields: `id`, `geometry`, `hazard_type`, `classification`, `measurement`, `unit`, `observation_date`, `source_name`, `source_url`, `coverage_status`, `method_version`. `classification`, `measurement` and `unit` are nullable. Render null as "Not available," never as `0`.
 
 Every layer, from any module, uses the shared format in [`docs/LAYER_FORMAT.md`](docs/LAYER_FORMAT.md): the manifest fields and checksums, the zone rules, `coverage_status` (only `observed` and `not_observed` are stored), and the 200 m grid in `config/grid.yaml` for module layers. `load_dataset` enforces it.

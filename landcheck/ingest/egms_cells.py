@@ -29,7 +29,9 @@ read as no_coverage, never as stable. The per-cell point count, median mean_velo
 rmse and velocity range go to cells/<layer_id>.csv, whose checksum is in the manifest.
 
 Thresholds come from config/thresholds.yaml (ground.cell). classification stays null unless the
-velocity classes there cite a source (AGENTS.md rule 3).
+velocity classes there cite a source (AGENTS.md rule 3). Until then the layer has one legend
+entry, "Measured vertical velocity, not classified". Once a source is set, the legend is built
+from the classes, so each legend label is a classification value.
 """
 
 from __future__ import annotations
@@ -299,12 +301,40 @@ def read_points(tf: TileFile, header: Header) -> pd.DataFrame:
 # Cells
 
 
+UNCLASSIFIED_LEGEND = {"label": "Measured vertical velocity, not classified", "color": "#8b7355"}
+
+
+@dataclass(frozen=True)
+class VelocityClass:
+    label: str
+    max_mm_yr: float | None  # None = no upper bound (the last class only)
+    color: str
+
+
 @dataclass(frozen=True)
 class CellParams:
     min_points: int
     class_source: str | None
-    classes: tuple[tuple[str, float | None], ...]  # (label, max_mm_yr); None = no upper bound
+    classes: tuple[VelocityClass, ...]
     thresholds_version: str
+
+
+def _check_classes(classes: tuple[VelocityClass, ...]) -> None:
+    """Classes must cover every velocity exactly once and give each label one colour."""
+    if not classes:
+        raise EgmsError("ground.cell.vertical_classes has a source but no classes")
+    bounds = [c.max_mm_yr for c in classes]
+    if bounds[-1] is not None or None in bounds[:-1]:
+        raise EgmsError("only the last vertical class may (and must) have max_mm_yr: null")
+    finite = bounds[:-1]
+    if any(nxt <= prev for prev, nxt in zip(finite, finite[1:])):
+        raise EgmsError(f"vertical class max_mm_yr must increase strictly, got {bounds}")
+    labels = [c.label for c in classes]
+    if len(set(labels)) != len(labels):
+        raise EgmsError(f"vertical class labels must be unique, got {labels}")
+    missing = [c.label for c in classes if not c.color]
+    if missing:
+        raise EgmsError(f"vertical classes without a color: {missing}")
 
 
 def cell_params(config: dict[str, Any] | None = None) -> CellParams:
@@ -313,23 +343,47 @@ def cell_params(config: dict[str, Any] | None = None) -> CellParams:
     if "min_points" not in cell:
         raise EgmsError("config/thresholds.yaml has no ground.cell.min_points")
     spec = cell.get("vertical_classes") or {}
-    classes = tuple((str(c["label"]), c.get("max_mm_yr")) for c in spec.get("classes") or [])
+    classes = tuple(
+        VelocityClass(
+            label=str(c["label"]),
+            max_mm_yr=None if c.get("max_mm_yr") is None else float(c["max_mm_yr"]),
+            color=str(c.get("color") or ""),
+        )
+        for c in spec.get("classes") or []
+    )
+    source = spec.get("source") or None
+    if source is not None:
+        _check_classes(classes)
     return CellParams(
         min_points=int(cell["min_points"]),
-        class_source=spec.get("source") or None,
+        class_source=source,
         classes=classes,
         thresholds_version=str(config.get("version")),
     )
 
 
 def classify(velocity: float, params: CellParams) -> str | None:
-    """The class label for a velocity, or None while the classes cite no source (rule 3)."""
+    """The class label for a velocity, or None while the classes cite no source (rule 3).
+
+    The first class whose max_mm_yr is above the velocity applies. A velocity exactly on a
+    boundary goes to the class further from zero, so -5 and +5 land in the matching sinking and
+    rising classes."""
     if params.class_source is None:
         return None
-    for label, max_mm_yr in params.classes:
-        if max_mm_yr is None or velocity <= max_mm_yr:
-            return label
+    for c in params.classes:
+        if c.max_mm_yr is None:
+            return c.label
+        if velocity < c.max_mm_yr or (velocity == c.max_mm_yr and c.max_mm_yr <= 0):
+            return c.label
     raise EgmsError(f"no velocity class covers {velocity} mm/year, add a class without max_mm_yr")
+
+
+def legend(params: CellParams) -> list[dict[str, str]]:
+    """One neutral entry while the classes cite no source, else one entry per class, labelled
+    exactly as the classification values, so every legend entry can appear on the map."""
+    if params.class_source is None:
+        return [dict(UNCLASSIFIED_LEGEND)]
+    return [{"label": c.label, "color": c.color} for c in params.classes]
 
 
 def bbox_m(grid: Grid, bbox: tuple[float, float, float, float]) -> tuple[int, int, int, int]:
@@ -568,6 +622,11 @@ def build(
     kept = stats["points"] >= params.min_points
     pid_check = _pid_check(points, check_pid) if check_pid else None
 
+    class_note = (
+        "No stability class is given: the thresholds are placeholders without a documented method."
+        if params.class_source is None
+        else f"Stability classes follow {params.class_source}."
+    )
     meta = {
         "layer_id": layer_id,
         "title": f"Ground movement, vertical (EGMS {release.replace('_', '-')})",
@@ -591,16 +650,13 @@ def build(
             "coverage, which does not mean the ground is stable.",
             "Velocities are relative to the EGMS reference and averaged over the period. They do "
             "not show when movement happened or whether it is speeding up.",
+            "The cell value is the median of its points. A single point can sink or rise much "
+            "faster than the median.",
             "EGMS Ortho is a 100 m product. It does not show the movement of single buildings.",
-            "No stability class is given: the thresholds are placeholders without a documented "
-            "method.",
+            class_note,
             "A screening indication, not an engineering or geotechnical assessment.",
         ],
-        "legend": [
-            {"label": "Sinking (negative mm/year)", "color": "#B2182B"},
-            {"label": "Little vertical movement", "color": "#F7F7F7"},
-            {"label": "Rising (positive mm/year)", "color": "#2166AC"},
-        ],
+        "legend": legend(params),
         "method_version": METHOD_VERSION,
         "grid_id": grid.grid_id,
         "provenance": {

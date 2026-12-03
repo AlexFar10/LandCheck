@@ -687,8 +687,9 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | `EOCUBE_*`, `CDSE_*`, `EGMS_*` | Offline data access only | Unset |
 | `LANDCHECK_AUTH` | `off` or `google` (LC-36) | `off` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client, only with `LANDCHECK_AUTH=google`. The secret lives only in `.env` | Unset |
-| `LANDCHECK_SESSION_SECRET` | Signs the session cookie. Secret, only in `.env` | Unset |
-| `LANDCHECK_ALLOWED_EMAILS`, `LANDCHECK_ALLOWED_DOMAINS` | Comma-separated allowlist for sign-in | Empty, so nobody can sign in |
+| `LANDCHECK_SESSION_SECRET` | Signs the session cookie. At least 32 characters. Secret, only in `.env` | Unset |
+| `LANDCHECK_ALLOWED_EMAILS`, `LANDCHECK_ALLOWED_DOMAINS` | Comma-separated allowlist for sign-in. Exact domains only, never a public one such as `gmail.com` | Empty, so nobody can sign in |
+| `LANDCHECK_PUBLIC_URL` | The address people open, https except for localhost. Google returns to `{LANDCHECK_PUBLIC_URL}/auth/callback`, which must match the OAuth client's redirect URI | Unset |
 
 Runtime demo paths must not require upstream credentials. Sign-in is the one exception: with `LANDCHECK_AUTH=google`, signing in needs Google. The offline fallback runs with `LANDCHECK_AUTH=off`.
 
@@ -707,14 +708,14 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/zones?bbox=W,S,E,N[&layer=ID]` | Features in a bounding box |
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
 
-Planned for sign-in (LC-36, Section 12.8), not built yet:
+Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/auth/login` | Redirects to Google |
 | `GET` | `/auth/callback` | Google returns here. Checks the account and sets the session cookie |
 | `POST` | `/auth/logout` | Ends the session |
-| `GET` | `/api/v1/me` | The signed-in account's email and name, or 401 |
+| `GET` | `/api/v1/me` | The signed-in account's `email` and `name`, or 401. 404 with sign-in off |
 
 ### 12.2 Minimal zone object
 
@@ -850,18 +851,22 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
-| 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (planned, LC-36) |
-| 403 | `NOT_ALLOWED` | The Google account is not on the allowlist (planned, LC-36) |
+| 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (LC-36) |
+| 403 | `NOT_ALLOWED` | The session's account was removed from the allowlist (LC-36) |
 
-### 12.8 Sign-in (planned)
+### 12.8 Sign-in
 
-Only with `LANDCHECK_AUTH=google`:
+Built in #73 (`landcheck/api/auth.py`), not yet in `dev`. Only with `LANDCHECK_AUTH=google`:
 
-- FastAPI runs the OAuth 2.0 authorization code flow with PKCE and verifies Google's ID token, including its audience, issuer, expiry and `email_verified`.
-- An account is allowed if its email is in `LANDCHECK_ALLOWED_EMAILS` or its domain is in `LANDCHECK_ALLOWED_DOMAINS`.
-- The session is a signed cookie that is `HttpOnly`, `Secure` and `SameSite=Lax`, and holds only the email, name and expiry. Google tokens are not stored.
-- `/health` and the sign-in routes stay public. Every other `/api/v1` route returns 401 without a session.
-- With `LANDCHECK_AUTH=off`, nothing changes from Sections 12.1 to 12.7 and `/api/v1/me` returns 404.
+- FastAPI runs the OAuth 2.0 authorization code flow with PKCE. `/auth/login` keeps the state, nonce and PKCE verifier in a separate signed cookie limited to `/auth` and 10 minutes, and the callback deletes it, so each login can be completed once.
+- The callback verifies Google's ID token: signature against Google's published keys, audience, issuer, expiry, nonce and `email_verified`.
+- An account is allowed if its email is in `LANDCHECK_ALLOWED_EMAILS` or its exact domain is in `LANDCHECK_ALLOWED_DOMAINS`, ignoring case.
+- The session is a signed cookie that is `HttpOnly`, `Secure` and `SameSite=Lax`, lasts 12 hours, and holds only the email, name and expiry. Google tokens are not stored.
+- The callback sends the browser back to the app, with `?signin=not_allowed`, `failed` or `cancelled` when it did not create a session. The app shows the matching message once (Screen 4).
+- `/health` and the sign-in routes stay public. Every other `/api/v1` route returns 401 without a session. The allowlist is checked again on every request, so an address removed from it gets 403 straight away.
+- The app refuses to start if a sign-in variable from Section 11.5 is missing or invalid, and names the variable, never its value.
+- Sign-in needs the app and the API on one origin, as in production or through the Vite dev proxy.
+- With `LANDCHECK_AUTH=off`, nothing changes from Sections 12.1 to 12.7, and `/auth/*` and `/api/v1/me` return 404.
 
 ---
 

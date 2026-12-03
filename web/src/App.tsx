@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getHealth, getLayers, getZones, getZone, getZonesAt } from './api'
 import { LayerPanel } from './LayerPanel'
 import { EvidencePanel } from './EvidencePanel'
@@ -29,25 +29,10 @@ export default function App() {
     let cancelled = false
     // The layer list drives the panel. Its failure is the error the user sees.
     getLayers()
-      .then(async (response) => {
+      .then((response) => {
         if (cancelled) return
         setLayers(response.layers)
         setVisible(Object.fromEntries(response.layers.map((layer) => [layer.id, layer.default_visible])))
-        // One request per layer, all at the same time.
-        const results = await Promise.allSettled(
-          response.layers.map((layer) => getZones(bboxOf(layer.coverage), layer.id)),
-        )
-        if (cancelled) return
-        // One broken layer must not hide the others. It shows as not assessed.
-        const loaded: Record<string, Zone[]> = {}
-        const broken: Record<string, boolean> = {}
-        response.layers.forEach((layer, i) => {
-          const result = results[i]
-          if (result.status === 'fulfilled') loaded[layer.id] = result.value.features
-          else broken[layer.id] = true
-        })
-        setZones(loaded)
-        setFailed(broken)
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err))
@@ -62,6 +47,31 @@ export default function App() {
       cancelled = true
     }
   }, [])
+
+  // A layer's zones are requested the first time it is switched on, so a large hidden layer,
+  // such as a grid of thousands of cells, costs nothing until someone asks for it (#79).
+  const requested = useRef(new Set<string>())
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    for (const layer of layers ?? []) {
+      if (!visible[layer.id] || requested.current.has(layer.id)) continue
+      requested.current.add(layer.id)
+      getZones(bboxOf(layer.coverage), layer.id)
+        .then((response) => {
+          if (mounted.current) setZones((prev) => ({ ...prev, [layer.id]: response.features }))
+        })
+        .catch(() => {
+          // One broken layer must not hide the others. It shows as not assessed.
+          if (mounted.current) setFailed((prev) => ({ ...prev, [layer.id]: true }))
+        })
+    }
+  }, [layers, visible])
 
   useEffect(() => {
     if (selection === null) return

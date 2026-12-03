@@ -97,3 +97,19 @@ def test_the_dataset_the_container_serves_loads():
     path = line.split("=", 1)[1].strip().removeprefix("/app/")
     dataset = load_dataset(REPO_ROOT / path)
     assert not dataset.manifest.sample
+
+
+def test_layers_endpoint_on_pilot_v2_lists_ground_and_sentinel1():
+    # Issue #65: the ground layer reaches the app, next to the CEMS layers and the Sentinel-1 layer (#69).
+    from fastapi.testclient import TestClient
+
+    from landcheck.api.config import Settings
+    from landcheck.api.main import create_app
+
+    v2 = REPO_ROOT / "datasets" / "pilot-pechea" / "v2"
+    client = TestClient(create_app(Settings(dataset_dir=v2, cors_origins="")))
+    response = client.get("/api/v1/layers")
+    assert response.status_code == 200
+    ids = {layer["id"] for layer in response.json()["layers"]}
+    assert {GROUND, "flood_s1_pechea_20240914"} <= ids
+    assert set(load_dataset(PILOT_V1).layers) <= ids

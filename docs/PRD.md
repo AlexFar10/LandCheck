@@ -779,6 +779,8 @@ Additional properties: `layer_id` and `dataset_version`.
 }
 ```
 
+A legend entry names a source class, matched against the zone's `classification`. An entry can also carry `coverage_status` (`observed` or `not_observed`) to colour zones that have no class, as the cells of a detection grid layer such as the Sentinel-1 flood map do. The field is served only on the entries that have it. `docs/LAYER_FORMAT.md` ("Legend") has the rules. Built in #76, not yet in `dev`.
+
 ### 12.5 `GET /api/v1/zones`
 
 The response is an RFC 7946 FeatureCollection with a `coverage` foreign member.

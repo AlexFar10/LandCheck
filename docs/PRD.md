@@ -629,7 +629,7 @@ Runtime demo paths must not require upstream credentials.
 
 ## 12. API contract
 
-All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitude)` order.
+All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitude)` order. Responses of 1 KB or more are gzip-compressed when the client sends `Accept-Encoding: gzip`, as browsers do.
 
 ### 12.1 Endpoints
 
@@ -781,7 +781,7 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 
 | Area | Requirement |
 |---|---|
-| Performance | Proposed target: `/api/v1/layers` and pilot `/api/v1/zones` respond in under 1 second on the demo server. Measure before December 8 |
+| Performance | Proposed target: `/api/v1/layers` and pilot `/api/v1/zones` respond in under 1 second on the demo server. Measure before December 8. Measured on a development machine with the eight land use years (124,784 cells, issue #82): load 5.8 s and about 300 MB, one whole layer 43 ms (10.7 MB of JSON, 0.49 MB gzipped), a map click across the eight layers under 1 ms |
 | Determinism | The same dataset version always returns the same values |
 | Availability | The demo runs without live EOCube, CDSE or CEMS access |
 | Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details |

@@ -104,6 +104,16 @@ def test_cell_geometry_is_a_200_m_square_in_wgs84(grid):
     assert utm.hausdorff_distance(grid.cell_box_m(CELL)) < 0.2  # 6-decimal rounding, ~0.1 m
 
 
+def test_cell_rings_draw_many_cells_like_cell_geometry(grid):
+    cells = ["E560000_N5050000", "E560200_N5050000", "E511400_N5016200", "E601800_N5122600"]
+    rings = grid.cell_rings(np.array([grid.cell_origin(c) for c in cells]))
+    assert rings.shape == (4, 5, 2)
+    for cell, ring in zip(cells, rings):
+        expected = np.array(grid.cell_geometry(cell)["coordinates"][0])
+        # cell_geometry rounds to 6 decimals; the rings are the unrounded corners.
+        assert np.abs(ring - expected).max() <= 5e-7
+
+
 def test_neighbouring_cells_share_exact_corners(grid):
     left = grid.cell_geometry("E560000_N5050000")["coordinates"][0]
     right = grid.cell_geometry("E560200_N5050000")["coordinates"][0]

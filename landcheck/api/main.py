@@ -13,7 +13,8 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
@@ -38,6 +39,11 @@ SERVED_LAYER_FIELDS = {
     "legend",
 }
 WEB_DIST = REPO_ROOT / "web" / "dist"
+# Responses from 1 KB up are gzipped when the client accepts it. Level 4 shrinks one land use
+# layer (10.7 MB of JSON) to 0.49 MB in about 60 ms; level 9 saves 0.04 MB more and takes twice
+# as long (issue #82).
+GZIP_MINIMUM_BYTES = 1000
+GZIP_LEVEL = 4
 
 
 def git_commit() -> str:
@@ -95,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Land Check API", version=app_version)
     install_error_handlers(app)
+    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -155,13 +162,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def zones(
         bbox: Annotated[str | None, Query(description="west,south,east,north in WGS84")] = None,
         layer: Annotated[str | None, Query(description="Optional layer ID")] = None,
-    ) -> dict[str, Any]:
+    ) -> Response:
         data = require_dataset()
         bounds = parse_bbox(bbox)
         if layer is not None and layer not in data.layers:
             raise ApiError(404, "LAYER_NOT_FOUND", "Unknown layer ID.", {"layer": layer[:200]})
         layer_ids = [layer] if layer is not None else list(data.layers)
-        return data.query_zones(bounds, layer_ids)
+        # Written from the stored feature JSON, without building Python objects per zone.
+        return Response(data.query_zones_json(bounds, layer_ids), media_type="application/json")
 
     @app.get("/api/v1/zones/{zone_id}")
     def zone(zone_id: str) -> dict[str, Any]:

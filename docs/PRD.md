@@ -172,12 +172,12 @@ M14 and C4 are computed per grid cell. Every layer stays a separate evidence lay
 The November 25 meeting added two capabilities. The December 2 meeting made both **P1**.
 
 - **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. Bianca proposes the geocoder (D-14). Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
-- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export of a cell's evidence panel with values, sources, dates and limitations.
+- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3.
 
-Raul added two more on December 2 (D-15, D-16), both **P1**:
+Raul added two more on December 2 (D-15, D-16), both **P1**. D-16 was changed on December 3:
 
 - **New frontend design on shadcn/ui** (LC-35, Raul). The web app is rebuilt with shadcn/ui React components on Tailwind CSS, following the December 2 design (Section 10.5). Every state, wording rule and test from Sections 8 and 10 stays.
-- **Sign in with Google** (LC-36, Raul). Analysts sign in with a Google account. The server checks the account against an allowlist and keeps a session cookie. There is no user database and no password. A setting turns sign-in off, so development, CI and the offline fallback run without Google (Section 11.5).
+- **Sign-in with accounts** (LC-36, Raul). The demo runs with sign-in on, so it looks like a product with a signed-in user. Analysts sign in with an email and password or with Google. Accounts are kept in an SQLite file on a server volume, and passwords only as salted bcrypt hashes. Creating an account, including a new Google one, needs an invite code derived from a seed in `.env` that the team shares. A setting turns sign-in off, so development, CI and the offline fallback need no accounts (Section 11.5).
 
 Optional if time remains: draw a parcel, summarize overlapping hazards, and support additional zones.
 
@@ -190,10 +190,10 @@ Optional if time remains: draw a parcel, summarize overlapping hazards, and supp
 - Real-time satellite ingestion or emergency alerting
 - Complex ML without credible training data and validation, including the planned `flood_susceptibility` model
 - Combined multi-hazard score
-- Account management beyond Google sign-in: roles, invitations, user administration, passwords and self-registration
+- Account management beyond Section 12.8: roles, password reset, email verification and an admin screen. Accounts are managed with the commands in Section 12.8
 - LLM-generated hazard conclusions
 
-**Not blockers for the demo:** missing ML model, team Sentinel-1 map, automated ingestion, full multi-hazard score, polished account management and sign-in. The demo can run with sign-in off.
+**Not blockers for the demo:** missing ML model, team Sentinel-1 map, automated ingestion, full multi-hazard score, polished account management. The demo runs with sign-in on (D-16), and can fall back to sign-in off.
 
 ---
 
@@ -508,7 +508,7 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 | FR-21 | The screening disclaimer is visible without opening a menu | P0 |
 | FR-22 | A short methodology view explains the source, dates and limits | P1 |
 | FR-23 | A prerecorded or screenshot fallback is available | P0 |
-| FR-27 | With sign-in on, the app and every `/api/v1` request need a signed-in Google account on the allowlist. `/health` stays public | P1 |
+| FR-27 | With sign-in on, the app and every `/api/v1` request need a signed-in Land Check account, created with an invite code, using a password or Google. `/health` stays public | P1 |
 | FR-28 | The frontend uses shadcn/ui components and follows the December 2 design (Section 10.5) | P1 |
 
 ### 9.5 Conditional and optional
@@ -574,7 +574,7 @@ flowchart LR
 
 **Screen 3: Methodology view** is a modal or drawer with the data source, dates, processing steps, limitations and citations.
 
-**Screen 4: Sign-in**, only with sign-in on. It shows the app name, a "Sign in with Google" button and the screening disclaimer. An account that is not on the allowlist gets its own message, and nothing from the dataset is shown before sign-in. Once signed in, the header shows the account and a "Sign out" action.
+**Screen 4: Sign-in**, only with sign-in on. It shows the app name, "Sign in" and "Create account" tabs, "Continue with Google" when the server has a Google client, and the screening disclaimer. Create account asks for a name, email, password and invite code. A new Google account gets an invite-code step. Errors show the API's message, and nothing from the dataset is shown before sign-in. Once signed in, the header shows the account and a "Sign out" action.
 
 ### 10.3 Required states
 
@@ -607,7 +607,7 @@ Decided on December 2 (D-15). The design was made with Claude Design from the cu
 - **Layer panel:** layers are grouped by module. A module without a layer shows "Not assessed". Each layer shows its tag (CEMS reference, Land Check analysis or Sample; the EGMS cell layer counts as Land Check analysis, because the cells are our aggregation), date, sensor, source, features, method and a collapsible "Meaning and limitations".
 - **Evidence panel:** a summary sentence, then a details list (classification, measurement, observed date, sensor, source, zone, method), what it means, limitations and the citation with a copy button. A clicked place without a zone shows one card per module.
 - **Changes from the prototype:** the C5 summary says "Water mapped on {date}." instead of "Flooding observed on {date}.", and the account menu appears only with sign-in on and shows the real signed-in account.
-- **Components:** shadcn/ui (Button, Badge, Checkbox, Collapsible, Dialog, Separator, Alert) on Radix UI, with the colours above as CSS variables.
+- **Components:** shadcn/ui (Button, Badge, Checkbox, Collapsible, Dialog, Separator, Alert, and Input, Label and Tabs for sign-in) on Radix UI, with the colours above as CSS variables.
 
 ---
 
@@ -637,7 +637,7 @@ flowchart TB
 | Build tool | Vite | Proposed |
 | Map | MapLibre GL JS | Proposed by addendum |
 | Design | Figma wireframe, then the December 2 Claude Design design (Section 10.5) | Decided December 2 (D-15) |
-| Sign-in | Google OAuth 2.0 and OpenID Connect, handled by FastAPI on the server | Decided December 2 (D-16), not built |
+| Sign-in | Accounts in SQLite with bcrypt password hashes, plus optional Google OAuth 2.0 and OpenID Connect, handled by FastAPI on the server | Decided December 2, changed December 3 (D-16). Built in #73 |
 | Satellite platform | EOCube | Agreed, capabilities being verified |
 | Storage | Versioned GeoJSON, PostGIS only if needed | Agreed |
 | Deployment | Coolify with a root Dockerfile | Proposed |
@@ -685,13 +685,14 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | `LANDCHECK_DATASET_DIR` | Dataset path | `datasets/pilot-pechea/v1` |
 | `LANDCHECK_CORS_ORIGINS` | Allowed dev origins | Empty in production |
 | `EOCUBE_*`, `CDSE_*`, `EGMS_*` | Offline data access only | Unset |
-| `LANDCHECK_AUTH` | `off` or `google` (LC-36) | `off` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client, only with `LANDCHECK_AUTH=google`. The secret lives only in `.env` | Unset |
-| `LANDCHECK_SESSION_SECRET` | Signs the session cookie. At least 32 characters. Secret, only in `.env` | Unset |
-| `LANDCHECK_ALLOWED_EMAILS`, `LANDCHECK_ALLOWED_DOMAINS` | Comma-separated allowlist for sign-in. Exact domains only, never a public one such as `gmail.com` | Empty, so nobody can sign in |
-| `LANDCHECK_PUBLIC_URL` | The address people open, https except for localhost. Google returns to `{LANDCHECK_PUBLIC_URL}/auth/callback`, which must match the OAuth client's redirect URI | Unset |
+| `LANDCHECK_AUTH` | `off` or `on` (LC-36) | `off` |
+| `LANDCHECK_ACCOUNTS_DB` | The accounts file (SQLite), with sign-in on. In the container `/data/accounts.sqlite3`, on a volume mounted at `/data` | Unset |
+| `LANDCHECK_INVITE_SEED` | Invite codes are derived from it. At least 32 characters. Secret, only in `.env`. Changing it makes every unused code invalid | Unset |
+| `LANDCHECK_SESSION_SECRET` | Signs the session cookie. At least 32 characters, different from the invite seed. Secret, only in `.env` | Unset |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client. Both set turns on "Continue with Google". The secret lives only in `.env` | Unset |
+| `LANDCHECK_PUBLIC_URL` | With Google only: the address people open, https except for localhost. Google returns to `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, which must match the OAuth client's redirect URI | Unset |
 
-Runtime demo paths must not require upstream credentials. Sign-in is the one exception: with `LANDCHECK_AUTH=google`, signing in needs Google. The offline fallback runs with `LANDCHECK_AUTH=off`.
+Runtime demo paths must not require upstream credentials. Email and password sign-in works offline. Only "Continue with Google" needs Google. The offline fallback can also run with `LANDCHECK_AUTH=off`.
 
 ---
 
@@ -712,10 +713,14 @@ Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/auth/login` | Redirects to Google |
-| `GET` | `/auth/callback` | Google returns here. Checks the account and sets the session cookie |
+| `POST` | `/auth/signup` | Creates an account from `{email, name, password, invite_code}` and signs it in (201) |
+| `POST` | `/auth/login` | Signs in with `{email, password}` |
 | `POST` | `/auth/logout` | Ends the session |
+| `GET` | `/auth/config` | What the sign-in screen offers: `{"google": true}` or `false` |
 | `GET` | `/api/v1/me` | The signed-in account's `email` and `name`, or 401. 404 with sign-in off |
+| `GET` | `/auth/google/login` | With a Google client: redirects to Google |
+| `GET` | `/auth/google/callback` | Google returns here. Signs in a known Google account, or asks a new one for an invite code |
+| `POST` | `/auth/google/complete` | Creates the new Google account from `{invite_code}` and signs it in (201) |
 
 ### 12.2 Minimal zone object
 
@@ -854,18 +859,28 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
 | 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (LC-36) |
-| 403 | `NOT_ALLOWED` | The session's account was removed from the allowlist (LC-36) |
+| 400 | `INVALID_REQUEST` | A sign-in body is not JSON, misses a field or has an unknown one (LC-36) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | A sign-in body is not sent as `application/json` (LC-36) |
+| 400 | `INVALID_EMAIL`, `INVALID_NAME`, `INVALID_PASSWORD` | A sign-up field breaks the rules in Section 12.8 (LC-36) |
+| 400 | `INVALID_INVITE` | The invite code is wrong or already used (LC-36) |
+| 400 | `GOOGLE_SIGN_IN_EXPIRED` | The invite step came without a recent Google sign-in (LC-36) |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password, with the same answer for both (LC-36) |
+| 409 | `ACCOUNT_EXISTS` | The email already has an account (LC-36) |
+| 429 | `TOO_MANY_ATTEMPTS` | Too many failed logins or invite codes. `Retry-After` says when to try again (LC-36) |
 
 ### 12.8 Sign-in
 
-Built in #73 (`landcheck/api/auth.py`), not yet in `dev`. Only with `LANDCHECK_AUTH=google`:
+Built in #73 (`landcheck/api/auth.py`, `landcheck/api/accounts.py`), not yet in `dev`. Decided December 2 and changed December 3 (D-16). Only with `LANDCHECK_AUTH=on`:
 
-- FastAPI runs the OAuth 2.0 authorization code flow with PKCE. `/auth/login` keeps the state, nonce and PKCE verifier in a separate signed cookie limited to `/auth` and 10 minutes, and the callback deletes it, so each login can be completed once.
-- The callback verifies Google's ID token: signature against Google's published keys, audience, issuer, expiry, nonce and `email_verified`.
-- An account is allowed if its email is in `LANDCHECK_ALLOWED_EMAILS` or its exact domain is in `LANDCHECK_ALLOWED_DOMAINS`, ignoring case.
-- The session is a signed cookie that is `HttpOnly`, `Secure` and `SameSite=Lax`, lasts 12 hours, and holds only the email, name and expiry. Google tokens are not stored.
-- The callback sends the browser back to the app, with `?signin=not_allowed`, `failed` or `cancelled` when it did not create a session. The app shows the matching message once (Screen 4).
-- `/health` and the sign-in routes stay public. Every other `/api/v1` route returns 401 without a session. The allowlist is checked again on every request, so an address removed from it gets 403 straight away.
+- **Accounts** live in one SQLite file (`LANDCHECK_ACCOUNTS_DB`) on a server volume, so they survive redeploys. Each email has one account, which signs in with a password or with Google, not both.
+- **Passwords** are stored only as bcrypt hashes with a random salt, at cost 12. They need at least 10 characters and at most 72 bytes; a longer one is refused, not cut short. An unknown email takes as long to answer as a wrong password, and both get `INVALID_CREDENTIALS`.
+- **Invite codes** are `HMAC-SHA256(LANDCHECK_INVITE_SEED, n)` for n from 1 to 9999, written like `0007-K3F9Q-ZT8WM`. The team shares the seed, each code works once, and both password and new Google accounts need one. `python -m landcheck.api.accounts invites --count N` prints codes and which are used, `list` lists accounts, and `remove EMAIL` removes one.
+- **Google** is optional and on when both `GOOGLE_*` variables are set. FastAPI runs the OAuth 2.0 authorization code flow with PKCE. `/auth/google/login` keeps the state, nonce and PKCE verifier in a separate signed cookie limited to `/auth` and 10 minutes, and the callback deletes it, so each login can be completed once. The callback verifies Google's ID token: signature against Google's published keys, audience, issuer, expiry, nonce and `email_verified`.
+- A known Google account is signed in. A new one is kept in a signed cookie limited to `/auth` and 10 minutes, and the app asks for an invite code (`?signin=needs_invite`). A Google sign-in for an email that already has a password account is refused (`?signin=email_taken`), because password accounts are not email-verified.
+- The callback sends the browser back to the app, with `?signin=failed`, `cancelled`, `needs_invite` or `email_taken` when it did not create a session. The app shows the matching message or step once (Screen 4).
+- The **session** is a signed cookie that is `HttpOnly`, `Secure` and `SameSite=Lax`, lasts 12 hours, and holds only the account id and expiry. The account is looked up on every request, so removing it ends its sessions. Account ids are never reused. Google tokens are not stored.
+- The sign-in POST routes take JSON only. Five failed logins per email, or twenty failed invite codes overall, within 15 minutes get 429. The limits are kept in memory.
+- `/health`, `/auth/config` and the sign-in routes stay public. Every other `/api/v1` route returns 401 without a session.
 - The app refuses to start if a sign-in variable from Section 11.5 is missing or invalid, and names the variable, never its value.
 - Sign-in needs the app and the API on one origin, as in production or through the Vite dev proxy.
 - With `LANDCHECK_AUTH=off`, nothing changes from Sections 12.1 to 12.7, and `/auth/*` and `/api/v1/me` return 404.
@@ -878,10 +893,10 @@ Built in #73 (`landcheck/api/auth.py`), not yet in `dev`. Only with `LANDCHECK_A
 |---|---|
 | Performance | Proposed target: `/api/v1/layers` and pilot `/api/v1/zones` respond in under 1 second on the demo server. Measure before December 8 |
 | Determinism | The same dataset version always returns the same values |
-| Availability | The demo runs without live EOCube, CDSE or CEMS access. Address search may need network access, and the rest of the app works without it. Signing in needs Google, so the offline fallback runs with sign-in off |
-| Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details. The Google client secret and session secret stay in `.env`, and the session cookie follows Section 12.8 |
+| Availability | The demo runs without live EOCube, CDSE or CEMS access. Address search may need network access, and the rest of the app works without it. Email and password sign-in works offline. Only "Continue with Google" needs Google |
+| Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details. The invite seed, session secret and Google client secret stay in `.env`. Passwords are stored only as salted bcrypt hashes, and the session cookie follows Section 12.8 |
 | Input safety | Validate all parameters. Accept no user-supplied file paths or URLs |
-| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. If D-14 selects an external geocoder, the UI says the address is sent to it. With sign-in on, only the signed-in email and name are kept, in the session cookie. There is no user database |
+| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. If D-14 selects an external geocoder, the UI says the address is sent to it. With sign-in on, the accounts file keeps each account's email, name, password hash or Google ID, invite number and sign-in times, and nothing else. It is never committed |
 | Accessibility | Keyboard-usable controls, visible focus, and no meaning conveyed by color alone |
 | Attribution | Required source credits remain visible |
 | Observability | Structured logs with request path, status and duration, without secrets |
@@ -901,7 +916,7 @@ Built in #73 (`landcheck/api/auth.py`), not yet in `dev`. Only with `LANDCHECK_A
 | Repository workflow | **Bianca** | Branches, `main` and `dev` protection, PR template, issue conventions, merge support | Ceca or an available teammate |
 | Clickable demo | **Alexandra + Emilia** | Figma wireframe, React map, selectable layer, clickable zone, evidence panel. Since December 2, Raul owns the legend ([#34](https://github.com/AlexFar10/LandCheck/issues/34)) and the evidence states ([#35](https://github.com/AlexFar10/LandCheck/issues/35)), and Emilia continues the design pass ([#40](https://github.com/AlexFar10/LandCheck/issues/40)) with help if needed | Each other |
 | Frontend design and shadcn/ui rebuild | **Raul** (December 2) | Section 10.5 design in `web/` with shadcn/ui, every existing state and test kept (LC-35) | Emilia |
-| Sign-in | **Raul** (December 2) | Google sign-in and allowlist, off by default (LC-36) | Bianca |
+| Sign-in | **Raul** (December 2) | Accounts with password or Google sign-in and invite codes, off by default (LC-36) | Bianca |
 | Deployment | **Raul** (from Ceca, December 2) | `docs/DEPLOYMENT.md` steps 2 to 7, first production release on December 5 | Bianca |
 | Satellite data and integration | **Stefana + Alexandru** | EOCube project and access, one real dataset, backend exposure, source agreement | Each other |
 
@@ -1267,17 +1282,20 @@ As an analyst, I want a clear, consistent interface so that I can read the evide
 - [ ] Screenshots of the main states are in the pull request
 - [ ] Merged before the December 8 promotion pause, or the current UI stays for the demo
 
-#### LC-36 Sign in with Google
+#### LC-36 Sign-in with accounts
 **Owner:** Raul · **Reviewer:** Bianca · **Priority:** P1 · **Depends on:** D-16
 
-As an agency, we want only our analysts to open the app.
+As an agency, we want only our analysts to open the app, with their own accounts.
 
 - [ ] Section 12.8 is built behind `LANDCHECK_AUTH`, which is `off` by default
-- [ ] An allowed account signs in, a disallowed one gets the "not allowed" message, and sign-out ends the session
+- [ ] An invited person creates an account with a password and signs in. A wrong invite code, a reused one and a wrong password are refused, and sign-out ends the session
+- [ ] Passwords are stored only as salted bcrypt hashes
+- [ ] A new Google account needs an invite code, and a known one signs in directly
 - [ ] Without a session, `/api/v1` returns 401 and the app shows the sign-in screen, while `/health` stays public
 - [ ] Tests mock Google, so CI needs no network or real credentials
 - [ ] `.env.example` lists the new variables with safe example values
-- [ ] The Google OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository
+- [ ] The Coolify app has a volume at `/data` and the sign-in variables, set outside the repository
+- [ ] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository
 
 ### M6: Release freeze (Dec 10)
 
@@ -1369,7 +1387,7 @@ Store the sample IDs and results in `docs/validation/`.
 - Attribution and disclaimer remain visible
 - No secrets appear in Git or the frontend bundle
 - Fallback demo opens on the presentation machine
-- With sign-in on, an account outside the allowlist is refused. With sign-in off, the app opens without it
+- With sign-in on, sign-up needs a valid unused invite code and a wrong password is refused. With sign-in off, the app opens without an account
 
 ---
 
@@ -1390,7 +1408,7 @@ Store the sample IDs and results in `docs/validation/`.
 | Secret or infrastructure detail is published | Low | High | Public-repo rules, PR review | Everyone |
 | Multiple dates are misread as a precise trend | Medium | Medium | Label dates and sensors, add limitations | Raul |
 | The redesign lands late or drops a state | Medium | High | Keep every state and test in LC-35, merge before the December 8 pause, otherwise demo the current UI | Raul |
-| Sign-in fails on demo day (Google unreachable, wrong redirect URI, consent screen not ready) | Medium | High | Test sign-in on the deployed domain before December 8, and demo with `LANDCHECK_AUTH=off` if it is not reliable | Raul |
+| Sign-in fails on demo day (accounts volume missing, Google unreachable, wrong redirect URI) | Medium | High | Create the demo account and test sign-in on the deployed domain before December 8. Use email and password for the demo, which needs no Google, and fall back to `LANDCHECK_AUTH=off` | Raul |
 
 ---
 
@@ -1411,7 +1429,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
 | D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
 | D-15 | Frontend components and design | shadcn/ui on Tailwind CSS and Radix UI, following the December 2 Claude Design design (Section 10.5) ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Raul | Dec 2 | **Decided** |
-| D-16 | Sign-in | Google sign-in with an allowlist and no user database (Section 12.8). Still open: whether the demo runs with sign-in on, and who is on the allowlist | Raul | Dec 2 | **Decided** to build. Demo use open |
+| D-16 | Sign-in | The demo runs with sign-in on. Accounts in SQLite on a volume, with a password (salted bcrypt hash) or Google. Creating an account needs a single-use invite code derived from a seed in `.env` that the team shares, for Google too (Section 12.8). Changed December 3 from a Google allowlist with no user database | Raul | Dec 3 | **Decided** |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 
@@ -1433,7 +1451,7 @@ Store the sample IDs and results in `docs/validation/`.
 | 4:00 | Click a grid cell. If built, search an address and print the evidence | "This describes the area around the point. It is not a finding about one property." |
 | 4:30 | Show the disclaimer and close | "Land Check speeds up screening and shows its evidence. It does not replace an inspection or an underwriting decision." |
 
-If the demo runs with sign-in on (D-16), sign in before the session starts.
+The demo runs with sign-in on (D-16). Sign in with the demo account before the session starts.
 
 **Fallback order:** deployed app, then local app with cached data, then recording or screenshots.
 

@@ -216,3 +216,14 @@ def test_an_existing_version_is_never_overwritten(tmp_path):
     mask, report = tmp_path / "mask.tif", tmp_path / "report.json"
     with pytest.raises(s1_cells.S1CellsError, match="not empty"):
         s1_cells.build(mask, report, out, code_commit="abc", created_at=CREATED)
+
+
+def test_the_legend_colours_cells_by_coverage_status(dataset):
+    """The cells have no source class, so each status has its own legend entry (#76)."""
+    manifest = json.loads((dataset / "manifest.json").read_text("utf-8"))
+    (layer,) = manifest["layers"]
+    statuses = [entry.get("coverage_status") for entry in layer["legend"]]
+    assert statuses == ["observed", "not_observed"]
+    cells = zones(dataset).values()
+    assert all(cell["properties"]["classification"] is None for cell in cells)
+

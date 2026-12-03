@@ -362,7 +362,9 @@ def test_layer_field_types(layers):
         assert all(isinstance(item, str) and item for item in layer["limitations"])
         assert isinstance(layer["legend"], list)
         for entry in layer["legend"]:
-            assert set(entry) == {"label", "color"}
+            # coverage_status is optional: docs/LAYER_FORMAT.md, "Legend".
+            assert set(entry) in ({"label", "color"}, {"label", "color", "coverage_status"})
+            assert entry.get("coverage_status", "observed") in ("observed", "not_observed")
             assert_non_empty_str(entry["label"])
             assert_non_empty_str(entry["color"])
         assert isinstance(layer["feature_count"], int) and layer["feature_count"] >= 0

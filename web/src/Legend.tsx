@@ -46,7 +46,11 @@ export function Legend({ layers, visible, zones }: Props) {
                 <ul className="flex flex-col gap-1">
                   {legendItems(layer, zones[layer.id]).map((item) => (
                     <li key={item.label} className="flex items-center gap-2">
-                      <AreaSwatch color={item.color} dash={dashes[layer.id]} />
+                      <AreaSwatch
+                        color={item.color}
+                        dash={dashes[layer.id]}
+                        faint={item.coverage_status === 'not_observed'}
+                      />
                       <span>{item.label}</span>
                     </li>
                   ))}

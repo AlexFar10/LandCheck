@@ -9,8 +9,12 @@ import {
   legendItems,
   outlineDashes,
   zoneColor,
+  zoneLineOpacity,
+  zoneOpacity,
+  FILL_OPACITY,
+  NOT_OBSERVED_OPACITY,
 } from './legendStyle'
-import type { Layer, Zone } from './types'
+import type { CoverageStatus, Layer, Zone } from './types'
 
 function layer(id: string, extra: Partial<Layer> = {}): Layer {
   return {
@@ -35,7 +39,7 @@ function layer(id: string, extra: Partial<Layer> = {}): Layer {
   }
 }
 
-function zone(classification: string | null): Zone {
+function zone(classification: string | null, coverage_status: CoverageStatus = 'observed'): Zone {
   return {
     type: 'Feature',
     id: `z-${classification}`,
@@ -49,7 +53,7 @@ function zone(classification: string | null): Zone {
       observation_date: '2024-09-15',
       source_name: 'Source',
       source_url: 'https://example.org',
-      coverage_status: 'observed',
+      coverage_status,
       method_version: 'test-0',
       dataset_version: 'v1',
       sample: false,
@@ -148,3 +152,60 @@ describe('sourceKind', () => {
     expect(sourceKind({ method_version: 'egms-cells-0.1', sample: false })).toBe('analysis')
   })
 })
+
+describe('legend entries with a coverage_status (#76)', () => {
+  const water = { label: 'Water mapped in the cell', color: '#0e7490', coverage_status: 'observed' as const }
+  const noWater = { label: 'In the scene, no water mapped', color: '#64748b', coverage_status: 'not_observed' as const }
+  const s1 = layer('s1', { legend: [water, noWater], method_version: 's1-flood-0.1+cells-0.1' })
+
+  it('colours zones without a class by their status', () => {
+    expect(zoneColor(s1)).toEqual([
+      'match',
+      ['get', 'coverage_status'],
+      'observed',
+      '#0e7490',
+      'not_observed',
+      '#64748b',
+      UNCLASSIFIED_COLOR,
+    ])
+  })
+
+  it('uses the class when a zone has one, and the status when it does not', () => {
+    const mixed = layer('mixed', { legend: [{ label: 'Mapped as flooded', color: '#1d4ed8' }, water] })
+    expect(zoneColor(mixed)).toEqual([
+      'case',
+      ['==', ['get', 'classification'], null],
+      ['match', ['get', 'coverage_status'], 'observed', '#0e7490', UNCLASSIFIED_COLOR],
+      ['match', ['get', 'classification'], 'Mapped as flooded', '#1d4ed8', UNCLASSIFIED_COLOR],
+    ])
+  })
+
+  it('names every status on the map and adds "Not classified" only for zones no entry covers', () => {
+    expect(legendItems(s1, [zone(null), zone(null, 'not_observed')])).toEqual([water, noWater])
+    const onlyWater = layer('only', { legend: [water] })
+    expect(legendItems(onlyWater, [zone(null), zone(null, 'not_observed')])).toEqual([
+      water,
+      { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR },
+    ])
+    expect(legendItems(s1, [zone('Unexpected class')])).toContainEqual({
+      label: NOT_CLASSIFIED,
+      color: UNCLASSIFIED_COLOR,
+    })
+  })
+
+  it('draws not_observed zones faintly and without an outline', () => {
+    expect(zoneOpacity).toEqual([
+      'case',
+      ['==', ['get', 'coverage_status'], 'not_observed'],
+      NOT_OBSERVED_OPACITY,
+      FILL_OPACITY,
+    ])
+    expect(zoneLineOpacity).toEqual(['case', ['==', ['get', 'coverage_status'], 'not_observed'], 0, 1])
+    expect(NOT_OBSERVED_OPACITY).toBeLessThan(FILL_OPACITY)
+  })
+
+  it('leaves legends without statuses as they were', () => {
+    expect(zoneColor(layer('cems'))).toBe('#1d4ed8')
+  })
+})
+

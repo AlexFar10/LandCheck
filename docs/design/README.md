@@ -19,3 +19,5 @@
 | `05-methodology-1440.jpg` | The methodology dialog |
 | `06-flood-zone-selected-1366.jpg` | A flood zone selected, 1366 × 768 |
 | `07-tablet-portrait.jpg` | Tablet in portrait, 800 × 1280, with the panels stacked |
+| `12-s1-cells-by-status-1440.jpg` | Sentinel-1 cells coloured by coverage status (#76): water mapped, and faint cells where no water was mapped. Taken with a scratch copy of `pechea-s1-flood/v1` whose manifest legend had the new entries |
+| `13-s1-water-cell-selected-1440.jpg` | The same, with a cell with water selected |

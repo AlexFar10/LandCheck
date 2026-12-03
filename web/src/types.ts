@@ -10,9 +10,12 @@ export interface Health {
   sample: boolean | null
 }
 
+/** docs/LAYER_FORMAT.md, "Legend". Without coverage_status, an entry names a source class.
+ * With it, it colours the zones that have no classification and that status. */
 export interface LegendEntry {
   label: string
   color: string
+  coverage_status?: 'observed' | 'not_observed'
 }
 
 export interface Layer {

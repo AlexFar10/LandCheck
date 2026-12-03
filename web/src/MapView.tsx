@@ -5,7 +5,15 @@ import type { FeatureCollection } from 'geojson'
 import './maplibre-worker'
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
 import { escapeHtml } from './format'
-import { COVERAGE_COLOR, COVERAGE_DASH, OUTLINE_WIDTH, outlineDashes, zoneColor } from './legendStyle'
+import {
+  COVERAGE_COLOR,
+  COVERAGE_DASH,
+  OUTLINE_WIDTH,
+  outlineDashes,
+  zoneColor,
+  zoneLineOpacity,
+  zoneOpacity,
+} from './legendStyle'
 import type { Layer, Zone } from './types'
 
 const SELECTED_COLOR = '#111827'
@@ -145,7 +153,8 @@ export function MapView({
             id: `${zonesId}-fill`,
             type: 'fill',
             source: zonesId,
-            paint: { 'fill-color': color, 'fill-opacity': 0.35 },
+            // No antialiasing, so neighbouring grid cells leave no seams. Outlines are a separate layer.
+            paint: { 'fill-color': color, 'fill-opacity': zoneOpacity, 'fill-antialias': false },
           })
           instance.addLayer({
             id: `${zonesId}-line`,
@@ -154,6 +163,7 @@ export function MapView({
             paint: {
               'line-color': color,
               'line-width': OUTLINE_WIDTH,
+              'line-opacity': zoneLineOpacity,
               ...(dash ? { 'line-dasharray': dash } : {}),
             },
           })

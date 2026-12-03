@@ -1,11 +1,26 @@
-import { COVERAGE_COLOR, COVERAGE_DASH, OUTLINE_WIDTH } from '@/legendStyle'
+import {
+  COVERAGE_COLOR,
+  COVERAGE_DASH,
+  FILL_OPACITY,
+  NOT_OBSERVED_OPACITY,
+  OUTLINE_WIDTH,
+} from '@/legendStyle'
 
 // The map draws dashes in line widths. The swatches use the same line width, so the same pattern.
 const svgDash = (dash: number[] | null) =>
   dash ? dash.map((length) => length * OUTLINE_WIDTH).join(' ') : undefined
 
-/** A filled area with the layer's outline, as the map draws its zones. */
-export function AreaSwatch({ color, dash }: { color: string; dash: number[] | null }) {
+/** A filled area with the layer's outline, as the map draws its zones. `faint` matches how
+ * the map draws not_observed zones: a light fill and no outline. */
+export function AreaSwatch({
+  color,
+  dash,
+  faint = false,
+}: {
+  color: string
+  dash: number[] | null
+  faint?: boolean
+}) {
   return (
     <svg className="swatch shrink-0" width="28" height="16" aria-hidden="true">
       <rect
@@ -14,10 +29,10 @@ export function AreaSwatch({ color, dash }: { color: string; dash: number[] | nu
         width="26"
         height="14"
         fill={color}
-        fillOpacity={0.35}
-        stroke={color}
+        fillOpacity={faint ? NOT_OBSERVED_OPACITY : FILL_OPACITY}
+        stroke={faint ? 'none' : color}
         strokeWidth={OUTLINE_WIDTH}
-        strokeDasharray={svgDash(dash)}
+        strokeDasharray={faint ? undefined : svgDash(dash)}
       />
     </svg>
   )

@@ -6,7 +6,16 @@ The shared layer format these models define is documented in docs/LAYER_FORMAT.m
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 HazardType = Literal["flood_history", "flood_hazard_zone", "ground_stability", "land_use"]
 # Coverage semantics, PRD Section 8.2. A stored zone is only ever observed or not_observed:
@@ -25,8 +34,25 @@ class Strict(BaseModel):
 
 
 class LegendEntry(Strict):
+    """One colour on the map (docs/LAYER_FORMAT.md, "Legend").
+
+    An entry without `coverage_status` names a source class: zones whose `classification`
+    equals its label take its colour. An entry with `coverage_status` colours the zones that
+    have no classification and that status, e.g. "Water mapped in the cell" for observed cells
+    of a detection grid layer.
+    """
+
     label: str
     color: str
+    coverage_status: StoredCoverageStatus | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_missing_status(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Entries for a source class keep their {label, color} shape in manifests and the API.
+        data = handler(self)
+        if data.get("coverage_status") is None:
+            data.pop("coverage_status", None)
+        return data
 
 
 class LayerMeta(Strict):
@@ -49,6 +75,14 @@ class LayerMeta(Strict):
     method_version: str | None = None
     # Grid layers name their grid (config/grid.yaml). Null for source polygon layers.
     grid_id: str | None = None
+
+    @field_validator("legend")
+    @classmethod
+    def _one_entry_per_status(cls, legend: list[LegendEntry]) -> list[LegendEntry]:
+        statuses = [entry.coverage_status for entry in legend if entry.coverage_status]
+        if len(statuses) != len(set(statuses)):
+            raise ValueError("a legend has at most one entry per coverage_status")
+        return legend
 
     # Integrity, checked on load (PRD 7.5 step 8, 12.7 checksum failure).
     feature_count: int = Field(ge=0)

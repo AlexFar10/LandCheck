@@ -97,4 +97,27 @@ describe('Legend', () => {
     expect(text).not.toMatch(/low risk/i)
     expect(text.replace(COVERAGE_LEGEND, '')).not.toMatch(/safe/i)
   })
+
+  it('shows a not_observed entry faint and without an outline, as the map draws it', () => {
+    const s1: Layer = {
+      ...base,
+      id: 's1',
+      title: 'Flood extent, Land Check Sentinel-1',
+      default_visible: true,
+      legend: [
+        { label: 'Water mapped in the cell', color: '#0e7490', coverage_status: 'observed' },
+        { label: 'In the scene, no water mapped', color: '#64748b', coverage_status: 'not_observed' },
+      ],
+    }
+    render(<Legend layers={[s1]} visible={{ s1: true }} zones={{}} />)
+    const legend = screen.getByRole('group')
+    expect(within(legend).getByText('Water mapped in the cell')).toBeInTheDocument()
+    expect(within(legend).getByText('In the scene, no water mapped')).toBeInTheDocument()
+    const [water, noWater] = document.querySelectorAll('.legend rect')
+    expect(water.getAttribute('stroke')).toBe('#0e7490')
+    expect(noWater.getAttribute('stroke')).toBe('none')
+    expect(Number(noWater.getAttribute('fill-opacity'))).toBeLessThan(
+      Number(water.getAttribute('fill-opacity')),
+    )
+  })
 })

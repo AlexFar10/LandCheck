@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { InfoIcon, LogOutIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NEW_TAB_NOTE_ID } from '@/components/ExternalLink'
@@ -129,10 +129,27 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     let cancelled = false
     // The layer list drives the panel. Its failure is the error the user sees.
     getLayers()
-      .then((response) => {
+      .then(async (response) => {
         if (cancelled) return
         setLayers(response.layers)
         setVisible(Object.fromEntries(response.layers.map((layer) => [layer.id, layer.default_visible])))
+        // One request per layer, all at the same time.
+        const results = await Promise.allSettled(
+          response.layers.map((layer) => getZones(bboxOf(layer.coverage), layer.id)),
+        )
+        if (cancelled) return
+        // A lost session goes back to the sign-in screen, instead of marking layers as failed.
+        if (results.some((result) => result.status === 'rejected' && onAuthError(result.reason))) return
+        // One broken layer must not hide the others. It shows as not assessed.
+        const loaded: Record<string, Zone[]> = {}
+        const broken: Record<string, boolean> = {}
+        response.layers.forEach((layer, i) => {
+          const result = results[i]
+          if (result.status === 'fulfilled') loaded[layer.id] = result.value.features
+          else broken[layer.id] = true
+        })
+        setZones(loaded)
+        setFailed(broken)
       })
       .catch((err: unknown) => {
         if (cancelled || onAuthError(err)) return
@@ -148,32 +165,6 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       cancelled = true
     }
   }, [onAuthError])
-
-  // A layer's zones are requested the first time it is switched on, so a large hidden layer,
-  // such as a grid of thousands of cells, costs nothing until someone asks for it.
-  const requested = useRef(new Set<string>())
-  const mounted = useRef(true)
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-  useEffect(() => {
-    for (const layer of layers ?? []) {
-      if (!visible[layer.id] || requested.current.has(layer.id)) continue
-      requested.current.add(layer.id)
-      getZones(bboxOf(layer.coverage), layer.id)
-        .then((response) => {
-          if (mounted.current) setZones((prev) => ({ ...prev, [layer.id]: response.features }))
-        })
-        .catch((err: unknown) => {
-          if (!mounted.current || onAuthError(err)) return
-          // One broken layer must not hide the others. It shows as not assessed.
-          setFailed((prev) => ({ ...prev, [layer.id]: true }))
-        })
-    }
-  }, [layers, visible, onAuthError])
 
   useEffect(() => {
     if (selection === null) return

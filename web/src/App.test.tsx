@@ -341,35 +341,6 @@ describe('App', () => {
     expect(section).toHaveTextContent('This layer has not been assessed here.')
   })
 
-  it('requests the zones of a hidden layer only when it is first switched on', async () => {
-    const hidden = {
-      ...layersBody.layers[0],
-      id: 'sample_hidden_v0',
-      title: 'SAMPLE DATA: hidden layer (not real)',
-      default_visible: false,
-    }
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.endsWith('/api/v1/layers')) return json({ layers: [layersBody.layers[0], hidden] })
-      if (url.includes('/api/v1/zones?')) return json({ type: 'FeatureCollection', coverage: [], features: [] })
-      return json({}, 404)
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const layerCalls = (id: string) =>
-      fetchMock.mock.calls.filter(([url]) => String(url).includes(`layer=${id}`))
-
-    render(<App />)
-    const box = await screen.findByRole('checkbox', { name: hidden.title })
-    await vi.waitFor(() => expect(layerCalls('sample_flood_history_v0')).toHaveLength(1))
-    expect(layerCalls('sample_hidden_v0')).toHaveLength(0)
-
-    fireEvent.click(box)
-    await vi.waitFor(() => expect(layerCalls('sample_hidden_v0')).toHaveLength(1))
-    fireEvent.click(box)
-    fireEvent.click(box)
-    expect(layerCalls('sample_hidden_v0')).toHaveLength(1)
-  })
-
   it('does not ask to switch on a layer when the layer list could not be loaded', async () => {
     vi.stubGlobal(
       'fetch',

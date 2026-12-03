@@ -879,7 +879,10 @@ Built in #73 (`landcheck/api/auth.py`, `landcheck/api/accounts.py`), not yet in 
 - A known Google account is signed in. A new one is kept in a signed cookie limited to `/auth` and 10 minutes, and the app asks for an invite code (`?signin=needs_invite`). A Google sign-in for an email that already has a password account is refused (`?signin=email_taken`), because password accounts are not email-verified.
 - The callback sends the browser back to the app, with `?signin=failed`, `cancelled`, `needs_invite` or `email_taken` when it did not create a session. The app shows the matching message or step once (Screen 4).
 - The **session** is a signed cookie that is `HttpOnly`, `Secure` and `SameSite=Lax`, lasts 12 hours, and holds only the account id and expiry. The account is looked up on every request, so removing it ends its sessions. Account ids are never reused. Google tokens are not stored.
-- The sign-in POST routes take JSON only. Five failed logins per email, or twenty failed invite codes overall, within 15 minutes get 429. The limits are kept in memory.
+- The sign-in POST routes take JSON only. Five failed logins per email, or twenty failed invite codes overall, within 15 minutes get 429.
+- The limits are kept in memory, so they reset on a restart and only hold in one process. The API runs with one worker (`landcheck/api/__main__.py` sets it, whatever `WEB_CONCURRENCY` says).
+- There is no password reset. The recovery path is `python -m landcheck.api.accounts remove EMAIL`, then a new invite code, so the person creates the account again.
+- Signing out clears the cookie in that browser only. A copied session cookie stays valid until it expires (12 hours) or the account is removed. Changing `LANDCHECK_SESSION_SECRET` ends every session.
 - `/health`, `/auth/config` and the sign-in routes stay public. Every other `/api/v1` route returns 401 without a session.
 - The app refuses to start if a sign-in variable from Section 11.5 is missing or invalid, and names the variable, never its value.
 - Sign-in needs the app and the API on one origin, as in production or through the Vite dev proxy.
@@ -1408,6 +1411,8 @@ Store the sample IDs and results in `docs/validation/`.
 | Secret or infrastructure detail is published | Low | High | Public-repo rules, PR review | Everyone |
 | Multiple dates are misread as a precise trend | Medium | Medium | Label dates and sensors, add limitations | Raul |
 | The redesign lands late or drops a state | Medium | High | Keep every state and test in LC-35, merge before the December 8 pause, otherwise demo the current UI | Raul |
+| Someone locks a teammate out by sending five wrong passwords for their email (Section 12.8) | Low | Low | Accepted for the demo. The lock lasts 15 minutes, or until a restart | Raul |
+| A copied session cookie keeps working after sign-out, until it expires or the account is removed (Section 12.8) | Low | Medium | Accepted for the demo. Remove the account, or change `LANDCHECK_SESSION_SECRET` to end every session | Raul |
 | Sign-in fails on demo day (accounts volume missing, Google unreachable, wrong redirect URI) | Medium | High | Create the demo account and test sign-in on the deployed domain before December 8. Use email and password for the demo, which needs no Google, and fall back to `LANDCHECK_AUTH=off` | Raul |
 
 ---
@@ -1451,7 +1456,7 @@ Store the sample IDs and results in `docs/validation/`.
 | 4:00 | Click a grid cell. If built, search an address and print the evidence | "This describes the area around the point. It is not a finding about one property." |
 | 4:30 | Show the disclaimer and close | "Land Check speeds up screening and shows its evidence. It does not replace an inspection or an underwriting decision." |
 
-The demo runs with sign-in on (D-16). Sign in with the demo account before the session starts.
+The demo runs with sign-in on (D-16). Before recording, create the accounts needed from fresh invite codes, and sign in with the demo account before the session starts.
 
 **Fallback order:** deployed app, then local app with cached data, then recording or screenshots.
 

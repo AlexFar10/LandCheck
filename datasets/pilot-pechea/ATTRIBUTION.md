@@ -12,6 +12,16 @@ Contains modified Copernicus Service information [2024]. Changes by Land Check: 
 
 Terms: https://mapping.emergency.copernicus.eu/terms-and-conditions/
 
+## Land Check Sentinel-1 flood extent, 14 September 2024 (`v2/layers/flood_s1_pechea_20240914.geojson`)
+
+Land Check processing of Copernicus Sentinel-1 data (© European Union, ESA), accessed through Google Earth Engine. Permanent water removed with JRC Global Surface Water v1.5 (© European Commission JRC), credited in full in the JRC section below.
+
+Contains modified Copernicus Sentinel data [2024].
+
+Scenes: `S1A_IW_GRDH_1SDV_20240902T042150_20240902T042215_055481_06C4C3_060D` (before) and `S1A_IW_GRDH_1SDV_20240914T042150_20240914T042215_055656_06CBAD_DE46` (event).
+
+Changes by Land Check: VV band only, cut to the Pechea area, Lee speckle filter, water mapped by change detection against 2 September 2024 (event below -18 dB and a drop of at least 3 dB), permanent water (JRC occurrence of 50% or more) and patches under 0.5 ha removed, then the share of water per 200 m grid cell computed, with cells under 50% valid radar data left out. Method and unvalidated thresholds: `docs/S1_FLOOD_METHOD.md`.
+
 ## EGMS Ortho ground motion, 2020-2025 (`ground/`, `v2/`)
 
 Generated using European Union's Copernicus Land Monitoring Service information; https://doi.org/10.2909/4a14a29b-7db7-40e4-81ad-df3aa8dfbc6f (vertical) and https://doi.org/10.2909/4778163b-23bb-4403-af70-7accbc56e7d3 (east-west).

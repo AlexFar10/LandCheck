@@ -64,8 +64,8 @@ python -m landcheck.processing.s1_compare \
    checked against the polygon areas. Polygons are written in WGS84.
 
 Output: `s1_flood_mask_2024-09-14.tif` (1 water, 0 dry, 255 no data),
-`s1_flood_extent_2024-09-14.geojson` (WGS84 polygons, a plain file, **not yet in the shared layer
-format**: that is issue #26) and `s1_flood_report.json` (parameters, input SHA-256, area after each
+`s1_flood_extent_2024-09-14.geojson` (WGS84 polygons, a plain working file, not served by the API;
+the served layer is built from the mask, Section 5) and `s1_flood_report.json` (parameters, input SHA-256, area after each
 step, sensitivity table). Otsu on the filtered event image is reported as a diagnostic only.
 
 Not done: terrain filters (`max_slope_deg`, `max_hand_m` in the config are not used), vegetation
@@ -114,3 +114,55 @@ sensor, as a check), add slope and HAND filters, look at the VH band.
   water (PRD 8.3). One image is one moment, not the flood peak.
 - A pixel with no water in this map is **not observed as dry**: it is "not mapped", never "safe".
 - No result here may be shown to users as a risk level (AGENTS.md rule 3).
+
+## 5. The layer in the pilot dataset (issue #26)
+
+Code: `landcheck/ingest/s1_cells.py`. Tests: `tests/test_s1_cells.py`. It reads the mask and the
+report of Section 2 and writes a dataset folder in the shared format (`docs/LAYER_FORMAT.md`):
+
+```bash
+python -m landcheck.ingest.s1_cells \
+  --mask   data/s1_flood/s1_flood_mask_2024-09-14.tif \
+  --report data/s1_flood/s1_flood_report.json \
+  --out    datasets/pechea-s1-flood/v1
+```
+
+Layer `flood_s1_pechea_20240914`, hazard type `flood_history`, not visible by default. The CEMS
+layers stay the default: this one is for comparing with them. The API serves one dataset folder,
+so merge this dataset with the CEMS one (`landcheck.ingest.merge_datasets`, issue #65).
+
+**How the mask becomes cells (200 m grid, `galati-utm35n-200m-v1`):**
+
+- The **footprint** is the set of mask pixels that are not nodata (255): inside the scene and with
+  data in both scenes. The coverage of the layer is the union of the cells that pass the next step,
+  so a click outside it returns `no_coverage`.
+- A cell needs at least 50% valid pixels (`min_valid_share`). Thinner cells are left out, never
+  written as dry.
+- Cell with water: `observed`, `measurement` = water pixels / valid pixels in %, `unit` `%`.
+- Cell with valid data and no water: `not_observed`, no measurement.
+- `classification` is always null. No Low, Medium or High is given, because the thresholds are
+  unvalidated.
+
+The manifest records both scene IDs and their SHA-256, the method version (`s1-flood-0.1+cells-0.1`),
+the thresholds version and status, all parameters, the SHA-256 of the mask and the report, the
+cell counts and `output_sha256` of the layer file. The ingest stops if the mask and the report do
+not come from the same run (water area differs) or if the pixels do not line up with the grid.
+
+Running it again on the same mask and report gives byte-identical layer and coverage files. Only
+`created_at` in the manifest changes, as in the other ingests.
+
+**For the analyst.** This is Land Check's own flood map for the 13-14 September 2024 Pechea
+flood, from one Sentinel-1 radar scene of 14 September 2024 (04:21 UTC) compared with 2 September.
+Each cell shows what share of its valid radar area was mapped as water. Read it as "radar saw
+water here on that morning", not as a flood depth, a flood extent for insurance, or a risk level.
+Limits:
+
+- The thresholds are unvalidated. The area changes from about 330 ha to about 1,080 ha with them
+  (Section 3), so do not quote a total area.
+- Our map found 58% of the CEMS First Estimate area, and CEMS is made from the same scene, so the
+  match is not independent proof.
+- "Not observed" means radar looked and mapped no water. It is not "safe": radar can miss flooded
+  vegetation, water between buildings and shallow water.
+- One image is one moment, not the flood peak. A cell with a small value may only touch the
+  edge of the flooded area.
+- Cells without enough valid data are absent and show as no coverage.

@@ -207,9 +207,14 @@ def test_with_sign_in_off_the_api_is_public_and_the_auth_routes_do_not_exist(met
     client = TestClient(create_app(Settings(_env_file=None, dataset_dir=None, cors_origins="")))
     assert client.get("/api/v1/layers").status_code == 200
     response = client.request(method, path)
-    # A POST gets 405 instead of 404: the app's page route answers GET on any path.
-    expected = (404, "NOT_FOUND") if method == "GET" else (405, "METHOD_NOT_ALLOWED")
-    assert_error(response, *expected)
+    if method == "GET":
+        assert_error(response, 404, "NOT_FOUND")
+    else:
+        # 405 when web/dist is built: the app's page route then answers GET on any path.
+        assert (response.status_code, response.json()["error"]["code"]) in {
+            (404, "NOT_FOUND"),
+            (405, "METHOD_NOT_ALLOWED"),
+        }
 
 
 # Without a session

@@ -131,9 +131,12 @@ GET /health
 GET /api/v1/layers
 GET /api/v1/zones?bbox=west,south,east,north
 GET /api/v1/zones/{id}
+GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt
 ```
 
 With `LANDCHECK_AUTH=on`, every `/api/v1` route needs a signed-in account. Accounts live in an SQLite file, with passwords stored only as bcrypt hashes, and creating one needs an invite code derived from `LANDCHECK_INVITE_SEED`. The routes are `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/config`, `GET /api/v1/me`, and with a Google client `/auth/google/login`, `/auth/google/callback` and `POST /auth/google/complete` (PRD Section 12.8, `landcheck/api/auth.py`, `landcheck/api/accounts.py`). `/health` stays public. Sign-in is `off` by default, and CI and the offline demo run with it off.
+
+The map draws zones from the vector tiles (PRD 12.9), which carry only `zone_id`, `coverage_status`, `classification` and `measurement`. The full evidence always comes from `/api/v1/zones/{id}`.
 
 Zone fields: `id`, `geometry`, `hazard_type`, `classification`, `measurement`, `unit`, `observation_date`, `source_name`, `source_url`, `coverage_status`, `method_version`. `classification`, `measurement` and `unit` are nullable. Render null as "Not available," never as `0`.
 

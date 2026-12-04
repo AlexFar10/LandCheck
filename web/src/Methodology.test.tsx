@@ -22,6 +22,12 @@ const layer: Layer = {
   method_version: 'test-0',
   dataset_version: 'v0',
   sample: true,
+  tiles: {
+    url: '/api/v1/tiles/test_layer/{z}/{x}/{y}.mvt',
+    source_layer: 'test_layer',
+    minzoom: 8,
+    maxzoom: 14,
+  },
 }
 
 const openDialog = () => {

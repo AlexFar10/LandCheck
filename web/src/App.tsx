@@ -8,7 +8,6 @@ import {
   getHealth,
   getLayers,
   getMe,
-  getZones,
   getZone,
   getZonesAt,
   signOut,
@@ -22,8 +21,7 @@ import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
 import { DISCLAIMER } from './copy'
-import type { Evidence, Health, Layer, Selection, Zone } from './types'
-import { bboxOf } from './geo'
+import type { Evidence, Health, Layer, Selection } from './types'
 import { displayValue } from './format'
 
 function sameSelection(a: Selection | null, b: Selection | null): boolean {
@@ -125,9 +123,11 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [health, setHealth] = useState<Health | null>(null)
   const [layers, setLayers] = useState<Layer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [zones, setZones] = useState<Record<string, Zone[]>>({})
   const [visible, setVisible] = useState<Record<string, boolean>>({})
   const [failed, setFailed] = useState<Record<string, boolean>>({})
+  const [loading, setLoading] = useState<Record<string, boolean>>({})
+  // Layers whose loaded tiles hold a zone drawn grey, so the legend can name that grey.
+  const [unclassified, setUnclassified] = useState<Record<string, boolean>>({})
   const [selection, setSelection] = useState<Selection | null>(null)
   const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
   const [retryCount, setRetryCount] = useState(0)
@@ -136,27 +136,11 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     let cancelled = false
     // The layer list drives the panel. Its failure is the error the user sees.
     getLayers()
-      .then(async (response) => {
+      .then((response) => {
         if (cancelled) return
+        // The zones themselves come as vector tiles, which the map loads for the area on screen.
         setLayers(response.layers)
         setVisible(Object.fromEntries(response.layers.map((layer) => [layer.id, layer.default_visible])))
-        // One request per layer, all at the same time.
-        const results = await Promise.allSettled(
-          response.layers.map((layer) => getZones(bboxOf(layer.coverage), layer.id)),
-        )
-        if (cancelled) return
-        // A lost session goes back to the sign-in screen, instead of marking layers as failed.
-        if (results.some((result) => result.status === 'rejected' && onAuthError(result.reason))) return
-        // One broken layer must not hide the others. It shows as not assessed.
-        const loaded: Record<string, Zone[]> = {}
-        const broken: Record<string, boolean> = {}
-        response.layers.forEach((layer, i) => {
-          const result = results[i]
-          if (result.status === 'fulfilled') loaded[layer.id] = result.value.features
-          else broken[layer.id] = true
-        })
-        setZones(loaded)
-        setFailed(broken)
       })
       .catch((err: unknown) => {
         if (cancelled || onAuthError(err)) return
@@ -215,7 +199,26 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   // Sets the state the checkbox asks for instead of flipping it, so a repeated event is harmless.
   const setLayerVisible = (id: string, show: boolean) => {
     setVisible((prev) => (prev[id] === show ? prev : { ...prev, [id]: show }))
-    if (!show && zones[id]?.some((zone) => String(zone.id) === selectedId)) setSelection(null)
+    if (!show && selection?.kind === 'zone' && selection.layerId === id) setSelection(null)
+  }
+
+  const setLayerLoading = (id: string, busy: boolean) => {
+    setLoading((prev) => (Boolean(prev[id]) === busy ? prev : { ...prev, [id]: busy }))
+  }
+
+  const loadingTitles = (layers ?? [])
+    .filter((layer) => visible[layer.id] && loading[layer.id] && !failed[layer.id])
+    .map((layer) => layer.title)
+
+  const setLayerUnclassified = (id: string, present: boolean) => {
+    setUnclassified((prev) => (Boolean(prev[id]) === present ? prev : { ...prev, [id]: present }))
+  }
+
+  // One broken layer must not hide the others. It shows as not assessed. A tile refused for a
+  // lost session goes back to the sign-in screen instead, like any other API request.
+  const markLayerFailed = (id: string, status?: number) => {
+    if (status === 401 && onAuthError(new ApiError(401, 'UNAUTHENTICATED', 'Sign in again.'))) return
+    setFailed((prev) => (prev[id] ? prev : { ...prev, [id]: true }))
   }
 
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
@@ -270,6 +273,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             error={error}
             visible={visible}
             failed={failed}
+            loading={loading}
             onToggle={setLayerVisible}
           />
         </div>
@@ -279,12 +283,15 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         >
           <MapView
             layers={layers ?? []}
-            zones={zones}
             visible={visible}
             selectedId={selectedId}
             point={selection?.kind === 'point' ? selection : null}
-            onSelect={(id) => select(id === null ? null : { kind: 'zone', id })}
+            onSelect={(id, layerId) => select({ kind: 'zone', id, layerId })}
             onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
+            onLayerError={markLayerFailed}
+            onLayerLoading={setLayerLoading}
+            loadingTitles={loadingTitles}
+            onUnclassified={setLayerUnclassified}
           />
           {isSample && (
             // The layer panel announces sample data. This only marks the map.
@@ -295,7 +302,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             </div>
           )}
           <div className="absolute top-3 left-3 z-10 max-h-full">
-            <Legend layers={layers ?? []} visible={visible} zones={zones} />
+            <Legend layers={layers ?? []} visible={visible} unclassified={unclassified} />
           </div>
         </main>
         <div className="min-h-0 border-l max-[900px]:order-2 max-[900px]:border-t max-[900px]:border-l-0">

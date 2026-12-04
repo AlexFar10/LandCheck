@@ -8,8 +8,8 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 
 | Item | State |
 |---|---|
-| Live site | Old "under construction" page |
-| Last deployment | Failed because the build could not resolve DNS while downloading Python |
+| Live site | Old "under construction" page until the first production release on December 5 (Step 7) |
+| Staging | Runs the real app from `dev`, and `/health` passes. The old DNS failure in builds no longer reproduces ([#6](https://github.com/AlexFar10/LandCheck/issues/6), closed December 2) |
 | Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using the packaged pilot dataset |
 | Auto-deploy | On for `main`, so every push to `main` starts a deployment |
 | CI | GitHub Actions passes on `dev`, including the container build. Coolify has not run it yet. The VPS agent's steps are in [`VPS_AGENT_TASK.md`](VPS_AGENT_TASK.md) |
@@ -37,12 +37,12 @@ Lint and tests also run **inside the Docker build**, so their results appear in 
 | Step | Task | Owner | Due |
 |---|---|---|---|
 | 1 | Stabilize the server and repository | Bianca, server admin | Nov 23 |
-| 2 | Fix Docker DNS on the server | Ceca, server admin | Nov 24 |
-| 3 | Replace the interim app stage with the API and frontend | Ceca | Nov 25 |
-| 4 | Test the container locally | Ceca | Nov 25 |
-| 5 | Configure Coolify | Ceca, server admin | Nov 25 |
-| 6 | Create staging from `dev` | Ceca | Nov 26 |
-| 7 | First production release | Bianca, Ceca | Nov 28 |
+| 2 | Fix Docker DNS on the server | Raul, server admin | Nov 24 |
+| 3 | Replace the interim app stage with the API and frontend | Raul | Nov 25 |
+| 4 | Test the container locally | Raul | Nov 25 |
+| 5 | Configure Coolify | Raul, server admin | Nov 25 |
+| 6 | Create staging from `dev` | Raul | Nov 26 |
+| 7 | First production release, through the promotion job in [#47](https://github.com/AlexFar10/LandCheck/pull/47) (Bianca reviews) | Raul | Dec 5 |
 | 8 | Set up HTTPS and harden the server | Server admin | Nov 28 |
 | 9 | Freeze and rehearse | Whole team | Dec 10 |
 

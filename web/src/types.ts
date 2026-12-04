@@ -15,6 +15,14 @@ export interface LegendEntry {
   color: string
 }
 
+/** Where the map gets a layer's vector tiles (PRD 12.9). */
+export interface TileSource {
+  url: string
+  source_layer: string
+  minzoom: number
+  maxzoom: number
+}
+
 export interface Layer {
   id: string
   title: string
@@ -33,6 +41,7 @@ export interface Layer {
   method_version: string
   dataset_version: string
   sample: boolean
+  tiles: TileSource
 }
 
 export interface LayersResponse {
@@ -84,4 +93,6 @@ export type Evidence =
   | { status: 'error' }
 
 /** What the user clicked: a mapped zone, or a place with no zone under it. */
-export type Selection = { kind: 'zone'; id: string } | { kind: 'point'; lng: number; lat: number }
+export type Selection =
+  | { kind: 'zone'; id: string; layerId: string }
+  | { kind: 'point'; lng: number; lat: number }

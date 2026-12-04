@@ -4,8 +4,19 @@ import App from './App'
 import { DISCLAIMER } from './copy'
 import { SIGN_IN_MESSAGES } from './signInReason'
 
-// MapLibre needs WebGL, which jsdom lacks.
-vi.mock('./MapView', () => ({ MapView: () => <div data-testid="map" /> }))
+// MapLibre needs WebGL, which jsdom lacks. The stand-in can fail a tile as the real map reports it.
+vi.mock('./MapView', () => ({
+  MapView: ({ onLayerError }: { onLayerError: (layerId: string, status?: number) => void }) => (
+    <div data-testid="map">
+      <button type="button" onClick={() => onLayerError('layer', 401)}>
+        Tile refused
+      </button>
+      <button type="button" onClick={() => onLayerError('layer', 500)}>
+        Tile failed
+      </button>
+    </div>
+  ),
+}))
 
 const ACCOUNT = { email: 'analyst@example.com', name: 'Test Analyst' }
 
@@ -243,6 +254,22 @@ describe('Sign-in (PRD 12.8, Screen 4)', () => {
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent(SIGN_IN_MESSAGES.expired)
     expect(screen.getByRole('form', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('goes back to the sign-in screen when a map tile is refused for a lost session', async () => {
+    api({ me: () => json(ACCOUNT) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Tile refused' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(SIGN_IN_MESSAGES.expired)
+    expect(screen.getByRole('form', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('stays signed in when a map tile fails for another reason', async () => {
+    api({ me: () => json(ACCOUNT) })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Tile failed' }))
+    expect(screen.queryByRole('form', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('map')).toBeInTheDocument()
   })
 
   it('shows no account and no sign-out when sign-in is off', async () => {

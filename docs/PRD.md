@@ -4,8 +4,8 @@
 |---|---|
 | **Product** | Land Check, a map-first geographic hazard screening tool for insurance agencies |
 | **Delivery target** | ROSPIN demonstration, December 11, 2026 |
-| **Version** | 1.0 draft |
-| **Date** | November 23, 2026 |
+| **Version** | 1.2 draft |
+| **Date** | November 28, 2026 |
 | **Requirements owner** | Raul |
 | **Required reviewer** | Ceca |
 | **Team** | Raul, Ceca, Bianca, Alexandra, Emilia, Stefana, Alexandru |
@@ -17,7 +17,7 @@ This document was drafted with AI assistance from the team's addendum, the resea
 
 | Label | Meaning |
 |---|---|
-| **Verified** | Checked directly on November 23, 2026. Appendix B records how. |
+| **Verified** | Checked directly on November 23, 2026, or the date given in Appendix B, which records how. |
 | **Proposed** | A recommendation the team can change. |
 | **Needs confirmation** | Unknown or unverified. Do not build on it as fact. |
 
@@ -55,7 +55,7 @@ This document was drafted with AI assistance from the team's addendum, the resea
 
 An insurance analyst often needs a quick answer before inspecting a property or reviewing a portfolio: **which documented hazards may be relevant here, and what is the evidence?** That evidence is scattered across satellite products, emergency maps and government documents.
 
-Land Check puts it on one map. For the December 11 demo, an analyst opens the app, sees one pilot zone in Romania, turns on a real flood layer, clicks a mapped area, and reads what was observed, when, by which source, what it means and what it does not mean.
+Land Check puts it on one map. For the December 11 demo, an analyst opens the Copernicus EMS flood extent for the September 2024 Pechea event and clicks a mapped area or a grid cell to see the source, observation date and limitations.
 
 The MVP makes four product commitments:
 
@@ -64,7 +64,7 @@ The MVP makes four product commitments:
 3. **Every value is traceable.** Each displayed value links to a source, a date and a dataset version.
 4. **The demo is deterministic.** Data is prepared offline, versioned and served from small REST responses. A click never starts satellite processing.
 
-**Pilot zone:** Pechea, Galați County, using Copernicus EMS activation EMSR758 (AOI03) from the September 2024 floods. It has three public flood-extent products from September 14, 15 and 17, 2024. Raul confirmed this choice on November 23 (Section 5).
+**Pilot region:** Galați County. Pechea (EMSR758 AOI03) is the primary area for flood mapping and conditional land use. Galați city is the area for the EGMS ground-motion layer, a must-have since December 2 (Section 5).
 
 ---
 
@@ -74,8 +74,8 @@ The MVP makes four product commitments:
 
 When sources disagree, use this order:
 
-1. [`Land_Check_PRD_Addendum_2_Week_MVP.md`](Land_Check_PRD_Addendum_2_Week_MVP.md): the authoritative delivery constraint for scope, team, dates, workflow and stack.
-2. This PRD: the addendum turned into buildable requirements.
+1. The addendum defines delivery constraints for scope, team, dates, workflow and stack. The [November 24 scope review](https://github.com/AlexFar10/LandCheck/issues/8) set the areas within the Galați County pilot. The [November 25 meeting](https://github.com/AlexFar10/LandCheck/issues/1) then made the Copernicus EMS polygons the required flood layer and Sentinel-1 optional. Where the two differ, November 25 applies.
+2. This PRD turns the [addendum](Land_Check_PRD_Addendum_2_Week_MVP.md) and review decisions into buildable requirements.
 3. [`deep-research-report.md`](deep-research-report.md): the reference for scientific method, data handling and validation, except where the addendum changes the product direction.
 4. [`README.md`](../README.md) and the code: the current implementation and module contract.
 
@@ -87,9 +87,9 @@ The original concept document (`Idea(1).docx`) is cited by the dossier but is no
 |---|---|---|---|
 | Product | Lower Olt EO Monitor for reservoirs and vegetation | Land Check for insurance hazard screening | **Land Check** |
 | Schedule | Five weeks | About two working weeks, demo December 11 | **Addendum dates** |
-| Geography | Ipotești, Drăgănești, Frunzaru | One small pilot zone | **One pilot zone** (Section 5) |
-| Primary hazard | Surface-water extent anomaly | Flood history and/or official flood-hazard zones | **Flood history** first |
-| Ground motion | Out of scope | Conditional | **Conditional** |
+| Geography | Ipotești, Drăgănești, Frunzaru | One small pilot zone | **Galați County pilot**, with a Pechea core and a Galați city ground-motion area (Section 5) |
+| Primary hazard | Surface-water extent anomaly | Flood history and/or official flood-hazard zones | **Pechea flood extent from Copernicus EMS EMSR758**. A team Sentinel-1 map is optional (P2) |
+| Ground motion | Out of scope | Conditional | **Must-have (M14)**, decided December 2 |
 | Insurance | Scoring excluded | Screening in scope, premiums and actuarial predictions excluded | **Screening only** |
 | Processing | Async analysis jobs | Offline, precomputed data | **Precomputed** |
 | Storage | PostGIS, Redis, S3, worker | GeoJSON first, PostGIS only if needed | **Versioned GeoJSON** |
@@ -112,6 +112,8 @@ Screening a location for geographic hazards currently means checking several unr
 
 **Demo audience: ROSPIN mentors and evaluators.** They will judge whether the product is real, scientifically honest and technically coherent.
 
+**Later user group.** Property buyers can use the evidence for early screening in a future release. The December 11 workflow is for insurance agencies.
+
 **Not a target user for the MVP:** a property owner seeking a safety certificate, an underwriter expecting an automated decision, or an engineer expecting a site survey.
 
 ### 3.3 Core job
@@ -122,7 +124,7 @@ Screening a location for geographic hazards currently means checking several unr
 
 | ID | Goal | How we will know |
 |---|---|---|
-| G1 | Show one real hazard layer for one pilot zone | The layer renders in the correct location and matches its source |
+| G1 | Show the Copernicus EMS flood extent for Pechea | It renders in the correct location and Copernicus EMS is cited as its source |
 | G2 | Make evidence readable | A first-time viewer can state the hazard, date, source and limitation from the panel |
 | G3 | Never present missing data as safety | All coverage states pass the tests in Section 18 |
 | G4 | Keep values traceable | Every displayed value maps to a source feature and dataset version |
@@ -139,7 +141,7 @@ The project does **not** set a model-accuracy target. No model is required, and 
 | ID | Capability |
 |---|---|
 | M1 | Interactive map opened on one pilot zone |
-| M2 | At least one **real** flood layer from a verified source |
+| M2 | Flood layer from the Copernicus EMS EMSR758 AOI03 polygons, with rain, slope and permanent-water context. The app cites Copernicus EMS as the source. Context never changes the flood result |
 | M3 | Layer toggles and a simple hazard legend |
 | M4 | Clickable mapped features |
 | M5 | Evidence panel with hazard type, observation date, source, coverage status, meaning and limitations |
@@ -150,21 +152,34 @@ The project does **not** set a model-accuracy target. No model is required, and 
 | M10 | Loading, empty and error states |
 | M11 | Attribution and limitations visible in the product |
 | M12 | Reproducible startup guide, stable `main` and a tested offline fallback |
+| M13 | Pilot area split into a grid of cells with stable IDs, served as zones in the existing zone format (Section 7.6) |
+| M14 | Ground movement from EGMS in Galați city, per grid cell. Was C3, made a must-have on December 2 ([#46](https://github.com/AlexFar10/LandCheck/pull/46)). Built in [#64](https://github.com/AlexFar10/LandCheck/pull/64), served through [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
 
 ### 4.2 Conditional, only after the core path works
 
 | ID | Capability | Condition |
 |---|---|---|
-| C1 | CEMS flood-depth categories | Depth unit confirmed from the source product |
+| C1 | CEMS flood-depth categories | Depth unit confirmed as metres (D-07). The FABDEM licence is checked, because the depth maps list it as an elevation source |
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
-| C3 | Ground movement from EGMS | Measurements exist in the pilot zone and access works |
-| C4 | Land-use history from Sentinel-2 or land-cover products | Reflectance defect D1 fixed and historical coverage resolved |
+| C3 | Ground movement from EGMS in Galați city. **Now must-have M14** | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
+| C4 | Land-use history for Pechea | **Go, decided December 4** ([#28](https://github.com/AlexFar10/LandCheck/issues/28)): [#81](https://github.com/AlexFar10/LandCheck/pull/81) meets the conditions below and Alexandru approved it. The layers reach the app through [#88](https://github.com/AlexFar10/LandCheck/issues/88). It goes into the demo only as a per-cell layer for Pechea with summer NDVI 2018–2025 in three vegetation classes (little or no vegetation, sparse or moderate, dense), checked against ESA WorldCover 2021, with its limits documented and passing the loader and contract tests. Otherwise the app shows "Not assessed" (decided December 2) |
+| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Built: the method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)) and the layer is merged as dataset `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)). It ships in `pilot-pechea` v2 ([#67](https://github.com/AlexFar10/LandCheck/pull/67)) as a comparison layer, off by default, with unvalidated thresholds. CEMS stays the default flood layer |
 
-Conditional layers stay separate evidence layers. They do not feed a combined score.
+M14 and C4 are computed per grid cell. Every layer stays a separate evidence layer. None feeds a combined score.
 
-### 4.3 Optional if time remains
+### 4.3 Added on November 25, and optional work
 
-Draw a parcel, summarize overlapping hazards, generate a downloadable screening report, and support additional zones.
+The November 25 meeting added two capabilities. The December 2 meeting made both **P1**.
+
+- **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. Bianca proposes the geocoder (D-14). Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
+- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3.
+
+Raul added two more on December 2 (D-15, D-16), both **P1**. D-16 was changed on December 3:
+
+- **New frontend design on shadcn/ui** (LC-35, Raul). The web app is rebuilt with shadcn/ui React components on Tailwind CSS, following the December 2 design (Section 10.5). Every state, wording rule and test from Sections 8 and 10 stays.
+- **Sign-in with accounts** (LC-36, Raul). The demo runs with sign-in on, so it looks like a product with a signed-in user. Analysts sign in with an email and password or with Google. Accounts are kept in an SQLite file on a server volume, and passwords only as salted bcrypt hashes. Creating an account, including a new Google one, needs an invite code derived from a seed in `.env` that the team shares. A setting turns sign-in off, so development, CI and the offline fallback need no accounts (Section 11.5).
+
+Optional if time remains: draw a parcel, summarize overlapping hazards, and support additional zones.
 
 ### 4.4 Out of scope for December 11
 
@@ -175,10 +190,10 @@ Draw a parcel, summarize overlapping hazards, generate a downloadable screening 
 - Real-time satellite ingestion or emergency alerting
 - Complex ML without credible training data and validation, including the planned `flood_susceptibility` model
 - Combined multi-hazard score
-- Account management
+- Account management beyond Section 12.8: roles, password reset, email verification and an admin screen. Accounts are managed with the commands in Section 12.8
 - LLM-generated hazard conclusions
 
-**Not blockers for the demo:** missing ML model, PDF export, automated ingestion, full multi-hazard score and polished account management.
+**Not blockers for the demo:** missing ML model, team Sentinel-1 map, automated ingestion, full multi-hazard score, polished account management. The demo runs with sign-in on (D-16), and can fall back to sign-in off.
 
 ---
 
@@ -186,7 +201,7 @@ Draw a parcel, summarize overlapping hazards, generate a downloadable screening 
 
 ### 5.1 Decision
 
-**Selected: Pechea, Galați County (Copernicus EMS EMSR758, AOI03).** Raul confirmed this on November 23, 2026.
+**Selected pilot region: Galați County.** Pechea remains the primary area. The November 24 review added Galați city for ground-motion work, which became must-have M14 on December 2.
 
 | Property | Value |
 |---|---|
@@ -196,6 +211,17 @@ Draw a parcel, summarize overlapping hazards, generate a downloadable screening 
 | Bounding box (W, S, E, N) | `27.6159, 45.4607, 27.8670, 45.7384` |
 | Area | About 564 km² |
 | Metric CRS | UTM zone 35N, `EPSG:32635` |
+
+The Pechea bounding box applies to flood and land use. The December 11 flood dataset ID is `pilot-pechea`. The flood layer is EMSR758 AOI03. The optional Sentinel-1 map (C5) would use the scenes from [#11](https://github.com/AlexFar10/LandCheck/issues/11).
+
+| Property | Galați city ground-motion area |
+|---|---|
+| Bounding box (W, S, E, N) | `27.9436, 45.3913, 28.2114, 45.6086` |
+| Bounding box source | Eurostat GISCO LAU 2024, Galați municipality `RO_75098`, WGS84 extent rounded outward. Use it for the search and map view. EGMS points define measurement coverage. [GISCO LAU 2024](https://gisco-services.ec.europa.eu/distribution/v2/lau/lau-2024-files.html) |
+| Source dataset | EGMS Ortho (Level 3), vertical component (U), release 2020–2025, version 1. Tiles `EGMS_L3_E56N26_100km_U_2020_2025_1` and `EGMS_L3_E57N26_100km_U_2020_2025_1` |
+| Land Check dataset | The ground layer goes in `pilot-pechea/v2`, next to the flood layers, because the API serves one dataset ([#65](https://github.com/AlexFar10/LandCheck/issues/65)). It covers Galați city only, using the bounding box above, so about 2,000 to 3,000 cells instead of the 17,419 of both whole tiles (decided December 2) |
+
+The [November 24 EGMS Explorer review](https://github.com/AlexFar10/LandCheck/issues/1) reported mostly stable measured points in Pechea village and sparse or absent points in nearby fields. It found denser coverage in Galați city and reported Ortho point `40WKPSGf2W` at −17.4 mm/year, with an RMSE of 1.2 mm, over the December 2020 to September 2025 samples. The pinned export gives the same value, −17.4 mm/year (±0.1) ([#64](https://github.com/AlexFar10/LandCheck/pull/64)). Its 200 m cell `E580800_N5031800` shows the median of its 5 points, −4.2 mm/year, so the cell value can hide a faster point ([#66](https://github.com/AlexFar10/LandCheck/issues/66)). Areas without measurements show `no_coverage`.
 
 ### 5.2 Why Pechea
 
@@ -207,7 +233,7 @@ Draw a parcel, summarize overlapping hazards, generate a downloadable screening 
 | Timișoara | Used as the code's demo parcel, no flood evidence evaluated | Rejected |
 | Lower Olt | Dossier's previous focus, conflicts with the addendum | Rejected |
 
-Pechea also fits the requirement to prefer preprocessed layers that load reliably. The vector products are small (2.2 to 8.1 MB per package) and need no satellite processing.
+The CEMS vectors are already processed and compact, so the team can serve a versioned copy from the existing API.
 
 ### 5.3 What this pilot does not prove
 
@@ -257,16 +283,17 @@ Pechea also fits the requirement to prefer preprocessed layers that load reliabl
 
 ### 7.1 Source inventory
 
-| Source | MVP role | Availability for Pechea | Terms | Status |
+| Source | MVP role | Availability in the pilot | Terms | Status |
 |---|---|---|---|---|
-| **Copernicus EMS EMSR758 AOI03** | **Primary must-have layer** | Three public packages downloaded and read | Cite per the CEMS guidelines. Commercial reuse not confirmed | Verified availability, **terms need confirmation** |
-| ANAR flood hazard maps | Conditional official layer | Cycle II plans are public PDFs. No machine-readable source found | Unknown | Needs confirmation |
-| EOCube `sentinel-2-l2a` | Optional visual context | 12 items in September 2024. Collection starts December 31, 2023 | Sentinel open data, EOCube platform terms unconfirmed | Verified availability |
+| **Copernicus EMS EMSR758 AOI03** | **Required flood layer** | Three public packages downloaded and read | Free reuse with the CEMS citation and a "modified" notice (D-03) | Verified availability and terms |
+| **CDSE Sentinel-1 GRD** | Optional input for the team flood map (C5) | Candidate source for the event and pre-event scenes | Sentinel data terms | Retrieval tracked in [#11](https://github.com/AlexFar10/LandCheck/issues/11) (closed) |
+| ANAR flood hazard maps | Conditional official layer | Official WMS covers Pechea and Galați city, linked from ANAR's cycle II dataset on data.gov.ro | Dataset is CC BY 4.0. Reuse of the WMS maps needs ANAR's confirmation (D-09) | Source verified, **terms need confirmation** |
+| EOCube `sentinel-2-l2a` | Optional visual context | 12 items in September 2024. Collection starts December 31, 2023 | Sentinel open data. EOCube terms allow commercial use with attribution (D-04) | Verified availability |
 | EOCube `sentinel-1-rtc`, `sentinel-1-slc` | Not used for the event | No items for September 10 to 20, 2024 | n/a | Verified gap |
-| EOCube `jrc-gsw-v1-5-occurrence` | Possible permanent-water context | Covers the zone | Catalog says "proprietary" | Terms need confirmation |
-| EOCube `copernicus-dem-30` | Possible terrain context | Covers the zone | Catalog says "proprietary" | Terms need confirmation |
+| EOCube `jrc-gsw-v1-5-occurrence` | Possible permanent-water context | Covers the zone | JRC terms: no restriction of use, credit EC JRC/Google and cite the paper (D-03) | Verified terms |
+| EOCube `copernicus-dem-30` | Possible terrain context | Covers the zone | COP-DEM-GLO-30-F licence: reuse allowed with two mandatory notices (D-03) | Verified terms |
 | EOCube `esa-worldcover-2021` | Possible land-cover context | No items returned for the zone | CC-BY-4.0 | Do not rely on it |
-| EGMS Ortho | Conditional ground movement | Not checked for the zone. Rural areas may have sparse measurements | Copernicus policy | Needs confirmation |
+| EGMS Ortho (Level 3), 2020–2025 | Ground movement (M14) | Review found sparse points in fields near Pechea and denser coverage in Galați city | Copernicus policy | Export pinned and check point matched (Section 5.1, [#64](https://github.com/AlexFar10/LandCheck/pull/64)) |
 | CORINE, CLMS Water and Wetness | Possible context | Not checked | CLMS attribution required | Needs confirmation |
 | UVT land suitability and soil layers on EOCube | **Do not use** | Not checked | CC-BY-NC-ND-4.0 | Non-commercial, no derivatives |
 
@@ -274,7 +301,7 @@ The UVT restriction matters because Land Check targets insurance agencies. Do no
 
 ### 7.2 Pilot layers
 
-All three products are public. Acquisition times are as published by CEMS.
+The three CEMS products below are public and form the flood layer. If C5 is built, its acquisition times, scene IDs, processing version and coverage go in the manifest. Acquisition times are as published by CEMS.
 
 | Layer ID | Product | Acquired | Sensor | Flood polygons | Area in EPSG:32635 | Source `area` total |
 |---|---|---|---|---:|---:|---:|
@@ -282,9 +309,11 @@ All three products are public. Acquisition times are as published by CEMS.
 | `flood_emsr758_aoi03_del_v1` | Delineation | 2024-09-15 15:59 | PAZ | 131 | 866.7 ha | 867.3 ha |
 | `flood_emsr758_aoi03_monit01_v1` | Delineation Monitoring 1 | 2024-09-17 16:13 | COSMO-SkyMed Second Generation | 237 | 427.4 ha | 427.7 ha |
 
-**Recommended default layer:** `flood_emsr758_aoi03_del_v1`. It is a full delineation and is the first product after the First Estimate.
+**Default layer (D-02, decided):** `flood_emsr758_aoi03_del_v1`. It is a full delineation and is the first product after the First Estimate.
 
-The Delineation products also contain flood-depth categories (`Below 0.50`, `0.50 - 1.00`, `1.00 - 2.00`, `2.00 - 4.00`). The vector metadata does not state the unit, so depth is conditional (C1) until the unit is confirmed from the product map.
+If C5 is built, compare it first with the September 14 First Estimate, because CEMS used Sentinel-1 for that product. Confirm the scene match before interpreting agreement.
+
+The Delineation products also contain flood-depth categories (`Below 0.50`, `0.50 - 1.00`, `1.00 - 2.00`, `2.00 - 4.00`). The vector metadata does not state the unit. The product maps do: their legend reads "Estimated flood depth (m)", so the unit is metres (D-07). Depth stays conditional (C1) until the FABDEM licence is checked.
 
 **Unresolved value:** the CEMS activation summary reports a maximum extent of 918.4 ha, which does not match any of the three package totals. Its event extent of 427.4 ha matches Monitoring 1. Do not display the 918.4 ha figure unless the team can explain it.
 
@@ -306,7 +335,7 @@ https://rapidmapping.emergency.copernicus.eu/backend/EMSR758/AOI03/DEL_MONIT01/E
 
 ### 7.4 Dataset package
 
-Processed data lives in Git, subject to the license confirmation in D-03. Raw ZIP files stay out of Git and are pinned by checksum.
+Processed data lives in Git with the license notices required by D-03. Raw ZIP files stay out of Git and are pinned by checksum.
 
 ```text
 datasets/
@@ -324,7 +353,7 @@ Published dataset versions are immutable. Any data change creates a new version 
 
 The full field list, checksums, zone rules and the cell grid for module layers are in [LAYER_FORMAT.md](LAYER_FORMAT.md) (issue #23). The API loader enforces them.
 
-**Manifest shape:**
+**Manifest shape with a CEMS entry:**
 
 ```json
 {
@@ -371,6 +400,15 @@ The ingest command must:
 
 Running ingest twice on the same inputs must produce byte-identical layer files.
 
+### 7.6 Grid of cells
+
+- The pilot area is split into cells, each with a stable ID. The grid is built on the data side.
+- Ground stability and land use are computed per cell.
+- The flood layer keeps the real CEMS polygons. Each cell shows whether a flood polygon overlaps it. An overlap is an observation, not a risk class.
+- A cell without enough valid data is `no_coverage`.
+- The API serves cells as zones in the Section 12.2 format.
+- **Cell size (D-13):** 200 m, as merged in [PR #39](https://github.com/AlexFar10/LandCheck/pull/39) and set in `config/grid.yaml`. See [LAYER_FORMAT.md](LAYER_FORMAT.md).
+
 ---
 
 ## 8. Scientific rules and limitations
@@ -406,7 +444,7 @@ Running ingest twice on the same inputs must produce byte-identical layer files.
 
 > This is a hazard screening result. It is not an engineering survey, legal determination or underwriting decision.
 
-### 8.4 Satellite processing rules for conditional layers
+### 8.4 Satellite processing rules
 
 - **Coordinates:** store WGS84 as `(lon, lat)` and measure in the feature's UTM zone. Romania spans zones 34 and 35, so never hard-code one zone in shared code.
 - **Reflectance:** apply source-specific scaling and offsets per band and per item.
@@ -416,6 +454,8 @@ Running ingest twice on the same inputs must produce byte-identical layer files.
 - **Reads:** fail loudly. No silent nodata fills and no forward-filling.
 - **Thresholds:** keep them in `config/thresholds.yaml` and version them.
 - **Any future ML:** hold out whole basins, regions or years. Never split pixels randomly.
+
+If C5 is built, use pinned pre-event and event Sentinel-1 scenes with compatible geometry. Record the preprocessing, flood extraction method, any permanent-water mask and the valid observation footprint. Compare only within shared coverage. Record acquisition differences and agreement with the CEMS reference, including differences near buildings and vegetation. A comparison using the same acquisition measures agreement with the reference and cannot establish independent accuracy.
 
 ---
 
@@ -432,7 +472,7 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 | FR-03 | The user can toggle each layer on and off | P0 |
 | FR-04 | The legend reflects the visible layers and uses source categories | P0 |
 | FR-05 | The default layer loads automatically | P1 |
-| FR-06 | Layer dates are visible so the three acquisitions cannot be confused | P0 |
+| FR-06 | The flood layer is labelled with its date and cites Copernicus EMS as its source | P0 |
 
 ### 9.2 Selection and evidence
 
@@ -445,6 +485,9 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 | FR-11 | Clicking outside coverage shows `no_coverage` wording | P0 |
 | FR-12 | Null classification or measurement displays "Not available" and never `0` | P0 |
 | FR-13 | The user can clear the selection | P1 |
+| FR-24 | Clicking a grid cell opens its evidence, including whether a CEMS flood polygon overlaps it | P0 |
+| FR-25 | An address search opens the evidence of the containing cell and describes "this area" | P1 |
+| FR-26 | A print-friendly export of a cell's evidence includes values, sources, dates and limitations | P1 |
 
 ### 9.3 Data and API
 
@@ -465,6 +508,8 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 | FR-21 | The screening disclaimer is visible without opening a menu | P0 |
 | FR-22 | A short methodology view explains the source, dates and limits | P1 |
 | FR-23 | A prerecorded or screenshot fallback is available | P0 |
+| FR-27 | With sign-in on, the app and every `/api/v1` request need a signed-in Land Check account, created with an invite code, using a password or Google. `/health` stays public | P1 |
+| FR-28 | The frontend uses shadcn/ui components and follows the December 2 design (Section 10.5) | P1 |
 
 ### 9.5 Conditional and optional
 
@@ -472,11 +517,12 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 |---|---|---|
 | FR-30 | CEMS flood-depth category layer | C1 |
 | FR-31 | Official ANAR hazard-zone layer | C2 |
-| FR-32 | EGMS ground-movement layer | C3 |
+| FR-32 | EGMS ground-movement layer | M14 (was C3) |
 | FR-33 | Land-use history layer | C4 |
+| FR-34 | Team Sentinel-1 flood map, distinct from the CEMS layer and viewable with it | C5 |
 | FR-40 | Draw a parcel | Optional |
 | FR-41 | Summarize hazards overlapping a parcel | Optional |
-| FR-42 | Download a screening report | Optional |
+| FR-42 | Download a screening report | Replaced by FR-26 |
 | FR-43 | Add another zone | Optional |
 
 ---
@@ -507,15 +553,16 @@ flowchart LR
 │ Land Check       Pilot: Pechea, Galați           Screening only ⓘ  │
 ├───────────────┬───────────────────────────────┬────────────────────┤
 │ LAYERS        │                               │ EVIDENCE           │
-│ ☑ Sep 15 2024 │                               │ Flood history      │
-│   Delineation │                               │ Observed           │
-│ ☐ Sep 14 2024 │          INTERACTIVE          │                    │
-│   First est.  │              MAP              │ Observed on        │
-│ ☐ Sep 17 2024 │                               │ Sep 15, 2024       │
-│   Monitoring  │     coverage boundary and     │                    │
+│ ☑ CEMS AOI03  │                               │ Flood history      │
+│   Flood extent│                               │ Observed           │
+│ ☐ Grid cells  │          INTERACTIVE          │                    │
+│               │              MAP              │ Observed on        │
+│               │                               │ Acquisition date   │
+│               │     coverage boundary and     │                    │
 │               │     clickable flood polygons  │ Source             │
-│ LEGEND        │                               │ Copernicus EMS ↗   │
-│ ■ Flood       │                               │                    │
+│ LEGEND        │                               │ CEMS EMSR758 ↗     │
+│ ■ CEMS extent │                               │                    │
+│ □ Grid cell   │                               │                    │
 │ ▨ No coverage │                               │ What this means    │
 │               │                               │ What it does not   │
 ├───────────────┴───────────────────────────────┴────────────────────┤
@@ -526,6 +573,8 @@ flowchart LR
 **Screen 2: Evidence panel states** are observed, not observed, no coverage, not assessed, loading and error.
 
 **Screen 3: Methodology view** is a modal or drawer with the data source, dates, processing steps, limitations and citations.
+
+**Screen 4: Sign-in**, only with sign-in on. It shows the app name, "Sign in" and "Create account" tabs, "Continue with Google" when the server has a Google client, and the screening disclaimer. Create account asks for a name, email, password and invite code. A new Google account gets an invite-code step. Errors show the API's message, and nothing from the dataset is shown before sign-in. Once signed in, the header shows the account and a "Sign out" action.
 
 ### 10.3 Required states
 
@@ -541,11 +590,24 @@ flowchart LR
 
 ### 10.4 Design and accessibility
 
-- Prioritize a functional desktop map over visual polish.
+- Follow the December 2 design (Section 10.5). A design change must not remove a state or break a rule in this section.
 - Never rely on color alone. Pair color with labels, patterns or outlines.
 - Do not use green for `not_observed` or `no_coverage`, because it implies safety.
 - Controls must work with a keyboard and have visible focus.
 - Text and legend colors must meet WCAG AA contrast.
+
+### 10.5 Visual design
+
+Decided on December 2 (D-15). The design was made with Claude Design from the current app and this PRD, and reviewed against Sections 8 and 10. The prototype is in [`docs/design/`](design/README.md) (added in [#74](https://github.com/AlexFar10/LandCheck/pull/74)).
+
+- **Layout:** a 56 px header with the name, the address-search slot (LC-33) and the API and dataset status, then three columns (layers 320 px, map, evidence 360 px) and a footer with the disclaimer and "Methodology and sources". Below 900 px the panels stack under the map.
+- **Type:** IBM Plex Sans for text and IBM Plex Mono for dates, IDs and versions. The fonts ship with the app, so it makes no font requests at runtime.
+- **Colour:** slate neutrals. Flood layers keep `#1D4ED8`, unclassified cells `#6B7280`, the coverage line `#334155`, sample data `#9333EA`, and a Land Check analysis layer such as C5 uses an orange hatch (`#C2410C`). Ground stability cells without a class use `#8B7355`, so they stay distinct from the grey of cells with no water mapped. The ground velocity classes, used only once a source for them is cited, run from orange (sinking: `#B35806`, `#F1A340`) through a light grey neutral (`#D1D5DB`) to purple (rising: `#998EC3`, `#542788`), as set in `config/thresholds.yaml` ([#78](https://github.com/AlexFar10/LandCheck/pull/78)). No green.
+- **Status badges:** Observed is filled dark, Not observed and No data are outlined, and Not assessed is dashed. Each has a text label and an icon, so none relies on colour.
+- **Layer panel:** layers are grouped by module. A module without a layer shows "Not assessed". Each layer shows its tag (CEMS reference, Land Check analysis or Sample; the EGMS cell layer counts as Land Check analysis, because the cells are our aggregation), date, sensor, source, features, method and a collapsible "Meaning and limitations".
+- **Evidence panel:** a summary sentence, then a details list (classification, measurement, observed date, sensor, source, zone, method), what it means, limitations and the citation with a copy button. A clicked place without a zone shows one card per module.
+- **Changes from the prototype:** the C5 summary says "Water mapped on {date}." instead of "Flooding observed on {date}.", and the account menu appears only with sign-in on and shows the real signed-in account.
+- **Components:** shadcn/ui (Button, Badge, Checkbox, Collapsible, Dialog, Separator, Alert, and Input, Label and Tabs for sign-in) on Radix UI, with the colours above as CSS variables.
 
 ---
 
@@ -556,7 +618,7 @@ flowchart LR
 ```mermaid
 flowchart TB
     subgraph Offline["Offline data preparation"]
-        S[Pinned CEMS packages] --> I[Ingest and validate]
+        S[Pinned CEMS packages and module inputs] --> I[Process, ingest and validate]
         I --> D[Versioned dataset: GeoJSON and manifest]
     end
     subgraph App["Single deployable service"]
@@ -571,10 +633,11 @@ flowchart TB
 | Layer | Technology | Status |
 |---|---|---|
 | Backend | Python, FastAPI | Agreed |
-| Frontend | TypeScript, React | Agreed |
+| Frontend | TypeScript, React, shadcn/ui components on Tailwind CSS and Radix UI | Agreed; shadcn/ui decided December 2 (D-15) |
 | Build tool | Vite | Proposed |
 | Map | MapLibre GL JS | Proposed by addendum |
-| Design | Figma | Agreed |
+| Design | Figma wireframe, then the December 2 Claude Design design (Section 10.5) | Decided December 2 (D-15) |
+| Sign-in | Accounts in SQLite with bcrypt password hashes, plus optional Google OAuth 2.0 and OpenID Connect, handled by FastAPI on the server | Decided December 2, changed December 3 (D-16). Built in #73 |
 | Satellite platform | EOCube | Agreed, capabilities being verified |
 | Storage | Versioned GeoJSON, PostGIS only if needed | Agreed |
 | Deployment | Coolify with a root Dockerfile | Proposed |
@@ -622,14 +685,20 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | `LANDCHECK_DATASET_DIR` | Dataset path | `datasets/pilot-pechea/v1` |
 | `LANDCHECK_CORS_ORIGINS` | Allowed dev origins | Empty in production |
 | `EOCUBE_*`, `CDSE_*`, `EGMS_*` | Offline data access only | Unset |
+| `LANDCHECK_AUTH` | `off` or `on` (LC-36) | `off` |
+| `LANDCHECK_ACCOUNTS_DB` | The accounts file (SQLite), with sign-in on. In the container `/data/accounts.sqlite3`, on a volume mounted at `/data` | Unset |
+| `LANDCHECK_INVITE_SEED` | Invite codes are derived from it. At least 32 characters. Secret, only in `.env`. Changing it makes every unused code invalid | Unset |
+| `LANDCHECK_SESSION_SECRET` | Signs the session cookie. At least 32 characters, different from the invite seed. Secret, only in `.env` | Unset |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client. Both set turns on "Continue with Google". The secret lives only in `.env` | Unset |
+| `LANDCHECK_PUBLIC_URL` | With Google only: the address people open, https except for localhost. Google returns to `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, which must match the OAuth client's redirect URI | Unset |
 
-Runtime demo paths must not require upstream credentials.
+Runtime demo paths must not require upstream credentials. Email and password sign-in works offline. Only "Continue with Google" needs Google. The offline fallback can also run with `LANDCHECK_AUTH=off`.
 
 ---
 
 ## 12. API contract
 
-All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitude)` order.
+All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitude)` order. Responses of 1 KB or more are gzip-compressed when the client sends `Accept-Encoding: gzip`, as browsers do.
 
 ### 12.1 Endpoints
 
@@ -639,6 +708,20 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/layers` | Available layers and metadata |
 | `GET` | `/api/v1/zones?bbox=W,S,E,N[&layer=ID]` | Features in a bounding box |
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
+| `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` | One layer's zones as a Mapbox Vector Tile, for drawing the map (12.9) |
+
+Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/auth/signup` | Creates an account from `{email, name, password, invite_code}` and signs it in (201) |
+| `POST` | `/auth/login` | Signs in with `{email, password}` |
+| `POST` | `/auth/logout` | Ends the session |
+| `GET` | `/auth/config` | What the sign-in screen offers: `{"google": true}` or `false` |
+| `GET` | `/api/v1/me` | The signed-in account's `email` and `name`, or 401. 404 with sign-in off |
+| `GET` | `/auth/google/login` | With a Google client: redirects to Google |
+| `GET` | `/auth/google/callback` | Google returns here. Signs in a known Google account, or asks a new one for an invite code |
+| `POST` | `/auth/google/complete` | Creates the new Google account from `{invite_code}` and signs it in (201) |
 
 ### 12.2 Minimal zone object
 
@@ -684,7 +767,7 @@ Additional properties: `layer_id` and `dataset_version`.
       "sensor": "PAZ",
       "source_name": "Copernicus EMS Rapid Mapping EMSR758",
       "source_url": "https://mapping.emergency.copernicus.eu/activations/EMSR758",
-      "attribution": "<confirmed citation text>",
+      "attribution": "Copernicus Emergency Management Service (© 2024 European Union), [EMSR758] Pechea (AOI03): Delineation. Contains modified Copernicus Service information [2024].",
       "meaning": "Area mapped as flooded in this satellite acquisition.",
       "limitations": [
         "Shows one acquisition time, not the full flood peak.",
@@ -696,11 +779,21 @@ Additional properties: `layer_id` and `dataset_version`.
       "feature_count": 131,
       "coverage": { "type": "MultiPolygon", "coordinates": [] },
       "method_version": "cems-ingest-0.1",
-      "dataset_version": "v1"
+      "dataset_version": "v1",
+      "tiles": {
+        "url": "/api/v1/tiles/flood_emsr758_aoi03_del_v1/{z}/{x}/{y}.mvt",
+        "source_layer": "flood_emsr758_aoi03_del_v1",
+        "minzoom": 8,
+        "maxzoom": 14
+      }
     }
   ]
 }
 ```
+
+A legend entry names a source class, matched against the zone's `classification`. An entry can also carry `coverage_status` (`observed` or `not_observed`) to colour zones that have no class, as the cells of a detection grid layer such as the Sentinel-1 flood map do. The field is served only on the entries that have it. `docs/LAYER_FORMAT.md` ("Legend") has the rules. Built in #76, not yet in `dev`.
+
+`tiles` says where the map gets the layer's vector tiles (12.9).
 
 ### 12.5 `GET /api/v1/zones`
 
@@ -768,12 +861,57 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | HTTP | Code | When |
 |---|---|---|
 | 400 | `INVALID_BBOX` | Wrong format, order or range |
+| 400 | `INVALID_TILE` | `z`, `x` or `y` is not a whole number, `z` is outside the served zooms, or `x` or `y` is outside `0` to `2^z - 1` |
 | 404 | `LAYER_NOT_FOUND` | Unknown layer ID |
 | 404 | `ZONE_NOT_FOUND` | Unknown zone ID |
 | 404 | `NOT_FOUND` | Unknown path |
 | 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
+| 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (LC-36) |
+| 400 | `INVALID_REQUEST` | A sign-in body is not JSON, misses a field or has an unknown one (LC-36) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | A sign-in body is not sent as `application/json` (LC-36) |
+| 400 | `INVALID_EMAIL`, `INVALID_NAME`, `INVALID_PASSWORD` | A sign-up field breaks the rules in Section 12.8 (LC-36) |
+| 400 | `INVALID_INVITE` | The invite code is wrong or already used (LC-36) |
+| 400 | `GOOGLE_SIGN_IN_EXPIRED` | The invite step came without a recent Google sign-in (LC-36) |
+| 401 | `INVALID_CREDENTIALS` | Wrong email or password, with the same answer for both (LC-36) |
+| 409 | `ACCOUNT_EXISTS` | The email already has an account (LC-36) |
+| 429 | `TOO_MANY_ATTEMPTS` | Too many failed logins or invite codes. `Retry-After` says when to try again (LC-36) |
+
+### 12.8 Sign-in
+
+Built in #73 (`landcheck/api/auth.py`, `landcheck/api/accounts.py`), not yet in `dev`. Decided December 2 and changed December 3 (D-16). Only with `LANDCHECK_AUTH=on`:
+
+- **Accounts** live in one SQLite file (`LANDCHECK_ACCOUNTS_DB`) on a server volume, so they survive redeploys. Each email has one account, which signs in with a password or with Google, not both.
+- **Passwords** are stored only as bcrypt hashes with a random salt, at cost 12. They need at least 10 characters and at most 72 bytes; a longer one is refused, not cut short. An unknown email takes as long to answer as a wrong password, and both get `INVALID_CREDENTIALS`.
+- **Invite codes** are `HMAC-SHA256(LANDCHECK_INVITE_SEED, n)` for n from 1 to 9999, written like `0007-K3F9Q-ZT8WM`. The team shares the seed, each code works once, and both password and new Google accounts need one. `python -m landcheck.api.accounts invites --count N` prints codes and which are used, `list` lists accounts, and `remove EMAIL` removes one.
+- **Google** is optional and on when both `GOOGLE_*` variables are set. FastAPI runs the OAuth 2.0 authorization code flow with PKCE. `/auth/google/login` keeps the state, nonce and PKCE verifier in a separate signed cookie limited to `/auth` and 10 minutes, and the callback deletes it, so each login can be completed once. The callback verifies Google's ID token: signature against Google's published keys, audience, issuer, expiry, nonce and `email_verified`.
+- A known Google account is signed in. A new one is kept in a signed cookie limited to `/auth` and 10 minutes, and the app asks for an invite code (`?signin=needs_invite`). A Google sign-in for an email that already has a password account is refused (`?signin=email_taken`), because password accounts are not email-verified.
+- The callback sends the browser back to the app, with `?signin=failed`, `cancelled`, `needs_invite` or `email_taken` when it did not create a session. The app shows the matching message or step once (Screen 4).
+- The **session** is a signed cookie that is `HttpOnly`, `Secure` and `SameSite=Lax`, lasts 12 hours, and holds only the account id and expiry. The account is looked up on every request, so removing it ends its sessions. Account ids are never reused. Google tokens are not stored.
+- The sign-in POST routes take JSON only. Five failed logins per email, or twenty failed invite codes overall, within 15 minutes get 429.
+- The limits are kept in memory, so they reset on a restart and only hold in one process. The API runs with one worker (`landcheck/api/__main__.py` sets it, whatever `WEB_CONCURRENCY` says).
+- There is no password reset. The recovery path is `python -m landcheck.api.accounts remove EMAIL`, then a new invite code, so the person creates the account again.
+- Signing out clears the cookie in that browser only. A copied session cookie stays valid until it expires (12 hours) or the account is removed. Changing `LANDCHECK_SESSION_SECRET` ends every session.
+- `/health`, `/auth/config` and the sign-in routes stay public. Every other `/api/v1` route returns 401 without a session.
+- The app refuses to start if a sign-in variable from Section 11.5 is missing or invalid, and names the variable, never its value.
+- Sign-in needs the app and the API on one origin, as in production or through the Vite dev proxy.
+- With `LANDCHECK_AUTH=off`, nothing changes from Sections 12.1 to 12.7, and `/auth/*` and `/api/v1/me` return 404.
+
+### 12.9 `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt`
+
+The map draws each layer from vector tiles (issue #83). A browser fetches only the tiles on screen at the current zoom, instead of every zone of the layer.
+
+- **Format:** Mapbox Vector Tile 2.1, `Content-Type: application/vnd.mapbox-vector-tile`, Web Mercator tiles of 4096 units with a 64-unit buffer. Gzip as in 12.1.
+- **Zooms:** 8 to 14, the `minzoom` and `maxzoom` in 12.4. Below 8, a 200 m cell is smaller than a few tile units. Above 14, the map enlarges the zoom 14 tiles.
+- **Content:** one tile layer, named after `layer_id`. Each zone that shares an area with the tile or its buffer is one feature, clipped to the buffer, with these properties:
+  - `zone_id`: the zone ID for `GET /api/v1/zones/{id}`;
+  - `coverage_status`: as in 12.2;
+  - `classification` and `measurement`: as in 12.2, left out when null, because a tile cannot hold null. A missing value is shown as "Not available", never as `0`.
+- **Evidence:** the tile is for drawing and picking. The source, date, method, meaning and limitations of a zone come from `GET /api/v1/zones/{id}`.
+- **Empty tile:** a tile with no zone is `200` with an empty body. Whether a place is covered comes from the layer `coverage` and the `coverage` status in 12.5, not from an empty tile.
+- **Built from:** the zones loaded at startup. A request never starts satellite processing. Built tiles are kept in memory, and the response has `Cache-Control: private, max-age=300`.
+- **Errors:** `LAYER_NOT_FOUND` and `INVALID_TILE` (12.7). With sign-in on, a tile needs a session like every `/api/v1` route, and gets `UNAUTHENTICATED` (401) without one (12.8). The app then goes back to the sign-in screen.
 
 ---
 
@@ -781,12 +919,12 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 
 | Area | Requirement |
 |---|---|
-| Performance | Proposed target: `/api/v1/layers` and pilot `/api/v1/zones` respond in under 1 second on the demo server. Measure before December 8 |
+| Performance | Proposed target: `/api/v1/layers` and pilot `/api/v1/zones` respond in under 1 second on the demo server. Measure before December 8. Measured on a development machine with the eight land use years (124,784 cells, issue #82): load 5.8 s and about 300 MB, one whole layer 43 ms (10.7 MB of JSON, 0.49 MB gzipped), a map click across the eight layers under 1 ms |
 | Determinism | The same dataset version always returns the same values |
-| Availability | The demo runs without live EOCube, CDSE or CEMS access |
-| Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details |
+| Availability | The demo runs without live EOCube, CDSE or CEMS access. Address search may need network access, and the rest of the app works without it. Email and password sign-in works offline. Only "Continue with Google" needs Google |
+| Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details. The invite seed, session secret and Google client secret stay in `.env`. Passwords are stored only as salted bcrypt hashes, and the session cookie follows Section 12.8 |
 | Input safety | Validate all parameters. Accept no user-supplied file paths or URLs |
-| Privacy | The core app requires no personal data |
+| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. If D-14 selects an external geocoder, the UI says the address is sent to it. With sign-in on, the accounts file keeps each account's email, name, password hash or Google ID, invite number and sign-in times, and nothing else. It is never committed |
 | Accessibility | Keyboard-usable controls, visible focus, and no meaning conveyed by color alone |
 | Attribution | Required source credits remain visible |
 | Observability | Structured logs with request path, status and duration, without secrets |
@@ -804,7 +942,10 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | Requirements and issues | **Raul** | MVP scope, stories, acceptance criteria, milestones, priorities, pilot decision | Ceca |
 | Environment and skeleton | **Ceca** | `AGENTS.md`, `CLAUDE.md`, FastAPI, React, run guide, Docker if feasible, `/health`, sample response | Bianca |
 | Repository workflow | **Bianca** | Branches, `main` and `dev` protection, PR template, issue conventions, merge support | Ceca or an available teammate |
-| Clickable demo | **Alexandra + Emilia** | Figma wireframe, React map, selectable layer, clickable zone, evidence panel | Each other |
+| Clickable demo | **Alexandra + Emilia** | Figma wireframe, React map, selectable layer, clickable zone, evidence panel. Since December 2, Raul owns the legend ([#34](https://github.com/AlexFar10/LandCheck/issues/34)) and the evidence states ([#35](https://github.com/AlexFar10/LandCheck/issues/35)), and Emilia continues the design pass ([#40](https://github.com/AlexFar10/LandCheck/issues/40)) with help if needed | Each other |
+| Frontend design and shadcn/ui rebuild | **Raul** (December 2) | Section 10.5 design in `web/` with shadcn/ui, every existing state and test kept (LC-35) | Emilia |
+| Sign-in | **Raul** (December 2) | Accounts with password or Google sign-in and invite codes, off by default (LC-36) | Bianca |
+| Deployment | **Raul** (from Ceca, December 2) | `docs/DEPLOYMENT.md` steps 2 to 7, first production release on December 5 | Bianca |
 | Satellite data and integration | **Stefana + Alexandru** | EOCube project and access, one real dataset, backend exposure, source agreement | Each other |
 
 ### 14.2 Integration ownership
@@ -817,9 +958,11 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 
 Nobody waits for one central person to approve every change.
 
+Each issue has one accountable owner. Partners can contribute and review each other's work. Assignments in Section 16 follow the GitHub issues where they exist. Single-owner proposals for remaining stories are for team review.
+
 ### 14.3 Unassigned code ownership
 
-The code still has blank owners for `core/`, `flood.py`, `ground.py` and `landuse.py`. See decision D-06.
+Decision D-06 names the owners: Alexandru for flood, Stefana for land use, and Ceca for ground stability, the shared layer format (`docs/LAYER_FORMAT.md`) and `core/`. Changes to `core/` need Ceca's review.
 
 ---
 
@@ -833,7 +976,8 @@ November 23 and 25 are the agreed milestones. Later dates are proposed integrati
 | **Nov 25** | M1 Skeleton | FastAPI and React run, EOCube access verified, clickable fixture demo, first dataset retrieved or blocker documented |
 | **Nov 28** | M2 First real layer | One real georeferenced layer displays, zone click shows source and date |
 | **Dec 2** | M3 Real API | Frontend uses real API, legend, states and `unknown/no coverage` behavior complete |
-| **Dec 5** | M4 End-to-end | Full demo path works, spatial data validated against source samples |
+| **Dec 4** | Land-use go/no-go | Apply the C4 criteria and record the decision. Done: go (C4) |
+| **Dec 5** | M4 End-to-end | Full demo path works and the flood layer has been checked against the CEMS source |
 | **Dec 8** | M5 Demo-ready | Testing, attribution, limitations and walkthrough complete |
 | **Dec 10** | M6 Release freeze | `main` stable, dataset cached, deployment and fallback tested |
 | **Dec 11** | Demo | ROSPIN demonstration, no major feature merges |
@@ -864,7 +1008,7 @@ gantt
 
 ## 16. Backlog
 
-Each story below is sized to become one GitHub issue and one branch. Where a pair owns a story, the partner who does not write the PR reviews it.
+Each story below is sized to become one GitHub issue and one branch. When a story has a pair of contributors, one owns the issue and the partner reviews.
 
 ### M0: Foundations (Nov 23)
 
@@ -873,7 +1017,7 @@ Each story below is sized to become one GitHub issue and one branch. Where a pai
 
 As the team, we want one confirmed pilot zone so that all work targets the same area.
 
-- [x] Raul confirmed Pechea on November 23
+- [x] The November 24 review confirmed the Galați County pilot with Pechea for flood and land use and Galați city for conditional ground movement
 - [x] Decision D-01 is updated in this PRD
 - [ ] The decision is shared with the whole team
 
@@ -926,7 +1070,7 @@ As a frontend developer, I want a running API so that I can integrate early.
 - [ ] An automated test covers `/health`
 
 #### LC-07 Create the React and MapLibre skeleton
-**Owner:** Ceca · **Reviewer:** Alexandra or Emilia · **Priority:** P0
+**Owner:** Ceca · **Reviewer:** Alexandra · **Priority:** P0
 
 As a map developer, I want a running frontend so that I can build the demo.
 
@@ -943,7 +1087,7 @@ As a new contributor, I want one startup guide so that I can run the project qui
 - [ ] A teammate follows it from a clean clone without help
 
 #### LC-09 Repair the deployment path
-**Owner:** Ceca · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-06
+**Owner:** Raul · **Reviewer:** Ceca · **Priority:** P0 · **Depends on:** LC-06
 
 As the team, we want a working deployment so that the demo does not depend on one laptop.
 
@@ -953,17 +1097,17 @@ As the team, we want a working deployment so that the demo does not depend on on
 - [ ] The current site is not replaced until the local container test passes
 
 #### LC-10 Set up EOCube and verify team access
-**Owner:** Stefana or Alexandru · **Reviewer:** the other · **Priority:** P0
+**Owner:** Stefana · **Reviewer:** Alexandru · **Priority:** P0
 
 As the data pair, we want confirmed access so that blockers surface early.
 
 - [ ] One person creates the EOCube project and invites all seven members
 - [ ] The other confirms each member's access
 - [ ] Supported exports, APIs and processing permissions are documented
-- [ ] Commercial-use terms are checked or recorded as open
+- [x] Commercial-use terms are checked or recorded as open (D-04)
 
 #### LC-11 Create the Figma wireframe
-**Owner:** Alexandra or Emilia · **Reviewer:** the other · **Priority:** P0
+**Owner:** Alexandra · **Reviewer:** Emilia · **Priority:** P0
 
 As the team, we want one agreed layout so that implementation does not drift.
 
@@ -971,7 +1115,7 @@ As the team, we want one agreed layout so that implementation does not drift.
 - [ ] All Section 10.3 states are represented
 
 #### LC-12 Build the clickable fixture demo
-**Owner:** Alexandra or Emilia · **Reviewer:** the other · **Priority:** P0 · **Depends on:** LC-07
+**Owner:** Emilia · **Reviewer:** Raul, for Alexandra · **Priority:** P0 · **Depends on:** LC-07
 
 As an analyst, I want to click a zone so that I can see how evidence is presented.
 
@@ -980,13 +1124,19 @@ As an analyst, I want to click a zone so that I can see how evidence is presente
 - [ ] The fixture is visibly marked as sample data
 
 #### LC-13 Retrieve and pin the pilot source data
-**Owner:** Stefana or Alexandru · **Reviewer:** the other · **Priority:** P0 · **Depends on:** LC-01
+**Owner:** Stefana · **Reviewer:** Alexandru · **Priority:** P0 · **Depends on:** LC-01
 
 As the data pair, we want pinned inputs so that the dataset is reproducible.
 
 - [ ] Source packages are retrieved and match Section 7.3 checksums, or a blocker is documented
 - [ ] CEMS citation text and reuse terms are recorded
 - [ ] Raw files remain outside Git
+
+#### LC-30 Retrieve and pin Sentinel-1 scenes for Pechea
+**Owner:** Alexandru · **Reviewer:** Stefana · **Priority:** P2 (C5) · **Depends on:** LC-01 · **GitHub:** [#11](https://github.com/AlexFar10/LandCheck/issues/11)
+
+- [ ] Pin an event scene and a compatible pre-event scene over AOI03. Record scene IDs, acquisition times, orbit direction, checksums, source and access requirements.
+- [ ] Report a blocker the same day if suitable scenes are unavailable. Keep raw scenes outside Git.
 
 #### LC-29 Activate continuous integration
 **Owner:** Raul · **Reviewer:** Bianca · **Priority:** P0
@@ -995,7 +1145,6 @@ As the team, we want automatic checks on every PR so that broken code cannot rea
 
 - [ ] `.github/workflows/ci.yml` runs on a PR into `dev`
 - [x] Python lint and tests pass on the first real run, or failures are fixed
-- [ ] `CI passed` is a required check on `dev` and `main`
 - [ ] A PR into `main` from a feature branch is rejected
 - [ ] The frontend job activates when `web/` is added
 - [ ] Lint and test results appear in a Coolify deployment log
@@ -1004,7 +1153,7 @@ As the team, we want automatic checks on every PR so that broken code cannot rea
 ### M2: First real layer (Nov 28)
 
 #### LC-14 Fix Sentinel-2 radiometry defects
-**Owner:** Stefana or Alexandru · **Reviewer:** the other, plus the `core/` owner · **Priority:** P0 before any optical layer
+**Owner:** Stefana · **Reviewer:** Alexandru and the `core/` owner · **Priority:** P0 before any optical layer
 
 As a data user, I want correct reflectance so that optical layers are not biased.
 
@@ -1014,7 +1163,7 @@ As a data user, I want correct reflectance so that optical layers are not biased
 - [ ] SCL class 11 is excluded and tested
 
 #### LC-15 Ingest the CEMS layers
-**Owner:** Stefana or Alexandru · **Reviewer:** the other · **Priority:** P0 · **Depends on:** LC-13
+**GitHub:** [#24](https://github.com/AlexFar10/LandCheck/issues/24) · **Owner:** Alexandru · **Reviewer:** Stefana (proposed) · **Priority:** P0 · **Depends on:** LC-13
 
 As a developer, I want a versioned dataset so that the app serves traceable data.
 
@@ -1024,8 +1173,15 @@ As a developer, I want a versioned dataset so that the app serves traceable data
 - [ ] Feature counts match Section 7.2
 - [ ] Geometry repair counts and area changes are recorded
 
+#### LC-31 Process the Pechea flood extent
+**Owner:** Alexandru · **Reviewer:** Stefana · **Priority:** P2 (C5) · **Depends on:** LC-15, LC-30 · **GitHub:** [#25](https://github.com/AlexFar10/LandCheck/issues/25), [#26](https://github.com/AlexFar10/LandCheck/issues/26)
+
+- [ ] Produce a reproducible Sentinel-1 flood extent with coverage, scene provenance and a versioned method.
+- [ ] Package the team flood layer alongside the CEMS layer in the pilot dataset.
+- [ ] Record overlap and differences in shared coverage as described in Section 18.3.
+
 #### LC-16 Serve real layers and zones
-**Owner:** Stefana or Alexandru · **Reviewer:** the other, with Ceca on the contract · **Priority:** P0 · **Depends on:** LC-06, LC-15
+**GitHub:** [#29](https://github.com/AlexFar10/LandCheck/issues/29) · **Owner:** Raul · **Reviewer:** Alexandru · **Priority:** P0 · **Depends on:** LC-06, LC-15, LC-32
 
 As the frontend, I want real API data so that the map shows source values.
 
@@ -1034,17 +1190,36 @@ As the frontend, I want real API data so that the map shows source values.
 - [ ] Unknown IDs and invalid bboxes return the standard error
 
 #### LC-17 Display the first real layer
-**Owner:** Alexandra or Emilia · **Reviewer:** the other · **Priority:** P0 · **Depends on:** LC-12, LC-16
+**Owner:** Emilia · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-12, LC-16
 
 As an analyst, I want to see real flood polygons so that I can inspect the event.
 
 - [ ] Polygons render in the correct location
 - [ ] Clicking a polygon shows its real source and date
 
+#### LC-32 Define the layer format and cell grid
+**GitHub:** [#23](https://github.com/AlexFar10/LandCheck/issues/23) · **Owner:** Ceca · **Reviewer:** Alexandru · **Priority:** P0
+
+- [ ] The grid and stable cell IDs meet Section 7.6, and D-13 is decided
+- [ ] One zone format covers all modules
+
 ### M3: Real API and states (Dec 2)
 
+#### LC-33 Add address search
+**GitHub:** [#70](https://github.com/AlexFar10/LandCheck/issues/70) · **Owner:** Bianca · **Reviewer:** Emilia · **Priority:** P1 · **Depends on:** LC-16, LC-32, D-14
+
+- [ ] An address resolves to a point and opens the containing cell's evidence
+- [ ] The panel says "this area" and makes no claim about the exact property
+- [ ] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
+
+#### LC-34 Export a cell's evidence as PDF
+**GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20
+
+- [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer
+- [ ] Missing values print as "Not available"
+
 #### LC-18 Replace all fixture reads
-**Owner:** Alexandra or Emilia · **Reviewer:** the other · **Priority:** P0 · **Depends on:** LC-16
+**Owner:** Emilia · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-16
 
 As an analyst, I want the UI to show API values so that the screen matches the evidence.
 
@@ -1052,16 +1227,17 @@ As an analyst, I want the UI to show API values so that the screen matches the e
 - [ ] A test or manual check confirms panel values equal API values
 
 #### LC-19 Add layer controls and legend
-**Owner:** Alexandra or Emilia · **Reviewer:** the other · **Priority:** P0 · **Depends on:** LC-18
+**GitHub:** [#34](https://github.com/AlexFar10/LandCheck/issues/34) · **Owner:** Raul (from Bianca, December 2) · **Reviewer:** Emilia · **Priority:** P0 · **Depends on:** LC-18
 
 As an analyst, I want to compare dates so that I do not confuse acquisitions.
 
 - [ ] All pilot layers can be toggled
 - [ ] Each control shows its date and product type
 - [ ] The legend updates with visible layers and does not rely on color alone
+- [ ] The CEMS source is visible on the flood control. If C5 is built, the team map is visually distinct from it
 
 #### LC-20 Implement all evidence and coverage states
-**Owner:** Alexandra or Emilia · **Reviewer:** the other, plus Raul for wording · **Priority:** P0 · **Depends on:** LC-18
+**GitHub:** [#35](https://github.com/AlexFar10/LandCheck/issues/35) · **Owner:** Raul (from Emilia, December 2) · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-18
 
 As an analyst, I want clear states so that missing data is never mistaken for safety.
 
@@ -1070,7 +1246,7 @@ As an analyst, I want clear states so that missing data is never mistaken for sa
 - [ ] No state uses the words "safe" or "low risk" as a result
 
 #### LC-21 Add API contract tests
-**Owner:** Ceca · **Reviewer:** Stefana or Alexandru · **Priority:** P1 · **Depends on:** LC-16
+**Owner:** Ceca · **Reviewer:** Stefana · **Priority:** P1 · **Depends on:** LC-16
 
 As a developer, I want contract tests so that changes cannot silently break the UI.
 
@@ -1079,7 +1255,7 @@ As a developer, I want contract tests so that changes cannot silently break the 
 ### M4: End-to-end (Dec 5)
 
 #### LC-22 Validate data against source samples
-**Owner:** Stefana + Alexandru · **Reviewer:** Raul · **Priority:** P0 · **Depends on:** LC-15
+**Owner:** Stefana · **Reviewer:** Alexandru, with Raul on evidence wording · **Priority:** P0 · **Depends on:** LC-15
 
 As an evaluator, I want evidence that displayed data matches the source.
 
@@ -1087,25 +1263,26 @@ As an evaluator, I want evidence that displayed data matches the source.
 - [ ] Mismatches are fixed or documented
 
 #### LC-23 Test the full demo path
-**Owner:** Alexandra + Emilia · **Reviewer:** Ceca · **Priority:** P0 · **Depends on:** LC-19, LC-20
+**Owner:** Raul, for Alexandra · **Reviewer:** Emilia, with Ceca on integration · **Priority:** P0 · **Depends on:** LC-19, LC-20
 
 As the team, we want the core path proven before polish.
 
 - [ ] A teammate completes the Section 21 path on the deployed or local app
 - [ ] Bugs are filed as issues
 
-#### LC-24 Decide on a second layer
-**Owner:** Raul · **Reviewer:** Stefana or Alexandru · **Priority:** P2 · **Depends on:** LC-23
+#### LC-24 Decide on conditional layers
+**Owner:** Raul · **Reviewer:** Stefana · **Priority:** P2
 
 As the team, we want to add evidence only when it is reliable.
 
-- [ ] The team approves or rejects C1 to C4 using documented evidence
+- [ ] The team approves or rejects C1 to C5 using documented evidence
+- [ ] The December 4 land-use decision records whether the C4 conditions were met
 - [ ] Any approved layer has its own issue and meets Section 22
 
 ### M5: Demo-ready (Dec 8)
 
 #### LC-25 Finish attribution, limitations and methodology
-**Owner:** Raul · **Reviewer:** Stefana or Alexandru · **Priority:** P0
+**Owner:** Raul · **Reviewer:** Stefana · **Priority:** P0
 
 As an analyst, I want to understand the source and limits of the data.
 
@@ -1121,6 +1298,33 @@ As a presenter, I want a rehearsed script so that the demo fits its time slot.
 - [ ] The script is timed and rehearsed by two people
 - [ ] Every number spoken comes from the running app or this PRD's verified data
 
+#### LC-35 Rebuild the frontend on shadcn/ui with the December 2 design
+**Owner:** Raul · **Reviewer:** Emilia · **Priority:** P1 · **Depends on:** LC-19, LC-20, D-15
+
+As an analyst, I want a clear, consistent interface so that I can read the evidence quickly.
+
+- [ ] `web/` uses Tailwind CSS and shadcn/ui components, with the Section 10.5 colours as CSS variables
+- [ ] Every state in Section 10.3 and every wording rule in Section 8 still holds, and the existing frontend tests pass
+- [ ] Fonts ship with the app, and the app makes no extra runtime requests
+- [ ] Keyboard use, visible focus and WCAG AA contrast are checked on the main screens
+- [ ] Screenshots of the main states are in the pull request
+- [ ] Merged before the December 8 promotion pause, or the current UI stays for the demo
+
+#### LC-36 Sign-in with accounts
+**Owner:** Raul · **Reviewer:** Bianca · **Priority:** P1 · **Depends on:** D-16
+
+As an agency, we want only our analysts to open the app, with their own accounts.
+
+- [ ] Section 12.8 is built behind `LANDCHECK_AUTH`, which is `off` by default
+- [ ] An invited person creates an account with a password and signs in. A wrong invite code, a reused one and a wrong password are refused, and sign-out ends the session
+- [ ] Passwords are stored only as salted bcrypt hashes
+- [ ] A new Google account needs an invite code, and a known one signs in directly
+- [ ] Without a session, `/api/v1` returns 401 and the app shows the sign-in screen, while `/health` stays public
+- [ ] Tests mock Google, so CI needs no network or real credentials
+- [ ] `.env.example` lists the new variables with safe example values
+- [ ] The Coolify app has a volume at `/data` and the sign-in variables, set outside the repository
+- [ ] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository
+
 ### M6: Release freeze (Dec 10)
 
 #### LC-27 Freeze and release `main`
@@ -1128,13 +1332,15 @@ As a presenter, I want a rehearsed script so that the demo fits its time slot.
 
 As the team, we want a stable release so that the demo is predictable.
 
-- [ ] `dev` is promoted to `main` through a reviewed PR
+- [ ] The first release reaches `main` on December 5, before the pause (decided December 2)
+- [ ] `main` holds the tested `dev` commit, moved there by the promotion job (Section 17, rule 7)
+- [ ] Promotion is paused from December 8 (repository variable `PROMOTE_PAUSED=true`)
 - [ ] The deployed version reports the expected commit and dataset version
 - [ ] A release tag is created
 - [ ] No major merges follow without team agreement
 
 #### LC-28 Create and test the fallback demo
-**Owner:** Alexandra + Emilia · **Reviewer:** Raul · **Priority:** P0 · **Depends on:** LC-23
+**Owner:** Emilia · **Reviewer:** Raul, for Alexandra · **Priority:** P0 · **Depends on:** LC-23
 
 As a presenter, I want a fallback so that a network outage does not end the demo.
 
@@ -1152,19 +1358,18 @@ As a presenter, I want a fallback so that a network outage does not end the demo
 4. Open the PR into `dev` using the template: issue reference, tests, UI screenshots and reviewer.
 5. **One person writes, another reviews.** No self-approval.
 6. Rebase on the latest `dev` before merging.
-7. Promote tested, demo-ready work from `dev` to `main` through a reviewed PR.
+7. `main` follows tested `dev`. Once [#47](https://github.com/AlexFar10/LandCheck/pull/47) is merged, the `Promote dev to main` job fast-forwards `main` to a `dev` commit after every GitHub check passes and staging reports that commit. The review on the PR into `dev` is the release review. Nobody pushes to `main` directly. Promotion is paused from December 8 (`PROMOTE_PAUSED=true`) so `main` stays stable for the demo. Until #47 is merged, `dev` reaches `main` through a reviewed PR.
 8. Avoid merging untested data changes immediately before the demo.
-9. Require the `CI passed` check before any merge into `dev` or `main`.
 
 ```mermaid
 flowchart LR
     I[Issue] --> F[feature/ID-name]
     F -->|Reviewed PR| D[dev]
-    D -->|Tested, reviewed PR| M[main]
+    D -->|CI and staging pass, promotion job| M[main]
     M -->|Auto-deploy| P[Live app]
 ```
 
-**Review pairs:** Ceca reviews Raul's requirements. Alexandra and Emilia review each other. Stefana and Alexandru review each other. Bianca and available teammates cross-review infrastructure and workflow PRs.
+**Review pairs:** Ceca reviews Raul's requirements. Raul covers Alexandra for now, and Bianca reviews Emilia. Stefana and Alexandru review each other. Bianca and available teammates cross-review infrastructure and workflow PRs.
 
 ---
 
@@ -1177,7 +1382,7 @@ flowchart LR
 | Core | UTM selection, parcel handling, offsets, masks, `no_coverage` |
 | Ingest | Checksum failure, geometry repair, stable IDs, deterministic output |
 | API | Required fields, bbox validation, errors, coverage states |
-| Frontend | Null values, evidence states, layer toggles |
+| Frontend | Null values, evidence states, layer toggles, sign-in and sign-out |
 | End-to-end | Open map, enable layer, click feature, read evidence |
 
 ### 18.2 Mandatory safety cases
@@ -1192,13 +1397,14 @@ flowchart LR
 
 Run these before the December 5 gate:
 
-1. Package checksums match Section 7.3.
-2. Feature counts match Section 7.2.
+1. CEMS package checksums match Section 7.3.
+2. CEMS feature counts match Section 7.2.
 3. Area totals are recomputed in `EPSG:32635`. A change above **0.1%** caused by geometry repair blocks release until explained. This is a proposed data-integrity check, not a scientific accuracy claim.
 4. All output geometries are valid and inside WGS84 bounds.
 5. A random sample of at least 10 features per layer, selected with a recorded seed, is compared with the original product.
 6. At least 3 features per layer are visually compared with the CEMS map or viewer.
 7. API values match the dataset and the UI for the same sample.
+8. If C5 is built, check its inputs against the LC-30 scene record and compare the Pechea Sentinel-1 extent with EMSR758 inside shared observed coverage. Record the matched scenes or time difference, area of overlap, areas mapped by either source alone, and representative differences on the map.
 
 Store the sample IDs and results in `docs/validation/`.
 
@@ -1209,6 +1415,7 @@ Store the sample IDs and results in `docs/validation/`.
 - Attribution and disclaimer remain visible
 - No secrets appear in Git or the frontend bundle
 - Fallback demo opens on the presentation machine
+- With sign-in on, sign-up needs a valid unused invite code and a wrong password is refused. With sign-in off, the app opens without an account
 
 ---
 
@@ -1216,17 +1423,22 @@ Store the sample IDs and results in `docs/validation/`.
 
 | Risk | Likelihood | Impact | Mitigation | Owner |
 |---|---|---|---|---|
-| Empty area is read as safe | Medium | High | Coverage states, tests and copy review | Alexandra + Emilia |
+| Empty area is read as safe | Medium | High | Coverage states, tests and copy review | Raul + Emilia |
 | CEMS reuse terms restrict the use case | Medium | High | Confirm by Nov 25, keep demo non-commercial if needed | Raul |
-| EOCube access or capability differs from assumptions | Medium | Medium | CEMS layer does not depend on EOCube | Stefana + Alexandru |
+| Optional Sentinel-1 work delays the must-haves | Medium | High | Keep C5 at P2 and start it only after the must-haves | Raul |
+| An address result is read as a property-level finding | Medium | High | Show the containing cell and use "this area" wording | Raul |
 | Sentinel-2 offset defect reaches an optical layer | High if unfixed | High | LC-14 blocks optical work | Stefana + Alexandru |
-| Deployment remains broken | Medium | High | Fix by M1, keep a local and recorded fallback | Ceca |
+| Deployment remains broken | Medium | High | Fix by M1, keep a local and recorded fallback | Raul |
 | Unreviewed merge deploys to production | Medium | High | Protect `main` on Nov 23 | Bianca |
-| Scope grows beyond one layer | High | High | Second layer only through LC-24 | Raul |
+| Conditional layers delay the core flood demo | High | High | Apply the LC-24 gates before adding conditional layers | Raul |
 | Integration happens too late | Medium | High | Fixtures on Nov 25, real API by Dec 2 | Ceca |
-| Network outage on demo day | Medium | High | Cached data and tested fallback | Alexandra + Emilia |
+| Network outage on demo day | Medium | High | Cached data and tested fallback | Raul + Emilia |
 | Secret or infrastructure detail is published | Low | High | Public-repo rules, PR review | Everyone |
 | Multiple dates are misread as a precise trend | Medium | Medium | Label dates and sensors, add limitations | Raul |
+| The redesign lands late or drops a state | Medium | High | Keep every state and test in LC-35, merge before the December 8 pause, otherwise demo the current UI | Raul |
+| Someone locks a teammate out by sending five wrong passwords for their email (Section 12.8) | Low | Low | Accepted for the demo. The lock lasts 15 minutes, or until a restart | Raul |
+| A copied session cookie keeps working after sign-out, until it expires or the account is removed (Section 12.8) | Low | Medium | Accepted for the demo. Remove the account, or change `LANDCHECK_SESSION_SECRET` to end every session | Raul |
+| Sign-in fails on demo day (accounts volume missing, Google unreachable, wrong redirect URI) | Medium | High | Create the demo account and test sign-in on the deployed domain before December 8. Use email and password for the demo, which needs no Google, and fall back to `LANDCHECK_AUTH=off` | Raul |
 
 ---
 
@@ -1234,18 +1446,23 @@ Store the sample IDs and results in `docs/validation/`.
 
 | ID | Decision or confirmation | Recommendation | Owner | Due | Status |
 |---|---|---|---|---|---|
-| D-01 | Pilot zone | Pechea, EMSR758 AOI03 | Raul | Nov 23 | **Decided** |
-| D-02 | Default layer | Delineation, Sep 15, 2024 | Stefana + Alexandru | Nov 25 | Open |
-| D-03 | CEMS citation and reuse in a commercial-facing demo, and committing derived GeoJSON | Confirm from the CEMS terms | Raul | Nov 25 | Open |
-| D-04 | EOCube commercial-use terms and supported processing | Ask the EOCube team | Stefana or Alexandru | Nov 25 | Open |
-| D-05 | Deployment approach | Single Dockerfile on Coolify | Ceca | Nov 25 | Open |
-| D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Data pair owns `core/` and flood | Team | Nov 25 | Open |
-| D-07 | CEMS depth unit | Read it from the product map before using C1 | Stefana or Alexandru | Dec 2 | Open |
-| D-08 | CEMS 918.4 ha summary discrepancy | Do not display it unless explained | Stefana or Alexandru | Dec 5 | Open |
-| D-09 | ANAR hazard map access | Request it, do not block the MVP | Raul | Nov 28 | Open |
-| D-10 | EGMS coverage in the pilot | Check before committing to C3 | Stefana or Alexandru | Dec 2 | Open |
+| D-01 | Pilot region | Galați County. Pechea (EMSR758 AOI03) for flood and land use, Galați city for conditional ground movement | Raul | Nov 24 | **Decided** |
+| D-02 | Default layer | Delineation, Sep 15, 2024 (`flood_emsr758_aoi03_del_v1`) | Stefana | Nov 25 | **Decided** |
+| D-03 | CEMS citation and reuse in a commercial-facing demo, and committing derived GeoJSON | Allowed for CEMS, EGMS, Copernicus DEM, JRC and ANM rainfall, as long as each source's notice ships with the data (`datasets/pilot-pechea/ATTRIBUTION.md`, requested in PR #21). No non-commercial clause found. The EGMS citation wording is still to be checked on the CLMS site | Raul | Nov 25 | **Decided** |
+| D-04 | EOCube commercial-use terms and supported processing | Terms (version 1.1, in force since September 28, 2026): the default licence is CC BY-SA 4.0, which allows commercial use with attribution and needs adapted data to be shared under the same licence. A dataset's own licence prevails: the JRC water record points to the JRC terms, and the ANM rain record is CC BY 4.0. The `uvt-*` collections are CC BY-NC-ND 4.0 and are not used. The terms do not cover supported processing, so Stefana asks support@eocube.ro ([#16](https://github.com/AlexFar10/LandCheck/issues/16)) | Stefana | Nov 25 | **Decided** for the terms. Supported processing open |
+| D-05 | Deployment approach | One multi-stage root Dockerfile on Coolify that runs the checks, builds the web app and serves it with the API, as built in [#45](https://github.com/AlexFar10/LandCheck/pull/45). Getting Coolify to deploy it stays in [#6](https://github.com/AlexFar10/LandCheck/issues/6) | Ceca | Nov 25 | **Decided** |
+| D-06 | Owners for `core/`, `flood.py`, `ground.py`, `landuse.py` | Alexandru owns flood, Stefana land use, Ceca ground stability, the shared layer format and `core/` ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Team | Nov 25 | **Decided** |
+| D-07 | CEMS depth unit | Metres. The maps in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages have the legend "Estimated flood depth (m)". Before C1 shows depth, check the licence of FABDEM, which those maps list as an elevation source ([#38](https://github.com/AlexFar10/LandCheck/issues/38)) | Stefana | Dec 2 | **Decided** |
+| D-08 | CEMS 918.4 ha summary discrepancy | Display only if reconciled with the source | Alexandru | Dec 5 | Open |
+| D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Asked INHGA and ANAR on December 1 ([#37](https://github.com/AlexFar10/LandCheck/issues/37)): whether CC BY 4.0 covers the WMS maps, whether the app may show them with credit, including in demos to insurers, whether derived data may be published in this public repository, whether the F10, F100 and F1000 extents can be downloaded as vector or raster, and which credit wording to use. The answer is due within 30 days, plus up to 15 more, so after the demo; #37 is out of the milestones. Do not store derived data or block the MVP before that | Alex (from Raul, December 3) | Nov 28 | Open, waiting for the answer |
+| D-10 | EGMS pilot area | Use Galați city for C3 based on the November 24 Ortho review. Verify the export and coverage before release | Stefana | Nov 24 | **Decided** |
+| D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
+| D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
+| D-15 | Frontend components and design | shadcn/ui on Tailwind CSS and Radix UI, following the December 2 Claude Design design (Section 10.5) ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Raul | Dec 2 | **Decided** |
+| D-16 | Sign-in | The demo runs with sign-in on. Accounts in SQLite on a volume, with a password (salted bcrypt hash) or Google. Creating an account needs a single-use invite code derived from a seed in `.env` that the team shares, for Google too (Section 12.8). Changed December 3 from a Google allowlist with no user database | Raul | Dec 3 | **Decided** |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
+
 ---
 
 ## 21. Demo script
@@ -1255,14 +1472,16 @@ Store the sample IDs and results in `docs/validation/`.
 | Time | Action | Talking point |
 |---|---|---|
 | 0:00 | Show the app on the pilot zone | "An insurance analyst needs to know which documented hazards may matter here before going further." |
-| 0:30 | Point to Pechea and the coverage boundary | "We started with one zone where public evidence exists: the September 2024 Galați floods." |
-| 1:00 | Turn on the September 15 flood layer | "This is a real Copernicus Emergency Management Service product, not a generated risk map." |
+| 0:30 | Point to Pechea and the coverage boundary | "Copernicus EMS mapped the September 2024 flood in Pechea, in Galați County." |
+| 1:00 | Show the EMSR758 AOI03 flood layer and its citation | "This is the flood extent published by Copernicus EMS. We cite it as the source." |
 | 1:40 | Click a flood polygon | "The analyst sees the hazard, date, source, method version and limitations." |
 | 2:30 | Open the source link | "Every value can be traced to its source." |
 | 3:00 | Click inside coverage, away from a polygon | "No flood was mapped in this image. That does **not** mean the location is safe." |
 | 3:30 | Click outside coverage | "Here we have no data, so the product says exactly that." |
-| 4:00 | Toggle September 14 and 17 | "Each layer is a separate observation from a different satellite, so we show them separately." |
+| 4:00 | Click a grid cell. If built, search an address and print the evidence | "This describes the area around the point. It is not a finding about one property." |
 | 4:30 | Show the disclaimer and close | "Land Check speeds up screening and shows its evidence. It does not replace an inspection or an underwriting decision." |
+
+The demo runs with sign-in on (D-16). Before recording, create the accounts needed from fresh invite codes, and sign in with the demo account before the session starts.
 
 **Fallback order:** deployed app, then local app with cached data, then recording or screenshots.
 
@@ -1289,7 +1508,7 @@ Store the sample IDs and results in `docs/validation/`.
 
 ### 22.3 December 11 MVP
 
-The MVP is successful when an insurance analyst can open the deployed or locally demoed React app, identify the pilot zone, turn on at least one **real** hazard layer, click a mapped feature, and see a readable explanation with source, date, meaning and limitations.
+The MVP is successful when an insurance analyst can open the deployed or local React app, view the Copernicus EMS flood extent for Pechea, and click a mapped feature or grid cell to see its source, date, meaning and limitations.
 
 The following must also be true:
 
@@ -1318,12 +1537,14 @@ Time-sensitive access rules and quotas should be rechecked before use.
 - [EMSR758 event notice](https://mapping.emergency.copernicus.eu/news/flood-in-galati-and-vaslui-counties-romania/)
 - [Copernicus EMS citation guidelines](https://mapping.emergency.copernicus.eu/about/citation-guidelines/)
 - [Copernicus EMS terms and conditions](https://mapping.emergency.copernicus.eu/terms-and-conditions/)
+- [Eurostat GISCO LAU 2024 municipality boundaries](https://gisco-services.ec.europa.eu/distribution/v2/lau/lau-2024-files.html)
 
 **Satellite and geospatial platforms**
 
 - [EOCube documentation](https://docs.eocube.ro/en/)
 - [EOCube STAC API](https://stac.eocube.ro)
 - [CDSE STAC documentation](https://documentation.dataspace.copernicus.eu/APIs/STAC.html)
+- [CDSE Sentinel-1 GRD](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S1GRD.html)
 - [CDSE quotas](https://documentation.dataspace.copernicus.eu/Quotas.html)
 - [Sentinel-2 L2A documentation](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S2L2A.html)
 - [Sentinel data terms](https://dataspace.copernicus.eu/terms-and-conditions)
@@ -1331,8 +1552,11 @@ Time-sensitive access rules and quotas should be rechecked before use.
 **Conditional hazard data**
 
 - [EGMS Ortho](https://land.copernicus.eu/en/products/european-ground-motion-service/egms-ortho)
+- [EGMS Explorer](https://egms.land.copernicus.eu/)
 - [EGMS 2020 to 2024 update](https://land.copernicus.eu/en/news/european-ground-motion-service-releases-latest-product-update)
 - [CLMS data policy](https://land.copernicus.eu/en/data-policy)
+- [ANAR Floods Directive cycle II dataset, CC BY 4.0](https://data.gov.ro/dataset/directiva-inundatii-2007-60-ce-ciclul-ii)
+- [ANM daily precipitation grid, CC BY 4.0](https://data.gov.ro/dataset/date-meteorologice-zilnice-gridate)
 - [Prut-Bârlad flood risk management plan, cycle II](https://mmediu.ro/app/webroot/uploads/files/PMRI_ciclul%20II_%20ABA%20Prut%20Barlad.pdf)
 - [Siret flood risk management plan, cycle II](https://mmediu.ro/app/webroot/uploads/files/PMRI_ciclul%20II_%20ABA%20Siret_.pdf)
 
@@ -1347,7 +1571,7 @@ Time-sensitive access rules and quotas should be rechecked before use.
 
 ## Appendix B: Verification log
 
-All checks ran on November 23, 2026.
+Checks ran on November 23, 2026, unless the row gives another date.
 
 | Check | Method | Result |
 |---|---|---|
@@ -1364,14 +1588,19 @@ All checks ran on November 23, 2026.
 | Product contents | Downloaded and read all three AOI03 packages | Counts, dates, sensors, areas and checksums in Section 7 |
 | Geometry validity | GeoPandas validity check on `observedEventA` | Invalid: FEP 1, DEL 2, Monitoring 1 63 |
 | EOCube pilot coverage | STAC search with the AOI03 polygon | S2 L2A 12 items for Sep 2024, S1 none for Sep 10 to 20, 2024, JRC and DEM present, WorldCover 2021 none |
+| Data terms for D-03 (December 1) | Read the published terms. Compared the rain and water files in PR #21 with the originals | Rain: 21,000 of 21,000 values equal ANM's file. Water: 687,240 of 687,240 cells equal JRC's file |
+| ANAR source for D-09 (December 1) | WMS GetCapabilities and GetMap on the pilot and Galați city | Fees "no conditions apply", access constraints "None", river flood extents returned for both areas |
+| EOCube terms for D-04 (December 1) | Read the published terms, version 1.1 | CC BY-SA 4.0 by default, commercial use allowed with attribution, dataset licences prevail, `uvt-*` is CC BY-NC-ND 4.0 |
+| CEMS depth unit for D-07 (December 1) | Read the map legends in the pinned `DEL_PRODUCT` and `DEL_MONIT01` packages | "Estimated flood depth (m)" |
+| EGMS export for C3 (December 2, by Ceca in [#64](https://github.com/AlexFar10/LandCheck/pull/64)) | Ran `landcheck.ingest.egms_cells` on the two pinned tiles over Galați city and compared the check point with the EGMS Explorer | 7,527 points, 2,046 cells in the layer, 508 cells below `min_points`. `40WKPSGf2W`: −17.4 mm/year in both |
 
 **Not verified:**
 
-- CEMS commercial reuse terms and the exact required attribution for this use
-- EOCube commercial-use terms and processing limits
-- The CEMS flood-depth unit
-- EGMS measurements inside the pilot zone
-- A machine-readable ANAR hazard-map source
+- The CLMS citation wording for EGMS
+- EOCube supported processing and its limits
+- The FABDEM licence, needed before C1 shows depth
+- The other EGMS points from the November 24 review in Section 5.1. Only `40WKPSGf2W` was checked against the export
+- ANAR's permission to reuse its WMS hazard maps
 - The current server state, which comes from the team's audit and was not rechecked for this document
 
 ---

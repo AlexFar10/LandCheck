@@ -40,6 +40,8 @@ PUBLIC_URL = "https://landcheck.example.com"
 SECRET = "s" * 40
 SEED = "i" * 40
 EMAIL = "analyst@example.com"
+# The zoom 8 map tile over the sample fixture near Pechea.
+TILE = "/api/v1/tiles/sample_flood_history_v0/8/147/91.mvt"
 PASSWORD = "correct horse battery"
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -228,6 +230,9 @@ def test_with_sign_in_off_the_api_is_public_and_the_auth_routes_do_not_exist(met
         "/api/v1/zones?bbox=not-a-bbox",
         "/api/v1/zones/sample_flood_history_v0-0001",
         "/api/v1/me",
+        # Map tiles too. A tile for an unknown layer gets 401, not 404, so layer IDs do not leak.
+        TILE,
+        "/api/v1/tiles/no_such_layer/8/147/91.mvt",
     ],
 )
 def test_every_api_route_needs_a_session(client, path):
@@ -249,6 +254,7 @@ def test_an_invited_person_creates_an_account_and_can_use_the_api(client, db):
     assert_cookie_flags(response, SESSION_COOKIE, "/")
     assert client.get("/api/v1/me").json() == {"email": EMAIL, "name": "Test Analyst"}
     assert client.get("/api/v1/layers").status_code == 200
+    assert client.get(TILE).status_code == 200
     (row,) = stored_rows(db)
     assert row["invite_number"] == 1
     assert row["google_sub"] is None

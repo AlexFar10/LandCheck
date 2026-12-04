@@ -4,6 +4,7 @@ import type { PointLike } from 'maplibre-gl'
 import './maplibre-worker'
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
 import { escapeHtml } from './format'
+import { MapLoading } from './MapLoading'
 import { tileUrl } from './tiles'
 import type { Layer } from './types'
 
@@ -20,9 +21,33 @@ interface Props {
   onSelectPoint: (lng: number, lat: number) => void
   /** A layer's tiles could not be loaded. */
   onLayerError: (layerId: string) => void
+  /** A visible layer started or finished loading the tiles for the area on screen. */
+  onLayerLoading?: (layerId: string, loading: boolean) => void
+  /** Titles of the visible layers whose tiles are still arriving. */
+  loadingTitles?: string[]
 }
 
 const ZONES_PREFIX = 'zones-'
+
+/**
+ * Reports each layer whose loading state changed. A layer is loading while it is visible and the
+ * tiles for the area on screen have not all arrived. `reported` keeps the last state sent.
+ */
+function reportLayerLoading(
+  instance: MapLibreMap,
+  visible: Record<string, boolean>,
+  reported: Record<string, boolean>,
+  onChange: (layerId: string, loading: boolean) => void,
+) {
+  for (const id of Object.keys(instance.getStyle()?.sources ?? {})) {
+    if (!id.startsWith(ZONES_PREFIX)) continue
+    const layerId = id.slice(ZONES_PREFIX.length)
+    const loading = Boolean(visible[layerId]) && !instance.isSourceLoaded(id)
+    if (Boolean(reported[layerId]) === loading) continue
+    reported[layerId] = loading
+    onChange(layerId, loading)
+  }
+}
 
 /**
  * MapLibre map centred on the pilot. Draws each layer's coverage boundary and its zones, which
@@ -36,6 +61,8 @@ export function MapView({
   onSelect,
   onSelectPoint,
   onLayerError,
+  onLayerLoading = () => {},
+  loadingTitles = [],
 }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
@@ -43,13 +70,21 @@ export function MapView({
   const onSelectRef = useRef(onSelect)
   const onSelectPointRef = useRef(onSelectPoint)
   const onLayerErrorRef = useRef(onLayerError)
+  const onLayerLoadingRef = useRef(onLayerLoading)
+  // Visible layers, and the layers last reported as loading, for the map's event handlers.
+  const visibleRef = useRef(visible)
+  const loadingRef = useRef<Record<string, boolean>>({})
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
     onSelectRef.current = onSelect
     onSelectPointRef.current = onSelectPoint
     onLayerErrorRef.current = onLayerError
-  }, [onSelect, onSelectPoint, onLayerError])
+    onLayerLoadingRef.current = onLayerLoading
+  }, [onSelect, onSelectPoint, onLayerError, onLayerLoading])
+
+  const reportLoading = (instance: MapLibreMap) =>
+    reportLayerLoading(instance, visibleRef.current, loadingRef.current, onLayerLoadingRef.current)
 
   useEffect(() => {
     if (!container.current) return
@@ -104,6 +139,10 @@ export function MapView({
       const sourceId = (e as { sourceId?: string }).sourceId
       if (sourceId?.startsWith(ZONES_PREFIX)) onLayerErrorRef.current(sourceId.slice(ZONES_PREFIX.length))
     })
+    // Tiles start loading when a layer is switched on and whenever the view moves.
+    for (const event of ['sourcedataloading', 'sourcedata', 'idle', 'error'] as const) {
+      instance.on(event, () => reportLoading(instance))
+    }
     instance.once('load', () => setReady(true))
     map.current = instance
     return () => {
@@ -113,6 +152,7 @@ export function MapView({
   }, [])
 
   useEffect(() => {
+    visibleRef.current = visible
     const instance = map.current
     if (!instance || !ready) return
     const draw = () =>  {
@@ -177,6 +217,8 @@ export function MapView({
       }
     }
     draw()
+    // A layer switched off stops loading at once; one switched on reports when its tiles start.
+    reportLoading(instance)
   }, [ready, layers, visible, selectedId])
 
   // Marks a clicked place that has no zone. It lets clicks through to the map.
@@ -191,5 +233,10 @@ export function MapView({
     }
   }, [point])
 
-  return <div ref={container} className="map" data-testid="map" />
+  return (
+    <div className="map-area">
+      <div ref={container} className="map" data-testid="map" />
+      <MapLoading titles={loadingTitles} />
+    </div>
+  )
 }

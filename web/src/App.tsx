@@ -19,6 +19,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [visible, setVisible] = useState<Record<string, boolean>>({})
   const [failed, setFailed] = useState<Record<string, boolean>>({})
+  const [loading, setLoading] = useState<Record<string, boolean>>({})
   const [selection, setSelection] = useState<Selection | null>(null)
   const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
   const [retryCount, setRetryCount] = useState(0)
@@ -91,6 +92,14 @@ export default function App() {
     if (!show && selection?.kind === 'zone' && selection.layerId === id) setSelection(null)
   }
 
+  const setLayerLoading = (id: string, busy: boolean) => {
+    setLoading((prev) => (Boolean(prev[id]) === busy ? prev : { ...prev, [id]: busy }))
+  }
+
+  const loadingTitles = (layers ?? [])
+    .filter((layer) => visible[layer.id] && loading[layer.id] && !failed[layer.id])
+    .map((layer) => layer.title)
+
   // One broken layer must not hide the others. It shows as not assessed.
   const markLayerFailed = (id: string) => {
     setFailed((prev) => (prev[id] ? prev : { ...prev, [id]: true }))
@@ -104,6 +113,7 @@ export default function App() {
         error={error}
         visible={visible}
         failed={failed}
+        loading={loading}
         onToggle={setLayerVisible}
       />
       <MapView
@@ -114,6 +124,8 @@ export default function App() {
         onSelect={(id, layerId) => select({ kind: 'zone', id, layerId })}
         onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
         onLayerError={markLayerFailed}
+        onLayerLoading={setLayerLoading}
+        loadingTitles={loadingTitles}
       />
       <EvidencePanel
         evidence={shownEvidence}

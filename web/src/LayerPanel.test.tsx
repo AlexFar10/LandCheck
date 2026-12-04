@@ -106,4 +106,44 @@ describe('LayerPanel', () => {
     fireEvent.click(checkbox)
     expect(onToggle).toHaveBeenCalledWith(layer.id, false)
   })
+
+  it('says when a visible layer is still loading its map data', () => {
+    const { rerender } = render(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        loading={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
+    )
+    expect(screen.getByText('Loading map data…')).toBeInTheDocument()
+
+    // Not for a hidden layer, and never alongside a failure.
+    rerender(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{}}
+        loading={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
+    )
+    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
+    rerender(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        loading={{ [layer.id]: true }}
+        failed={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
+    )
+    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
+    expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
+  })
 })

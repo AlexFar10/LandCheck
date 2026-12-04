@@ -10,10 +10,12 @@ vi.mock('./MapView', () => ({
     onSelect,
     onSelectPoint,
     onLayerError,
+    onLayerLoading,
   }: {
     onSelect: (zoneId: string, layerId: string) => void
     onSelectPoint: (lng: number, lat: number) => void
     onLayerError: (layerId: string) => void
+    onLayerLoading: (layerId: string, loading: boolean) => void
   }) => (
     <div data-testid="map">
       <button
@@ -27,6 +29,12 @@ vi.mock('./MapView', () => ({
       </button>
       <button type="button" onClick={() => onLayerError('sample_flood_history_v0')}>
         Fail layer tiles
+      </button>
+      <button type="button" onClick={() => onLayerLoading('sample_flood_history_v0', true)}>
+        Start loading tiles
+      </button>
+      <button type="button" onClick={() => onLayerLoading('sample_flood_history_v0', false)}>
+        Finish loading tiles
       </button>
     </div>
   ),
@@ -316,6 +324,17 @@ describe('App', () => {
     await screen.findByRole('checkbox')
     fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
     expect(await screen.findByText('Evidence could not be loaded. Try again.')).toBeInTheDocument()
+  })
+
+  it('shows that a layer is loading until the map has its tiles', async () => {
+    api(coverage('full'))
+    render(<App />)
+    await screen.findByRole('checkbox')
+    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Start loading tiles' }))
+    expect(screen.getByText('Loading map data…')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Finish loading tiles' }))
+    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
   })
 
   it('marks a layer whose tiles fail to load as not assessed and keeps the app usable', async () => {

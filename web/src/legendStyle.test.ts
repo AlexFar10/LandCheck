@@ -6,6 +6,7 @@ import {
   UNCLASSIFIED_COLOR,
   isCemsReference,
   sourceKind,
+  isUnclassified,
   legendItems,
   outlineDashes,
   zoneColor,
@@ -14,7 +15,7 @@ import {
   FILL_OPACITY,
   NOT_OBSERVED_OPACITY,
 } from './legendStyle'
-import type { CoverageStatus, Layer, Zone } from './types'
+import type { Layer } from './types'
 
 function layer(id: string, extra: Partial<Layer> = {}): Layer {
   return {
@@ -35,31 +36,16 @@ function layer(id: string, extra: Partial<Layer> = {}): Layer {
     method_version: 'cems-ingest-0.1',
     dataset_version: 'v1',
     sample: false,
+    tiles: {
+      url: `/api/v1/tiles/${id}/{z}/{x}/{y}.mvt`,
+      source_layer: id,
+      minzoom: 8,
+      maxzoom: 14,
+    },
     ...extra,
   }
 }
 
-function zone(classification: string | null, coverage_status: CoverageStatus = 'observed'): Zone {
-  return {
-    type: 'Feature',
-    id: `z-${classification}`,
-    geometry: { type: 'Polygon', coordinates: [] },
-    properties: {
-      layer_id: 'ground',
-      hazard_type: 'ground_stability',
-      classification,
-      measurement: -1.5,
-      unit: 'mm/year',
-      observation_date: '2024-09-15',
-      source_name: 'Source',
-      source_url: 'https://example.org',
-      coverage_status,
-      method_version: 'test-0',
-      dataset_version: 'v1',
-      sample: false,
-    },
-  }
-}
 
 const classes = [
   { label: 'Sinking', color: '#b2182b' },
@@ -104,12 +90,37 @@ describe('legendItems', () => {
     ])
   })
 
-  it('adds "Not classified" only when a zone has no class from the legend', () => {
+  it('adds "Not classified" only when the map has drawn an unclassified zone', () => {
     const ground = layer('ground', { legend: classes })
-    expect(legendItems(ground, [zone('Sinking'), zone('Rising')])).toEqual(classes)
+    expect(legendItems(ground)).toEqual(classes)
+    expect(legendItems(ground, false)).toEqual(classes)
     const withGrey = [...classes, { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR }]
-    expect(legendItems(ground, [zone('Sinking'), zone(null)])).toEqual(withGrey)
-    expect(legendItems(ground, [zone('Something else')])).toEqual(withGrey)
+    expect(legendItems(ground, true)).toEqual(withGrey)
+  })
+
+  it('never adds "Not classified" to a layer drawn in one colour', () => {
+    const flood = layer('flood')
+    expect(legendItems(flood, true)).toEqual(flood.legend)
+  })
+})
+
+describe('isUnclassified', () => {
+  const ground = layer('ground', { legend: classes })
+
+  it('is true for a zone zoneColor draws grey', () => {
+    // Tiles leave a null class out, so it arrives as undefined.
+    for (const classification of [undefined, null, 'Something else', 3]) {
+      expect(isUnclassified(ground, { classification })).toBe(true)
+    }
+  })
+
+  it('is false for a class the legend names', () => {
+    for (const entry of classes) expect(isUnclassified(ground, { classification: entry.label })).toBe(false)
+  })
+
+  it('is false for a layer drawn in one colour, whatever its zones say', () => {
+    expect(isUnclassified(layer('flood'), {})).toBe(false)
+    expect(isUnclassified(layer('bare', { legend: [] }), {})).toBe(false)
   })
 })
 
@@ -180,17 +191,27 @@ describe('legend entries with a coverage_status (#76)', () => {
     ])
   })
 
-  it('names every status on the map and adds "Not classified" only for zones no entry covers', () => {
-    expect(legendItems(s1, [zone(null), zone(null, 'not_observed')])).toEqual([water, noWater])
+  it('counts a zone as unclassified only when no entry covers it', () => {
+    // Tiles leave a null class out, so a zone with no class has no classification property.
+    expect(isUnclassified(s1, { coverage_status: 'observed' })).toBe(false)
+    expect(isUnclassified(s1, { coverage_status: 'not_observed' })).toBe(false)
+    expect(isUnclassified(s1, { classification: null, coverage_status: 'observed' })).toBe(false)
     const onlyWater = layer('only', { legend: [water] })
-    expect(legendItems(onlyWater, [zone(null), zone(null, 'not_observed')])).toEqual([
+    expect(isUnclassified(onlyWater, { coverage_status: 'observed' })).toBe(false)
+    expect(isUnclassified(onlyWater, { coverage_status: 'not_observed' })).toBe(true)
+    expect(isUnclassified(s1, { classification: 'Unexpected class', coverage_status: 'observed' })).toBe(true)
+    const mixed = layer('mixed', { legend: [{ label: 'Mapped as flooded', color: '#1d4ed8' }, water] })
+    expect(isUnclassified(mixed, { classification: 'Mapped as flooded' })).toBe(false)
+    expect(isUnclassified(mixed, { classification: 'Water mapped in the cell' })).toBe(true)
+  })
+
+  it('names every status on the map and adds "Not classified" only when the map drew grey', () => {
+    expect(legendItems(s1)).toEqual([water, noWater])
+    const onlyWater = layer('only', { legend: [water] })
+    expect(legendItems(onlyWater, true)).toEqual([
       water,
       { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR },
     ])
-    expect(legendItems(s1, [zone('Unexpected class')])).toContainEqual({
-      label: NOT_CLASSIFIED,
-      color: UNCLASSIFIED_COLOR,
-    })
   })
 
   it('draws not_observed zones faintly and without an outline', () => {

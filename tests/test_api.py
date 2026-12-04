@@ -291,3 +291,22 @@ def test_routing_errors_use_the_standard_object(client, method, path, status, co
     assert_error(response, status, code)
     if status == 405:
         assert response.headers["allow"] == "GET"
+
+
+# Compression (issue #82)
+
+
+def test_zones_are_gzipped_when_the_client_accepts_it(client):
+    params = {"bbox": PILOT_BBOX}
+    packed = client.get("/api/v1/zones", params=params, headers={"Accept-Encoding": "gzip"})
+    plain = client.get("/api/v1/zones", params=params, headers={"Accept-Encoding": "identity"})
+    assert packed.headers["content-encoding"] == "gzip"
+    assert "content-encoding" not in plain.headers
+    assert len(plain.content) >= 1000
+    assert packed.headers["content-type"] == plain.headers["content-type"] == "application/json"
+    assert packed.json() == plain.json()
+
+
+def test_small_responses_are_not_gzipped(client):
+    response = client.get("/health", headers={"Accept-Encoding": "gzip"})
+    assert "content-encoding" not in response.headers

@@ -1,5 +1,5 @@
 import type { ExpressionSpecification } from 'maplibre-gl'
-import type { LegendEntry, Layer, Zone } from './types'
+import type { LegendEntry, Layer } from './types'
 
 /** For zones whose class is not in the layer's legend. Grey, never green (PRD 10.4). */
 export const UNCLASSIFIED_COLOR = '#6b7280'
@@ -103,25 +103,37 @@ export const zoneLineOpacity: ExpressionSpecification = [
   1,
 ]
 
-/** What the legend shows for a layer. Matches zoneColor, so every colour on the map is named. */
-export function legendItems(layer: Layer, zones: Zone[] = []): LegendEntry[] {
+/** Whether zoneColor draws a zone with these properties grey. A layer drawn in one colour never
+ * does. Otherwise: a class the legend does not name or, with coverage_status entries, a zone with
+ * no class whose status the legend does not name either. Tiles leave a null class out, so it
+ * arrives as undefined. */
+export function isUnclassified(
+  layer: Layer,
+  properties: { classification?: unknown; coverage_status?: unknown },
+): boolean {
   const entries = classes(layer)
+  const { classification, coverage_status } = properties
   const byStatus = entries.filter((entry) => entry.coverage_status)
   if (byStatus.length > 0) {
-    const labels = new Set(entries.filter((entry) => !entry.coverage_status).map((entry) => entry.label))
-    const statuses = new Set<string | undefined>(byStatus.map((entry) => entry.coverage_status))
-    const unmatched = zones.some(({ properties: { classification, coverage_status } }) =>
-      classification === null ? !statuses.has(coverage_status) : !labels.has(classification),
-    )
-    return unmatched ? [...entries, { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR }] : entries
+    if (classification === null || classification === undefined) {
+      return !byStatus.some((entry) => entry.coverage_status === coverage_status)
+    }
+    return !entries.some((entry) => !entry.coverage_status && entry.label === classification)
   }
+  if (entries.length < 2) return false
+  return typeof classification !== 'string' || !entries.some((entry) => entry.label === classification)
+}
+
+/** What the legend shows for a layer. Matches zoneColor, so every colour on the map is named.
+ * `unclassified` says whether the map has drawn a zone of this layer grey (isUnclassified). */
+export function legendItems(layer: Layer, unclassified = false): LegendEntry[] {
+  const entries = classes(layer)
+  const withGrey = [...entries, { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR }]
+  // A layer coloured by coverage_status can draw a zone grey even with one entry per status.
+  if (entries.some((entry) => entry.coverage_status)) return unclassified ? withGrey : entries
   if (entries.length === 0) return [{ label: MAPPED_AREA, color: UNCLASSIFIED_COLOR }]
   if (entries.length === 1) return entries
-  const labels = new Set(entries.map((entry) => entry.label))
-  const unclassified = zones.some(({ properties: { classification } }) =>
-    classification === null || !labels.has(classification),
-  )
-  return unclassified ? [...entries, { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR }] : entries
+  return unclassified ? withGrey : entries
 }
 
 /** How a layer's source is labelled: sample data, the Copernicus EMS reference map, or Land Check's

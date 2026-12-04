@@ -1,6 +1,6 @@
 # Versioned thresholds. Change values here, not in code, and bump the version.
 # All values below are PLACEHOLDERS to be decided and validated by each module owner.
-version: "0.3"
+version: "0.4"
 
 s2:
   min_clear_fraction: 0.8      # date kept if >= 80% of parcel+buffer is clear

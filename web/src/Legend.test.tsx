@@ -19,6 +19,7 @@ const base: Omit<Layer, 'id' | 'title' | 'default_visible'> = {
   method_version: 'cems-ingest-0.1',
   dataset_version: 'v1',
   sample: false,
+  tiles: { url: '/api/v1/tiles/x/{z}/{x}/{y}.mvt', source_layer: 'x', minzoom: 8, maxzoom: 14 },
 }
 
 const delineation: Layer = {
@@ -36,8 +37,27 @@ const monitoring: Layer = {
 const layers = [delineation, monitoring]
 
 describe('Legend', () => {
+  it('names the grey only once the map reports an unclassified zone of the layer', () => {
+    const ground: Layer = {
+      ...base,
+      id: 'ground',
+      title: 'Ground movement',
+      default_visible: true,
+      legend: [
+        { label: 'Sinking', color: '#b35806' },
+        { label: 'Rising', color: '#542788' },
+      ],
+    }
+    const { rerender } = render(<Legend layers={[ground]} visible={{ ground: true }} />)
+    expect(screen.queryByText('Not classified')).not.toBeInTheDocument()
+    rerender(<Legend layers={[ground]} visible={{ ground: true }} unclassified={{ ground: true }} />)
+    expect(screen.getByText('Not classified')).toBeInTheDocument()
+    rerender(<Legend layers={[ground]} visible={{ ground: true }} unclassified={{ ground: false }} />)
+    expect(screen.queryByText('Not classified')).not.toBeInTheDocument()
+  })
+
   it('lists only the layers that are switched on, with a text label for each colour', () => {
-    render(<Legend layers={layers} visible={{ del: true }} zones={{}} />)
+    render(<Legend layers={layers} visible={{ del: true }} />)
     expect(screen.getByText(delineation.title)).toBeInTheDocument()
     expect(screen.queryByText(monitoring.title)).not.toBeInTheDocument()
     expect(screen.getByText('Mapped as flooded')).toBeInTheDocument()
@@ -45,17 +65,17 @@ describe('Legend', () => {
   })
 
   it('follows the layer checkboxes', () => {
-    const { rerender } = render(<Legend layers={layers} visible={{ del: true }} zones={{}} />)
-    rerender(<Legend layers={layers} visible={{ del: true, monit: true }} zones={{}} />)
+    const { rerender } = render(<Legend layers={layers} visible={{ del: true }} />)
+    rerender(<Legend layers={layers} visible={{ del: true, monit: true }} />)
     expect(screen.getByText(monitoring.title)).toBeInTheDocument()
     expect(screen.getAllByText('Mapped as flooded')).toHaveLength(2)
 
-    rerender(<Legend layers={layers} visible={{ del: false, monit: true }} zones={{}} />)
+    rerender(<Legend layers={layers} visible={{ del: false, monit: true }} />)
     expect(screen.queryByText(delineation.title)).not.toBeInTheDocument()
   })
 
   it('draws two layers of the same colour with different outlines', () => {
-    render(<Legend layers={layers} visible={{ del: true, monit: true }} zones={{}} />)
+    render(<Legend layers={layers} visible={{ del: true, monit: true }} />)
     const rects = document.querySelectorAll('.legend rect')
     expect(rects).toHaveLength(2)
     expect(rects[0].getAttribute('fill')).toBe(rects[1].getAttribute('fill'))
@@ -65,13 +85,13 @@ describe('Legend', () => {
   })
 
   it('asks to switch on a layer when none is visible', () => {
-    render(<Legend layers={layers} visible={{}} zones={{}} />)
+    render(<Legend layers={layers} visible={{}} />)
     expect(screen.getByText('Switch on a layer to see its legend.')).toBeInTheDocument()
     expect(screen.queryByText(COVERAGE_LEGEND)).not.toBeInTheDocument()
   })
 
   it('shows nothing before the layers have loaded', () => {
-    const { container } = render(<Legend layers={[]} visible={{}} zones={{}} />)
+    const { container } = render(<Legend layers={[]} visible={{}} />)
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -88,7 +108,7 @@ describe('Legend', () => {
         { label: 'Rising (positive mm/year)', color: '#2166AC' },
       ],
     }
-    render(<Legend layers={[ground]} visible={{ ground: true }} zones={{}} />)
+    render(<Legend layers={[ground]} visible={{ ground: true }} />)
     const items = within(screen.getByRole('group')).getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual(
       expect.arrayContaining(ground.legend.map((entry) => expect.stringContaining(entry.label))),

@@ -15,6 +15,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
 import yaml
 from pyproj import Transformer
 from shapely.geometry import box, mapping, shape
@@ -99,6 +100,16 @@ class Grid:
             lon, lat = to_wgs84.transform(cx, cy)
             ring.append([round(lon, COORD_DECIMALS), round(lat, COORD_DECIMALS)])
         return {"type": "Polygon", "coordinates": [ring]}
+
+    def cell_rings(self, origins: np.ndarray) -> np.ndarray:
+        """The rings of many cells at once, unrounded, in the order cell_geometry draws them.
+        `origins` holds lower-left corners in metres, shape (n, 2), as cell_origin returns them.
+        Returns WGS84 (lon, lat) with shape (n, 5, 2). One projection call for all cells."""
+        s = self.cell_size_m
+        offsets = np.array([(0, 0), (s, 0), (s, s), (0, s), (0, 0)], dtype=np.float64)
+        corners = np.asarray(origins, dtype=np.float64).reshape(-1, 1, 2) + offsets
+        lon, lat = _transformer(self.crs, "EPSG:4326").transform(corners[..., 0], corners[..., 1])
+        return np.stack([lon, lat], axis=-1)
 
     def cells_in_bbox_m(self, bounds: tuple[float, float, float, float]) -> Iterator[str]:
         """IDs of the cells that intersect a metric bounding box, clipped to the extent."""

@@ -1,5 +1,5 @@
 import type { ExpressionSpecification } from 'maplibre-gl'
-import type { LegendEntry, Layer, Zone } from './types'
+import type { LegendEntry, Layer } from './types'
 
 /** For zones whose class is not in the layer's legend. Grey, never green (PRD 10.4). */
 export const UNCLASSIFIED_COLOR = '#6b7280'
@@ -56,15 +56,21 @@ export function zoneColor(layer: Layer): string | ExpressionSpecification {
   ] as unknown as ExpressionSpecification
 }
 
-/** What the legend shows for a layer. Matches zoneColor, so every colour on the map is named. */
-export function legendItems(layer: Layer, zones: Zone[] = []): LegendEntry[] {
+/** Whether zoneColor draws a zone with this classification grey. Only a layer with several
+ * classes does that: for a missing class, or one its legend does not name. Tiles leave a null
+ * class out, so it arrives as undefined. */
+export function isUnclassified(layer: Layer, classification: unknown): boolean {
+  const entries = classes(layer)
+  if (entries.length < 2) return false
+  return typeof classification !== 'string' || !entries.some((entry) => entry.label === classification)
+}
+
+/** What the legend shows for a layer. Matches zoneColor, so every colour on the map is named.
+ * `unclassified` says whether the map has drawn a zone of this layer grey (isUnclassified). */
+export function legendItems(layer: Layer, unclassified = false): LegendEntry[] {
   const entries = classes(layer)
   if (entries.length === 0) return [{ label: MAPPED_AREA, color: UNCLASSIFIED_COLOR }]
   if (entries.length === 1) return entries
-  const labels = new Set(entries.map((entry) => entry.label))
-  const unclassified = zones.some(({ properties: { classification } }) =>
-    classification === null || !labels.has(classification),
-  )
   return unclassified ? [...entries, { label: NOT_CLASSIFIED, color: UNCLASSIFIED_COLOR }] : entries
 }
 

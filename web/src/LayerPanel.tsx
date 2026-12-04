@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDownIcon, CircleDashedIcon, TriangleAlertIcon } from 'lucide-react'
+import { ChevronDownIcon, CircleDashedIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -19,11 +19,21 @@ interface Props {
   error: string | null
   visible: Record<string, boolean>
   failed?: Record<string, boolean>
+  /** Visible layers whose map tiles are still arriving. */
+  loading?: Record<string, boolean>
   onToggle: (layerId: string, show: boolean) => void
 }
 
 /** Layers grouped by module (PRD 10.5). A module without a layer says "Not assessed". */
-export function LayerPanel({ health, layers, error, visible, failed = {}, onToggle }: Props) {
+export function LayerPanel({
+  health,
+  layers,
+  error,
+  visible,
+  failed = {},
+  loading = {},
+  onToggle,
+}: Props) {
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
   const dashes = outlineDashes(layers ?? [])
   const groups = groupByModule(layers ?? [])
@@ -87,6 +97,7 @@ export function LayerPanel({ health, layers, error, visible, failed = {}, onTogg
                     dash={dashes[layer.id]}
                     checked={visible[layer.id] ?? false}
                     failed={failed[layer.id] ?? false}
+                    loading={loading[layer.id] ?? false}
                     onToggle={onToggle}
                   />
                 ))}
@@ -103,12 +114,15 @@ function LayerCard({
   dash,
   checked,
   failed,
+  loading,
   onToggle,
 }: {
   layer: Layer
   dash: number[] | null
   checked: boolean
   failed: boolean
+  /** The layer's tiles for the area on screen are still arriving. */
+  loading: boolean
   onToggle: (layerId: string, show: boolean) => void
 }) {
   const checkboxId = `layer-${layer.id}`
@@ -144,6 +158,19 @@ function LayerCard({
       <div className="flex flex-wrap gap-1.5 pl-7">
         <SourceTag item={layer} />
       </div>
+
+      {checked && loading && !failed && (
+        <p
+          role="status"
+          className="layer-loading flex items-center gap-1.5 pl-7 text-[12.5px] text-muted-foreground"
+        >
+          <LoaderCircleIcon
+            aria-hidden="true"
+            className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+          />
+          Loading map data…
+        </p>
+      )}
 
       {failed && (
         <div className="pl-7">

@@ -67,6 +67,7 @@ LAYER_FIELDS = {
     "method_version",
     "dataset_version",
     "sample",
+    "tiles",
 }
 # Manifest fields that are integrity or provenance records and must not be served.
 UNSERVED_LAYER_FIELDS = {

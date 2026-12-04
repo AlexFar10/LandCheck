@@ -9,6 +9,7 @@ COPY pyproject.toml ./
 COPY landcheck ./landcheck
 COPY config ./config
 COPY tests ./tests
+COPY Dockerfile ./
 COPY datasets ./datasets
 RUN pip install --no-cache-dir -e ".[dev,ingest,landuse]" "ruff==0.8.4"
 RUN set -e; \

@@ -1,0 +1,211 @@
+{
+  "seed": 20261202,
+  "dataset_version": "v1",
+  "code_commit": "6fbb859c38773b5b270f95c8455a8f2f84ed2440",
+  "layers": {
+    "flood_emsr758_aoi03_fep_v1": {
+      "1_manifest_sha_matches_prd": true,
+      "1_zip_sha_matches_prd": true,
+      "2_feature_count": [
+        108,
+        108
+      ],
+      "3_area_ha": 1078.6,
+      "3_repair_change_pct": 0.0,
+      "4_all_valid": true,
+      "4_in_wgs84_bounds": true,
+      "sample_ids": [
+        "flood_emsr758_aoi03_fep_v1-23ee20c2db2b",
+        "flood_emsr758_aoi03_fep_v1-c11a727de81b",
+        "flood_emsr758_aoi03_fep_v1-5625be0393a4",
+        "flood_emsr758_aoi03_fep_v1-02bc0e55cbf8",
+        "flood_emsr758_aoi03_fep_v1-e21ea65c23c3",
+        "flood_emsr758_aoi03_fep_v1-1f54336c4d1b",
+        "flood_emsr758_aoi03_fep_v1-90d1b09d4259",
+        "flood_emsr758_aoi03_fep_v1-34363ec8a784",
+        "flood_emsr758_aoi03_fep_v1-a2b5f6d59961",
+        "flood_emsr758_aoi03_fep_v1-54d2b6f4f1ed"
+      ],
+      "7_api_mismatches": [],
+      "5_sample_vs_source": [
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-23ee20c2db2b",
+          "iou": 0.9991
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-c11a727de81b",
+          "iou": 0.999
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-5625be0393a4",
+          "iou": 0.9996
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-02bc0e55cbf8",
+          "iou": 0.9996
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-e21ea65c23c3",
+          "iou": 0.9997
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-1f54336c4d1b",
+          "iou": 0.9995
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-90d1b09d4259",
+          "iou": 0.9998
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-34363ec8a784",
+          "iou": 0.9992
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-a2b5f6d59961",
+          "iou": 0.9997
+        },
+        {
+          "id": "flood_emsr758_aoi03_fep_v1-54d2b6f4f1ed",
+          "iou": 0.9991
+        }
+      ],
+      "pass": true
+    },
+    "flood_emsr758_aoi03_del_v1": {
+      "1_manifest_sha_matches_prd": true,
+      "1_zip_sha_matches_prd": true,
+      "2_feature_count": [
+        131,
+        131
+      ],
+      "3_area_ha": 866.7,
+      "3_repair_change_pct": 0.0012,
+      "4_all_valid": true,
+      "4_in_wgs84_bounds": true,
+      "sample_ids": [
+        "flood_emsr758_aoi03_del_v1-e89e764b65bb",
+        "flood_emsr758_aoi03_del_v1-0cdc006b9e67",
+        "flood_emsr758_aoi03_del_v1-a0baefcbb8d9",
+        "flood_emsr758_aoi03_del_v1-5182c770e4d3",
+        "flood_emsr758_aoi03_del_v1-52d879ea1b54",
+        "flood_emsr758_aoi03_del_v1-20ab91b96157",
+        "flood_emsr758_aoi03_del_v1-1adebdbc0133",
+        "flood_emsr758_aoi03_del_v1-9748a006267c",
+        "flood_emsr758_aoi03_del_v1-b63740c4ec26",
+        "flood_emsr758_aoi03_del_v1-f4dcee6c31af"
+      ],
+      "7_api_mismatches": [],
+      "5_sample_vs_source": [
+        {
+          "id": "flood_emsr758_aoi03_del_v1-e89e764b65bb",
+          "iou": 0.9978
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-0cdc006b9e67",
+          "iou": 0.9993
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-a0baefcbb8d9",
+          "iou": 0.9993
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-5182c770e4d3",
+          "iou": 0.9988
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-52d879ea1b54",
+          "iou": 0.9986
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-20ab91b96157",
+          "iou": 0.9994
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-1adebdbc0133",
+          "iou": 0.9996
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-9748a006267c",
+          "iou": 0.9987
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-b63740c4ec26",
+          "iou": 0.9998
+        },
+        {
+          "id": "flood_emsr758_aoi03_del_v1-f4dcee6c31af",
+          "iou": 0.9982
+        }
+      ],
+      "pass": true
+    },
+    "flood_emsr758_aoi03_monit01_v1": {
+      "1_manifest_sha_matches_prd": true,
+      "1_zip_sha_matches_prd": true,
+      "2_feature_count": [
+        237,
+        237
+      ],
+      "3_area_ha": 427.4,
+      "3_repair_change_pct": 0.0,
+      "4_all_valid": true,
+      "4_in_wgs84_bounds": true,
+      "sample_ids": [
+        "flood_emsr758_aoi03_monit01_v1-6a757aa37a5f",
+        "flood_emsr758_aoi03_monit01_v1-3d4e93c9a57a",
+        "flood_emsr758_aoi03_monit01_v1-761fe6f31f4f",
+        "flood_emsr758_aoi03_monit01_v1-b172c305f84e",
+        "flood_emsr758_aoi03_monit01_v1-93080523fad0",
+        "flood_emsr758_aoi03_monit01_v1-4eee2b15bb74",
+        "flood_emsr758_aoi03_monit01_v1-722cefc5a055",
+        "flood_emsr758_aoi03_monit01_v1-1a91a7c20204",
+        "flood_emsr758_aoi03_monit01_v1-6352d561b17d",
+        "flood_emsr758_aoi03_monit01_v1-976216cec680"
+      ],
+      "7_api_mismatches": [],
+      "5_sample_vs_source": [
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-6a757aa37a5f",
+          "iou": 0.9967
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-3d4e93c9a57a",
+          "iou": 0.9962
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-761fe6f31f4f",
+          "iou": 0.9987
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-b172c305f84e",
+          "iou": 0.9961
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-93080523fad0",
+          "iou": 0.996
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-4eee2b15bb74",
+          "iou": 0.997
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-722cefc5a055",
+          "iou": 0.9983
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-1a91a7c20204",
+          "iou": 0.9935
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-6352d561b17d",
+          "iou": 0.9963
+        },
+        {
+          "id": "flood_emsr758_aoi03_monit01_v1-976216cec680",
+          "iou": 0.9989
+        }
+      ],
+      "pass": true
+    }
+  }
+}

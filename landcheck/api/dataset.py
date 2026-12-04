@@ -3,6 +3,10 @@
 Layout: manifest.json, coverage.geojson (one feature per layer, properties.layer_id) and
 layers/<layer_id>.geojson. Any missing, extra or inconsistent file is an error. The rules
 checked here are the shared layer format in docs/LAYER_FORMAT.md.
+
+A dataset can hold hundreds of thousands of grid cells (one land use layer per year), so zones
+are kept lean (issue #82): each keeps its id and its feature JSON, zones with equal properties
+share one validated copy, and each layer has a spatial index. Grid cells are checked in bulk.
 """
 
 import hashlib
@@ -12,6 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+import shapely
 from pydantic import ValidationError
 from shapely.geometry import box, shape
 from shapely.geometry.base import BaseGeometry
@@ -26,26 +32,30 @@ COVERAGE_TOLERANCE_DEG = 1e-6
 
 BBox = tuple[float, float, float, float]
 
+# Compact JSON, as the API sends it.
+_dumps = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
+
 
 class DatasetError(Exception):
     """The dataset is missing or invalid."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Zone:
     id: str
-    geometry: dict[str, Any]
-    shape: BaseGeometry
+    # The feature JSON up to its properties: {"type":"Feature","id":...,"geometry":...,"properties":
+    head: str
+    # Shared by every zone of the layer with the same values.
     properties: ZoneProperties
+    properties_json: str
+
+    def json(self) -> str:
+        return f"{self.head}{self.properties_json}}}"
 
     def feature(self, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-        props = self.properties.model_dump(mode="json")
-        return {
-            "type": "Feature",
-            "id": self.id,
-            "geometry": self.geometry,
-            "properties": {**props, **(extra or {})},
-        }
+        feature = json.loads(self.json())
+        feature["properties"].update(extra or {})
+        return feature
 
 
 @dataclass(frozen=True)
@@ -54,6 +64,15 @@ class LoadedLayer:
     coverage_geometry: dict[str, Any]
     coverage_shape: BaseGeometry
     zones: tuple[Zone, ...]
+    # The zones' geometries, in the same order, and a spatial index over them.
+    shapes: np.ndarray
+    index: shapely.STRtree
+
+    def zones_in(self, query: BaseGeometry) -> list[Zone]:
+        """The zones that share an area with the query, in file order."""
+        hits = np.sort(self.index.query(query, predicate="intersects"))
+        hits = hits[~shapely.touches(self.shapes[hits], query)]
+        return [self.zones[i] for i in hits]
 
 
 @dataclass(frozen=True)
@@ -62,15 +81,24 @@ class Dataset:
     layers: dict[str, LoadedLayer]
     zones: dict[str, tuple[Zone, LoadedLayer]]
 
-    def query_zones(self, bbox: BBox, layer_ids: list[str]) -> dict[str, Any]:
+    def query_zones_json(self, bbox: BBox, layer_ids: list[str]) -> bytes:
+        """GET /api/v1/zones as JSON bytes, written from the stored feature JSON."""
         query = box(*bbox)
         coverage: list[dict[str, str]] = []
-        features: list[dict[str, Any]] = []
+        features: list[str] = []
         for layer_id in layer_ids:
             layer = self.layers[layer_id]
             coverage.append({"layer_id": layer_id, "status": _coverage(layer, query)})
-            features.extend(z.feature() for z in layer.zones if _overlaps(z.shape, query))
-        return {"type": "FeatureCollection", "coverage": coverage, "features": features}
+            features.extend(zone.json() for zone in layer.zones_in(query))
+        body = (
+            f'{{"type":"FeatureCollection","coverage":{_dumps(coverage)},'
+            f'"features":[{",".join(features)}]}}'
+        )
+        return body.encode("utf-8")
+
+    def query_zones(self, bbox: BBox, layer_ids: list[str]) -> dict[str, Any]:
+        result: dict[str, Any] = json.loads(self.query_zones_json(bbox, layer_ids))
+        return result
 
 
 def _coverage(layer: LoadedLayer, query: BaseGeometry) -> QueryCoverage:
@@ -150,25 +178,9 @@ def _load(root: Path) -> Dataset:
             )
         cov = coverage_by_layer[meta.layer_id]
         cov_shape = _geometry(cov, f"coverage.geojson {meta.layer_id}")
-        cov_limit = cov_shape.buffer(COVERAGE_TOLERANCE_DEG)
-        grid = _grid(meta)
-        layer_zones: list[Zone] = []
-        for feature in features:
-            zone_id = feature.get("id")
-            where = f"{path} feature {zone_id}"
-            if not isinstance(zone_id, str) or not zone_id:
-                raise DatasetError(f"Feature without a string id in {path}")
-            props = ZoneProperties.model_validate(feature.get("properties"))
-            _check_props(props, meta, manifest, where)
-            geom = _geometry(feature.get("geometry"), where)
-            if not geom.within(cov_limit):
-                raise DatasetError(f"{where}: geometry is outside its layer coverage")
-            if grid is not None:
-                _check_cell(grid, meta.layer_id, zone_id, geom, where)
-            layer_zones.append(Zone(zone_id, feature["geometry"], geom, props))
-        layer = LoadedLayer(meta, cov, cov_shape, tuple(layer_zones))
+        layer = _load_layer(path, features, meta, manifest, cov, cov_shape)
         layers[meta.layer_id] = layer
-        for zone in layer_zones:
+        for zone in layer.zones:
             if zone.id in zones:
                 raise DatasetError(f"Duplicate zone id {zone.id}")
             zones[zone.id] = (zone, layer)
@@ -203,6 +215,130 @@ def _check_rasters(root: Path, manifest: Manifest) -> None:
             raise DatasetError(f"{path}: {exc}") from exc
 
 
+def _load_layer(
+    path: Path,
+    features: list[Any],
+    meta: LayerMeta,
+    manifest: Manifest,
+    cov: dict[str, Any],
+    cov_shape: BaseGeometry,
+) -> LoadedLayer:
+    grid = _grid(meta)
+    prefix = f"{meta.layer_id}-"
+    known: dict[Any, tuple[ZoneProperties, str]] = {}
+    ids: list[str] = []
+    heads: list[str] = []
+    props: list[tuple[ZoneProperties, str]] = []
+    origins: list[tuple[int, int]] = []
+    for feature in features:
+        zone_id = feature.get("id")
+        if not isinstance(zone_id, str) or not zone_id:
+            raise DatasetError(f"Feature without a string id in {path}")
+        where = f"{path} feature {zone_id}"
+        props.append(_properties(feature.get("properties"), meta, manifest, where, known))
+        if grid is not None:
+            if not zone_id.startswith(prefix):
+                raise DatasetError(f"{where}: grid zone ids must be {prefix}<cell_id>")
+            try:
+                origins.append(grid.cell_origin(zone_id[len(prefix) :]))
+            except GridError as exc:
+                raise DatasetError(f"{where}: {exc}") from exc
+        ids.append(zone_id)
+        try:
+            geometry_json = _dumps(feature.get("geometry"))
+        except (TypeError, ValueError) as exc:
+            raise DatasetError(f"Invalid geometry in {where}: {exc}") from exc
+        heads.append(f'{{"type":"Feature","id":{_dumps(zone_id)},"geometry":{geometry_json},"properties":')
+
+    wheres = [f"{path} feature {zone_id}" for zone_id in ids]
+    geometries = [feature.get("geometry") for feature in features]
+    if grid is None:
+        shapes = np.array([_geometry(g, w) for g, w in zip(geometries, wheres)], dtype=object)
+    else:
+        rings = _cell_rings(geometries, wheres)
+        shapes = shapely.polygons(rings) if len(rings) else np.array([], dtype=object)
+
+    cov_limit = cov_shape.buffer(COVERAGE_TOLERANCE_DEG)
+    shapely.prepare(cov_limit)
+    # contains() with the prepared coverage first is the fast form of within().
+    outside = np.flatnonzero(~shapely.contains(cov_limit, shapes)) if len(shapes) else []
+    if len(outside):
+        raise DatasetError(f"{wheres[outside[0]]}: geometry is outside its layer coverage")
+
+    if grid is not None and len(shapes):
+        expected = grid.cell_rings(np.array(origins))
+        # Same rule as shapely's equals_exact: every vertex, in order, within the tolerance.
+        distance = np.hypot(*(rings - expected).transpose(2, 0, 1)).max(axis=1)
+        moved = np.flatnonzero(~(distance <= COVERAGE_TOLERANCE_DEG))
+        if len(moved):
+            raise DatasetError(f"{wheres[moved[0]]}: geometry is not the polygon of its grid cell")
+
+    layer_zones = tuple(
+        Zone(zone_id, head, p, p_json) for zone_id, head, (p, p_json) in zip(ids, heads, props)
+    )
+    return LoadedLayer(meta, cov, cov_shape, layer_zones, shapes, shapely.STRtree(shapes))
+
+
+def _properties(
+    raw: Any,
+    meta: LayerMeta,
+    manifest: Manifest,
+    where: str,
+    known: dict[Any, tuple[ZoneProperties, str]],
+) -> tuple[ZoneProperties, str]:
+    """Validate a zone's properties, once for each distinct set of values in a layer."""
+    try:
+        # The type is part of the key, so 1, 1.0 and True never share a validation.
+        key: Any = tuple((name, type(value), value) for name, value in raw.items())
+        found = known.get(key)
+    except (AttributeError, TypeError):
+        key = found = None
+    if found is None:
+        props = ZoneProperties.model_validate(raw)
+        _check_props(props, meta, manifest, where)
+        found = (props, _dumps(props.model_dump(mode="json")))
+        if key is not None:
+            known[key] = found
+    return found
+
+
+def _numbers(values: Any, shape: tuple[int, ...]) -> np.ndarray | None:
+    """`values` as a float array of this shape, or None. Strings such as "27.7" are not numbers
+    in GeoJSON, so they are refused rather than converted."""
+    try:
+        array = np.array(values)
+    except (TypeError, ValueError):
+        return None
+    if array.shape != shape or array.dtype.kind not in "fi":
+        return None
+    array = array.astype(np.float64)
+    return array if np.isfinite(array).all() else None
+
+
+def _cell_rings(geometries: list[Any], wheres: list[str]) -> np.ndarray:
+    """The rings of grid cell zones as one (n, 5, 2) array. A cell is a Polygon with one ring
+    of five (lon, lat) points; anything else cannot be the polygon of its grid cell."""
+    if not geometries:
+        return np.empty((0, 5, 2))
+    for geometry, where in zip(geometries, wheres):
+        if not (
+            isinstance(geometry, dict)
+            and geometry.get("type") == "Polygon"
+            and isinstance(geometry.get("coordinates"), list)
+            and len(geometry["coordinates"]) == 1
+            and isinstance(geometry["coordinates"][0], list)
+            and len(geometry["coordinates"][0]) == 5
+        ):
+            raise DatasetError(f"{where}: geometry is not the polygon of its grid cell")
+    rings = _numbers([g["coordinates"][0] for g in geometries], (len(geometries), 5, 2))
+    if rings is None:
+        for geometry, where in zip(geometries, wheres):
+            if _numbers(geometry["coordinates"][0], (5, 2)) is None:
+                raise DatasetError(f"{where}: geometry is not the polygon of its grid cell")
+        raise DatasetError("Grid cell rings could not be read")  # unreachable: one ring failed
+    return rings.reshape(len(geometries), 5, 2)
+
+
 def _grid(meta: LayerMeta) -> Grid | None:
     if meta.grid_id is None:
         return None
@@ -210,18 +346,6 @@ def _grid(meta: LayerMeta) -> Grid | None:
         return load_grid(meta.grid_id)
     except (GridError, OSError) as exc:
         raise DatasetError(f"Layer {meta.layer_id}: {exc}") from exc
-
-
-def _check_cell(grid: Grid, layer_id: str, zone_id: str, geom: BaseGeometry, where: str) -> None:
-    prefix = f"{layer_id}-"
-    if not zone_id.startswith(prefix):
-        raise DatasetError(f"{where}: grid zone ids must be {prefix}<cell_id>")
-    try:
-        expected = shape(grid.cell_geometry(zone_id[len(prefix) :]))
-    except GridError as exc:
-        raise DatasetError(f"{where}: {exc}") from exc
-    if not geom.equals_exact(expected, tolerance=COVERAGE_TOLERANCE_DEG):
-        raise DatasetError(f"{where}: geometry is not the polygon of its grid cell")
 
 
 def _check_props(props: ZoneProperties, meta: LayerMeta, manifest: Manifest, where: str) -> None:

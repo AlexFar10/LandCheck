@@ -318,3 +318,139 @@ def test_sample_fixture_copy_with_edited_layer_fails(tmp_path):
     )
     with pytest.raises(DatasetError, match="Checksum mismatch"):
         load_dataset(copy)
+
+
+# Lean zones and bulk checks (issue #82)
+
+
+def test_zones_with_equal_values_share_one_validated_copy(root):
+    rewrite_layer(root, CELLS, props(1, measurement=-1.5))
+    first, second = load_dataset(root).layers[CELLS].zones
+    assert first.properties is second.properties
+    assert first.properties_json is second.properties_json
+
+
+def test_a_later_zone_with_one_wrong_value_still_fails(root):
+    # The first zone's validation must not let a nearly equal one through.
+    rewrite_layer(root, CELLS, props(1, measurement=-1.5, source_name="Other"))
+    with pytest.raises(DatasetError, match="E560200_N5050000: source_name does not match"):
+        load_dataset(root)
+
+
+def test_zone_feature_is_the_stored_geometry_and_validated_properties(root):
+    dataset = load_dataset(root)
+    stored = json.loads((root / "layers" / f"{CELLS}.geojson").read_text(encoding="utf-8"))
+    for zone, source in zip(dataset.layers[CELLS].zones, stored["features"]):
+        feature = zone.feature({"extra": 1})
+        assert feature == {
+            "type": "Feature",
+            "id": source["id"],
+            "geometry": source["geometry"],
+            "properties": {**zone.properties.model_dump(mode="json"), "extra": 1},
+        }
+
+
+def ring_of(features, index=0):
+    return features[index]["geometry"]["coordinates"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda f: ring_of(f)[0].pop(1),  # four points
+        lambda f: ring_of(f).append(ring_of(f)[0]),  # a hole
+        lambda f: f[0]["geometry"].update(type="MultiPolygon"),
+        lambda f: ring_of(f)[0].__setitem__(1, ["27.7", "45.6"]),
+        lambda f: ring_of(f)[0].__setitem__(1, [27.7]),
+        lambda f: ring_of(f)[0].reverse(),  # same square, clockwise
+        lambda f: f[0].update(geometry=None),
+    ],
+)
+def test_grid_zone_with_another_shape_fails(root, change):
+    rewrite_layer(root, CELLS, change)
+    with pytest.raises(DatasetError, match="not the polygon of its grid cell"):
+        load_dataset(root)
+
+
+def test_grid_zone_outside_its_coverage_fails(root):
+    other = "E560400_N5050000"
+
+    def move(features):
+        features[1].update(id=f"{CELLS}-{other}", geometry=load_grid().cell_geometry(other))
+
+    rewrite_layer(root, CELLS, move)
+    with pytest.raises(DatasetError, match=f"{other}: geometry is outside its layer coverage"):
+        load_dataset(root)
+
+
+def block_layer(columns: int = 12, rows: int = 9) -> LayerFiles:
+    """A block of cells with a hole, so bounding boxes can fall inside, across and between."""
+    grid = load_grid()
+    info = LayerInfo(CELLS, "ground_stability", "2024-09-15", "Test source", SOURCE_URL,
+                     "test-cells-0", "t1", True)
+    results = [
+        CellResult(f"E{560000 + 200 * c}_N{5050000 + 200 * r}", "observed", 1.0,
+                   measurement=round(c * 0.1 - r * 0.05, 2), unit="mm/year")
+        for c in range(columns)
+        for r in range(rows)
+        if not (4 <= c <= 6 and 3 <= r <= 5)
+    ]
+    features, coverage = grid_layer(grid, info, results)
+    meta = layer_meta(CELLS, "ground_stability", method_version="test-cells-0", grid_id=grid.grid_id)
+    return LayerFiles(meta, coverage, features)
+
+
+def test_bbox_queries_match_a_scan_of_every_zone(tmp_path):
+    import random
+
+    from shapely.geometry import box, shape
+
+    root = tmp_path / "block"
+    write_dataset(root, MANIFEST, [vector_layer(), block_layer()])
+    dataset = load_dataset(root)
+    layers = list(dataset.layers)
+    stored = {
+        layer_id: json.loads((root / "layers" / f"{layer_id}.geojson").read_text(encoding="utf-8"))
+        for layer_id in layers
+    }
+
+    def scan(bbox):
+        query = box(*bbox)
+        return [
+            f["id"]
+            for layer_id in layers
+            for f in stored[layer_id]["features"]
+            if shape(f["geometry"]).intersects(query) and not shape(f["geometry"]).touches(query)
+        ]
+
+    # Corners of cells: boxes that start there touch some cells at one point only, and a box
+    # whose edge runs along the vector square's edge only touches it. Neither counts.
+    corners = [tuple(p) for f in stored[CELLS]["features"] for p in f["geometry"]["coordinates"][0]]
+    boxes = [(27.75, 45.60, 27.76, 45.61), (27.73, 45.59, 27.74, 45.60)]
+    rng = random.Random(82)
+    for x, y in rng.sample(corners, 40):
+        size = rng.choice([1e-4, 2e-3, 1e-2])
+        boxes += [(x, y, x + size, y + size), (x - size, y - size, x, y)]
+    w, s, e, n = shape(stored[CELLS]["features"][0]["geometry"]).bounds
+    for _ in range(60):
+        x0, y0 = w + rng.uniform(-0.01, 0.04), s + rng.uniform(-0.01, 0.03)
+        boxes.append((x0, y0, x0 + rng.uniform(1e-5, 0.03), y0 + rng.uniform(1e-5, 0.03)))
+
+    hits = 0
+    for bbox in boxes:
+        answer = [f["id"] for f in dataset.query_zones(bbox, layers)["features"]]
+        assert answer == scan(bbox), bbox
+        hits += len(answer)
+    assert hits > 0
+    assert scan(boxes[0]) == [] and scan(boxes[1]) == []
+
+
+def test_a_layer_without_zones_loads_and_answers_queries(tmp_path):
+    root = tmp_path / "empty"
+    layer = vector_layer()
+    layer = LayerFiles(layer.meta, layer.coverage, [])
+    write_dataset(root, MANIFEST, [layer])
+    dataset = load_dataset(root)
+    answer = dataset.query_zones((27.70, 45.55, 27.90, 45.70), [VECTOR])
+    assert answer == {"type": "FeatureCollection", "coverage": [{"layer_id": VECTOR, "status": "full"}],
+                      "features": []}

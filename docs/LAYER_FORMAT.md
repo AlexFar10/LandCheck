@@ -198,6 +198,8 @@ The module owners confirm these. Thresholds go in `config/thresholds.yaml`, and 
 - a grid layer names an unknown grid, or a zone's ID is not `{layer_id}-{cell_id}` for a valid cell in the extent, or its geometry is not that cell's polygon.
 - `rasters/` doesn't hold exactly one `<layer_id>.tif` per layer with a `raster` entry, a raster doesn't match its SHA-256 or isn't a TIFF, or its entry breaks a rule in Section 9.
 
+Grid zones are checked in bulk: every cell's polygon is computed in one projection call and compared vertex by vertex, in order, within 1e-6 degrees. A grid zone's geometry must therefore be a `Polygon` with one ring of five numeric `(lon, lat)` points, counter-clockwise like the grid writes it. Each distinct set of zone properties in a layer is validated once and shared (issue #82).
+
 The same rules run in CI through `tests/test_dataset.py` on synthetic data, and through `tests/test_api.py` on the bundled sample fixture.
 
 ## 9. Full-resolution rasters

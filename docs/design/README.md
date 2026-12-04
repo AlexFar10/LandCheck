@@ -21,3 +21,5 @@
 | `07-tablet-portrait.jpg` | Tablet in portrait, 800 × 1280, with the panels stacked |
 | `12-s1-cells-by-status-1440.jpg` | Sentinel-1 cells coloured by coverage status (#76): water mapped, and faint cells where no water was mapped. Taken with a scratch copy of `pechea-s1-flood/v1` whose manifest legend had the new entries |
 | `13-s1-water-cell-selected-1440.jpg` | The same, with a cell with water selected |
+| `76-grid-no-outlines.jpg` | Grid cells before and after #76: an outline round every 200 m cell, then fills without outlines. Summer vegetation 2018 with the CEMS delineation, from a 13-layer test merge |
+| `76-grid-selected-cell.jpg` | A selected grid cell keeps its outline |

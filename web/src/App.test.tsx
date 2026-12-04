@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { DISCLAIMER } from './copy'
@@ -113,13 +113,39 @@ describe('App', () => {
 
     render(<App />)
 
-    expect(await screen.findByText(layersBody.layers[0].title)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('checkbox', { name: layersBody.layers[0].title }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('SAMPLE DATA')
     const urls = fetchMock.mock.calls.map(([url]) => String(url))
     expect(urls).toContain('/api/v1/layers')
     // The map draws zones from vector tiles, so no zones are downloaded up front (PRD 12.9).
     expect(urls.some((url) => url.includes('/api/v1/zones'))).toBe(false)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows the legend for the visible layers and updates it with the checkboxes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/api/v1/layers')) return json(layersBody)
+        if (url.includes('/api/v1/zones?'))
+          return json({ type: 'FeatureCollection', coverage: [], features: [] })
+        return json({}, 404)
+      }),
+    )
+    render(<App />)
+    const title = layersBody.layers[0].title
+    const legend = await screen.findByRole('group')
+    expect(within(legend).getByText(title)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: title }))
+    expect(within(legend).queryByText(title)).not.toBeInTheDocument()
+    expect(within(legend).getByText('Switch on a layer to see its legend.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: title }))
+    expect(within(legend).getByText(title)).toBeInTheDocument()
   })
 
   it('shows a clear error when the API is not reachable', async () => {

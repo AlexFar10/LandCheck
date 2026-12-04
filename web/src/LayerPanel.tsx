@@ -1,4 +1,5 @@
 import { displayValue } from './format'
+import { isCemsReference } from './legendStyle'
 import type { Health, Layer } from './types'
 
 interface Props {
@@ -61,7 +62,13 @@ export function LayerPanel({
                 />
                 <strong>{layer.title}</strong>
               </label>
-              {layer.sample && <span className="badge">Sample</span>}
+              {layer.sample ? (
+                <span className="badge">Sample</span>
+              ) : (
+                <span className="tag">
+                  {isCemsReference(layer) ? 'CEMS reference' : 'Land Check analysis'}
+                </span>
+              )}
               {visible[layer.id] && loading[layer.id] && !failed[layer.id] && (
                 <p className="layer-loading" role="status">
                   <span className="spinner" aria-hidden="true" />

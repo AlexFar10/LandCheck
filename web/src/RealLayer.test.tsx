@@ -148,7 +148,7 @@ describe('first real flood layer (#32)', () => {
     serveRealData()
     render(<App />)
 
-    expect(await screen.findByText(realLayer.title)).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: realLayer.title })).toBeInTheDocument()
     expect(screen.queryByText(/SAMPLE DATA/)).not.toBeInTheDocument()
     expect(screen.queryByText('Sample')).not.toBeInTheDocument()
   })
@@ -192,8 +192,8 @@ describe('screen values come only from the API (#33)', () => {
     serveRealData()
     render(<App />)
 
-    const title = await screen.findByText(realLayer.title)
-    const item = title.closest('li')!
+    const checkbox = await screen.findByRole('checkbox', { name: realLayer.title })
+    const item = checkbox.closest('li')!
     expect(within(item).getByText(realLayer.observation_date)).toBeInTheDocument()
     expect(within(item).getByText(realLayer.sensor)).toBeInTheDocument()
     expect(within(item).getByText(String(realLayer.feature_count))).toBeInTheDocument()

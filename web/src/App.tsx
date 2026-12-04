@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getHealth, getLayers, getZone, getZonesAt } from './api'
 import { LayerPanel } from './LayerPanel'
+import { Legend } from './Legend'
 import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
@@ -20,6 +21,8 @@ export default function App() {
   const [visible, setVisible] = useState<Record<string, boolean>>({})
   const [failed, setFailed] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState<Record<string, boolean>>({})
+  // Layers whose loaded tiles hold a zone drawn grey, so the legend can name that grey.
+  const [unclassified, setUnclassified] = useState<Record<string, boolean>>({})
   const [selection, setSelection] = useState<Selection | null>(null)
   const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
   const [retryCount, setRetryCount] = useState(0)
@@ -100,6 +103,10 @@ export default function App() {
     .filter((layer) => visible[layer.id] && loading[layer.id] && !failed[layer.id])
     .map((layer) => layer.title)
 
+  const setLayerUnclassified = (id: string, present: boolean) => {
+    setUnclassified((prev) => (Boolean(prev[id]) === present ? prev : { ...prev, [id]: present }))
+  }
+
   // One broken layer must not hide the others. It shows as not assessed.
   const markLayerFailed = (id: string) => {
     setFailed((prev) => (prev[id] ? prev : { ...prev, [id]: true }))
@@ -116,17 +123,21 @@ export default function App() {
         loading={loading}
         onToggle={setLayerVisible}
       />
-      <MapView
-        layers={layers ?? []}
-        visible={visible}
-        selectedId={selectedId}
-        point={selection?.kind === 'point' ? selection : null}
-        onSelect={(id, layerId) => select({ kind: 'zone', id, layerId })}
-        onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
-        onLayerError={markLayerFailed}
-        onLayerLoading={setLayerLoading}
-        loadingTitles={loadingTitles}
-      />
+      <div className="map-area">
+        <MapView
+          layers={layers ?? []}
+          visible={visible}
+          selectedId={selectedId}
+          point={selection?.kind === 'point' ? selection : null}
+          onSelect={(id, layerId) => select({ kind: 'zone', id, layerId })}
+          onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
+          onLayerError={markLayerFailed}
+          onLayerLoading={setLayerLoading}
+          loadingTitles={loadingTitles}
+          onUnclassified={setLayerUnclassified}
+        />
+        <Legend layers={layers ?? []} visible={visible} unclassified={unclassified} />
+      </div>
       <EvidencePanel
         evidence={shownEvidence}
         layers={layers ?? []}

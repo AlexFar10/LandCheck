@@ -4,11 +4,12 @@ import type { PointLike } from 'maplibre-gl'
 import './maplibre-worker'
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
 import { escapeHtml } from './format'
+import { COVERAGE_COLOR, COVERAGE_DASH, OUTLINE_WIDTH, outlineDashes, zoneColor } from './legendStyle'
 import { MapLoading } from './MapLoading'
+import { ZONES_PREFIX, reportUnclassified } from './reportUnclassified'
 import { tileUrl } from './tiles'
 import type { Layer } from './types'
 
-const COVERAGE_COLOR = '#334155'
 const SELECTED_COLOR = '#111827'
 
 interface Props {
@@ -25,9 +26,9 @@ interface Props {
   onLayerLoading?: (layerId: string, loading: boolean) => void
   /** Titles of the visible layers whose tiles are still arriving. */
   loadingTitles?: string[]
+  /** Whether the loaded tiles of a visible layer hold a zone it draws grey (isUnclassified). */
+  onUnclassified?: (layerId: string, present: boolean) => void
 }
-
-const ZONES_PREFIX = 'zones-'
 
 /**
  * Reports each layer whose loading state changed. A layer is loading while it is visible and the
@@ -63,6 +64,7 @@ export function MapView({
   onLayerError,
   onLayerLoading = () => {},
   loadingTitles = [],
+  onUnclassified = () => {},
 }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<MapLibreMap | null>(null)
@@ -71,9 +73,12 @@ export function MapView({
   const onSelectPointRef = useRef(onSelectPoint)
   const onLayerErrorRef = useRef(onLayerError)
   const onLayerLoadingRef = useRef(onLayerLoading)
-  // Visible layers, and the layers last reported as loading, for the map's event handlers.
+  const onUnclassifiedRef = useRef(onUnclassified)
+  // The layers, the visible ones, and what was last reported about them, for the event handlers.
+  const layersRef = useRef(layers)
   const visibleRef = useRef(visible)
   const loadingRef = useRef<Record<string, boolean>>({})
+  const unclassifiedRef = useRef<Record<string, boolean>>({})
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -81,7 +86,8 @@ export function MapView({
     onSelectPointRef.current = onSelectPoint
     onLayerErrorRef.current = onLayerError
     onLayerLoadingRef.current = onLayerLoading
-  }, [onSelect, onSelectPoint, onLayerError, onLayerLoading])
+    onUnclassifiedRef.current = onUnclassified
+  }, [onSelect, onSelectPoint, onLayerError, onLayerLoading, onUnclassified])
 
   const reportLoading = (instance: MapLibreMap) =>
     reportLayerLoading(instance, visibleRef.current, loadingRef.current, onLayerLoadingRef.current)
@@ -143,6 +149,16 @@ export function MapView({
     for (const event of ['sourcedataloading', 'sourcedata', 'idle', 'error'] as const) {
       instance.on(event, () => reportLoading(instance))
     }
+    // Once the tiles on screen have arrived, check what they hold for the legend.
+    instance.on('idle', () =>
+      reportUnclassified(
+        instance,
+        layersRef.current,
+        visibleRef.current,
+        unclassifiedRef.current,
+        onUnclassifiedRef.current,
+      ),
+    )
     instance.once('load', () => setReady(true))
     map.current = instance
     return () => {
@@ -153,9 +169,12 @@ export function MapView({
 
   useEffect(() => {
     visibleRef.current = visible
+    layersRef.current = layers
     const instance = map.current
     if (!instance || !ready) return
-    const draw = () =>  {
+    const draw = () => {
+      // The legend shows the same outlines, so a line on the map can be matched to its layer.
+      const dashes = outlineDashes(layers)
       for (const layer of layers) {
         const coverageId = `coverage-${layer.id}`
         const zonesId = `zones-${layer.id}`
@@ -166,13 +185,19 @@ export function MapView({
             id: coverageId,
             type: 'line',
             source: coverageId,
-            paint: { 'line-color': COVERAGE_COLOR, 'line-width': 2, 'line-dasharray': [2, 2] },
+            paint: {
+              'line-color': COVERAGE_COLOR,
+              'line-width': OUTLINE_WIDTH,
+              'line-dasharray': COVERAGE_DASH,
+            },
           })
         }
 
         if (!instance.getSource(zonesId)) {
-          // First legend entry for now. Layers with several classes will need one colour per class.
-          const color = layer.legend[0]?.color ?? COVERAGE_COLOR
+          // One colour per legend class, from the classification each tile feature carries.
+          // The legend names each of them.
+          const color = zoneColor(layer)
+          const dash = dashes[layer.id]
           // Shown on the map while the layer is visible (FR-20).
           const attribution = escapeHtml(layer.attribution)
           instance.addSource(zonesId, {
@@ -195,7 +220,11 @@ export function MapView({
             type: 'line',
             source: zonesId,
             'source-layer': sourceLayer,
-            paint: { 'line-color': color, 'line-width': 2 },
+            paint: {
+              'line-color': color,
+              'line-width': OUTLINE_WIDTH,
+              ...(dash ? { 'line-dasharray': dash } : {}),
+            },
           })
           instance.addLayer({
             id: `${zonesId}-selected`,
@@ -233,10 +262,11 @@ export function MapView({
     }
   }, [point])
 
+  // The parent's .map-area holds the map and the overlays drawn on it, such as the legend.
   return (
-    <div className="map-area">
+    <>
       <div ref={container} className="map" data-testid="map" />
       <MapLoading titles={loadingTitles} />
-    </div>
+    </>
   )
 }

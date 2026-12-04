@@ -8,7 +8,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2"]
+# opentelemetry-api 1.46 changed get_logger(), which FastAPI still calls the old way (#92).
+# Remove the pin once a FastAPI release supports it.
+api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2", "opentelemetry-api<1.46"]
 flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]

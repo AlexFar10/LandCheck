@@ -37,18 +37,19 @@ ground:
       # has one legend entry ("Measured vertical velocity, not classified") and only the
       # measured velocity is shown (AGENTS.md rule 3). Set source to the cited document before
       # using the classes: the legend is then built from these labels and colours, and the
-      # labels are the classification values.
+      # labels are the classification values. Colours are #rrggbb, never green (PRD 10.4, 10.5):
+      # a diverging orange (sinking) to purple (rising) palette with a light grey neutral.
       # Checked in order, max_mm_yr strictly increasing: the first class whose max_mm_yr is
       # above the cell's median velocity applies. A velocity exactly on a boundary goes to the
       # class further from zero, so the classes are symmetric: -5 and +5 are both "5 mm/year or
       # faster", -2 and +2 both "2 to 5 mm/year". The last class has no upper bound.
       source: null
       classes:
-        - {label: "Sinking 5 mm/year or faster", max_mm_yr: -5, color: "#b2182b"}
-        - {label: "Sinking 2 to 5 mm/year", max_mm_yr: -2, color: "#ef8a62"}
-        - {label: "Less than 2 mm/year up or down", max_mm_yr: 2, color: "#f7f7f7"}
-        - {label: "Rising 2 to 5 mm/year", max_mm_yr: 5, color: "#a1d76a"}
-        - {label: "Rising 5 mm/year or faster", max_mm_yr: null, color: "#4d9221"}
+        - {label: "Sinking 5 mm/year or faster", max_mm_yr: -5, color: "#b35806"}
+        - {label: "Sinking 2 to 5 mm/year", max_mm_yr: -2, color: "#f1a340"}
+        - {label: "Less than 2 mm/year up or down", max_mm_yr: 2, color: "#d1d5db"}
+        - {label: "Rising 2 to 5 mm/year", max_mm_yr: 5, color: "#998ec3"}
+        - {label: "Rising 5 mm/year or faster", max_mm_yr: null, color: "#542788"}
 
 landuse:
   start_year: 2017

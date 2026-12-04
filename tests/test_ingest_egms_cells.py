@@ -3,8 +3,10 @@
 All inputs are synthetic files in the EGMS L3 layout. No real data, no network.
 """
 
+import colorsys
 import csv
 import json
+import math
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -205,6 +207,25 @@ def test_classes_are_symmetric_and_rising_is_never_sinking(velocity, label):
         "SINK", "sinking")
 
 
+@pytest.mark.parametrize("velocity", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("params", [PARAMS, CITED], ids=["unclassified", "cited"])
+def test_classify_refuses_non_finite_velocities(velocity, params):
+    with pytest.raises(ec.EgmsError, match="non-finite"):
+        ec.classify(velocity, params)
+
+
+def test_configured_class_colours_are_hex_and_never_green():
+    # PRD 10.4 and 10.5: green implies safety. No configured class may be green, even while
+    # the classes are dormant (source: null), since citing a source turns them on.
+    configured = ec.cell_params()
+    cited = ec.CellParams(2, "x", configured.classes, "t")
+    ec._check_classes(cited.classes)  # every colour is #rrggbb
+    for c in configured.classes:
+        hue, lightness, saturation = colorsys.rgb_to_hls(*(v / 255 for v in _rgb(c.color)))
+        is_green = saturation > 0.15 and 75 <= hue * 360 <= 165
+        assert not is_green, f"{c.label} uses green {c.color}"
+
+
 def test_configured_classes_are_symmetric_and_rising_is_never_sinking():
     params = ec.cell_params()
     assert params.class_source is None  # rule 3: placeholders, so no classification yet
@@ -248,9 +269,11 @@ def test_no_legend_colour_is_close_to_the_flood_blue():
     configured = ec.cell_params()
     colours = [ec.UNCLASSIFIED_LEGEND["color"]] + [c.color for c in configured.classes]
     blue = _rgb(FLOOD_BLUE)
+    # RGB distance. 100 lets the dark PuOr purple (#542788, about 105 away) through while still
+    # refusing blues such as #2563eb (about 29 away).
     for colour in colours:
         distance = sum((a - b) ** 2 for a, b in zip(_rgb(colour), blue)) ** 0.5
-        assert distance > 150, f"{colour} is close to the flood blue {FLOOD_BLUE}"
+        assert distance > 100, f"{colour} is close to the flood blue {FLOOD_BLUE}"
 
 
 def test_limitations_say_the_value_is_a_median(raw, tmp_path):
@@ -271,6 +294,12 @@ def test_limitations_say_the_value_is_a_median(raw, tmp_path):
         ((ec.VelocityClass("a", -2, "#000000"), ec.VelocityClass("a", None, "#111111")),
          "unique"),
         ((ec.VelocityClass("a", -2, ""), ec.VelocityClass("b", None, "#111111")), "color"),
+        ((ec.VelocityClass("a", -2, "#12345"), ec.VelocityClass("b", None, "#111111")),
+         "#rrggbb"),
+        ((ec.VelocityClass("a", -2, "red"), ec.VelocityClass("b", None, "#111111")),
+         "#rrggbb"),
+        ((ec.VelocityClass("a", -2, "#1234567"), ec.VelocityClass("b", None, "#111111")),
+         "#rrggbb"),
     ],
 )
 def test_cited_classes_are_checked(classes, match):

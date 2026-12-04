@@ -1,6 +1,6 @@
 # Versioned thresholds. Change values here, not in code, and bump the version.
 # All values below are PLACEHOLDERS to be decided and validated by each module owner.
-version: "0.2"
+version: "0.3"
 
 s2:
   min_clear_fraction: 0.8      # date kept if >= 80% of parcel+buffer is clear
@@ -48,3 +48,19 @@ ground:
 
 landuse:
   start_year: 2017
+  ndvi_cell:                   # per-cell layer, landcheck/ingest/ndvi_cells.py (issue #28)
+    # PLACEHOLDER, unvalidated. A pixel counts only if it had at least this many cloud-free
+    # summer observations (band CLEAR of the export). 3 keeps the median from resting on one
+    # or two images.
+    min_clear_observations: 3
+    # PLACEHOLDER, unvalidated. Vegetation classes from summer NDVI, checked in order: the first
+    # class whose max_ndvi is above the cell's mean NDVI applies; the last has no upper bound.
+    # 0.2 is the bare-ground boundary already used by landcheck/modules/landuse.py (LOW_NDVI).
+    # 0.5 is a first guess between sparse and dense green cover. Both are to be checked against
+    # ESA WorldCover 2021 (issue #28, criterion 3) before anyone reads more into them.
+    # These are NOT land-use or crop types and NOT risk levels (AGENTS.md rule 3).
+    classes_source: "placeholder, unvalidated: 0.2 from modules/landuse.py LOW_NDVI, 0.5 first guess"
+    classes:
+      - {label: "Little or no green vegetation in summer", max_ndvi: 0.2}
+      - {label: "Sparse or moderate green vegetation in summer", max_ndvi: 0.5}
+      - {label: "Dense green vegetation in summer", max_ndvi: null}

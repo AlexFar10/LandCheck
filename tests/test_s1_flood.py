@@ -210,3 +210,53 @@ def test_jrc_in_another_zone_fails(tmp_path):
         dst.write(np.zeros((60, 60), "uint8"), 1)
     with pytest.raises(s1.S1FloodError, match="CRS"):
         s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+
+
+# Settings of a made-up event: the values are not those of any real scene.
+OTHER_EVENT = {
+    "event_date": "2030-01-10", "platform": "Test platform", "collection": "test", "band": "VV",
+    "instrument_mode": "IW", "product": "GRDH", "orbit_direction": "ascending", "relative_orbit": 7,
+    "scale_m": 10, "crs": "EPSG:32635", "units": "dB",
+    "scenes": {"before": "S1A_IW_GRDH_1SDV_20300104T042150_20300104T042215_000001_000001_AAAA",
+               "event": "S1A_IW_GRDH_1SDV_20300110T042150_20300110T042215_000002_000002_BBBB"},
+}
+
+
+def test_another_event_keeps_its_own_names_and_source(tmp_path):
+    d = scenes(tmp_path)
+    r = s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out", OTHER_EVENT)
+    assert (tmp_path / "out" / "s1_flood_mask_2030-01-10.tif").is_file()
+    assert (tmp_path / "out" / "s1_flood_extent_2030-01-10.geojson").is_file()
+    assert not list((tmp_path / "out").glob("*2024*"))  # the 2024 map is never touched
+    ex = r["export_settings"]
+    assert ex["platform"] == "Test platform" and ex["relative_orbit"] == 7 and r["event_date"] == "2030-01-10"
+    assert "Earth Engine" not in str(r) and "20240914" not in str(r)
+
+
+def test_default_settings_are_still_september_2024(tmp_path):
+    d = scenes(tmp_path)
+    r = s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out")
+    assert r["export_settings"] == s1.EXPORT_SETTINGS_2024_09 and r["event_date"] == "2024-09-14"
+
+
+def test_settings_missing_a_field_stop_the_run(tmp_path):
+    d = scenes(tmp_path)
+    bad = {k: v for k, v in OTHER_EVENT.items() if k != "relative_orbit"}
+    with pytest.raises(s1.S1FloodError, match="relative_orbit"):
+        s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out", bad)
+    assert not (tmp_path / "out").exists()
+
+
+def test_event_date_must_match_the_scene_id(tmp_path):
+    d = scenes(tmp_path)
+    with pytest.raises(s1.S1FloodError, match="event_date"):
+        s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out", {**OTHER_EVENT, "event_date": "2030-01-11"})
+
+
+def test_the_dry_scene_must_be_before_the_event(tmp_path):
+    d = scenes(tmp_path)
+    swapped = {**OTHER_EVENT, "scenes": {"before": OTHER_EVENT["scenes"]["event"],
+                                         "event": OTHER_EVENT["scenes"]["before"]},
+               "event_date": "2030-01-04"}
+    with pytest.raises(s1.S1FloodError, match="before"):
+        s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out", swapped)

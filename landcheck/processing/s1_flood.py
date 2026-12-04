@@ -6,6 +6,7 @@ Usage:
         --event data/s1/pechea_s1_inundatie_2024-09-14.tif \
         --jrc data/context/pechea_jrc_occurrence_v1_5_eocube.tif \
         --out data/s1_flood
+    (add --settings <file.json> for any event other than 14 September 2024)
 
 Steps
 1. Read both VV scenes (dB, 10 m, a WGS84 UTM zone; the zone is checked against where the data is). Nodata is NaN. It is counted, never filled.
@@ -24,8 +25,10 @@ All thresholds are in config/thresholds.yaml (flood.s1) and are UNVALIDATED.
 import argparse
 import hashlib
 import json
+import re
 import sys
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -47,8 +50,11 @@ MASK_NODATA = 255
 JRC_NODATA = 255
 METHOD_VERSION = "s1-flood-0.1"
 
-# What was exported from Earth Engine (docs/GUIDE_DOWNLOAD_PECHEA_DATA.md, Steps 2 and 3).
-EXPORT_SETTINGS: dict[str, Any] = {
+# What was exported from Earth Engine for the September 2024 event (docs/GUIDE_DOWNLOAD_PECHEA_DATA.md,
+# Steps 2 and 3). It is only the default of `run()` so that the 2024 result stays the same. Any other
+# event passes its own settings (--settings), so its report never carries these values.
+EXPORT_SETTINGS_2024_09: dict[str, Any] = {
+    "event_date": "2024-09-14",
     "platform": "Google Earth Engine, code editor",
     "collection": "COPERNICUS/S1_GRD",
     "band": "VV",
@@ -74,6 +80,38 @@ EXPORT_SETTINGS: dict[str, Any] = {
 
 class S1FloodError(ValueError):
     """The input does not match what the method expects. Never continue past this."""
+
+
+REQUIRED_SETTINGS = ("event_date", "platform", "collection", "band", "instrument_mode", "product",
+                     "orbit_direction", "relative_orbit", "scale_m", "crs", "units", "scenes")
+_SCENE_DATE = re.compile(r"^S1[ABCD]_.*?_(\d{8})T\d{6}_")
+
+
+def check_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    """The description of where the two scenes came from. Everything in it ends up in the report,
+    so nothing is guessed: a missing field stops the run. The dates in the Sentinel-1 scene IDs are
+    checked against `event_date`, and the dry scene must be before the event scene."""
+    missing = [k for k in REQUIRED_SETTINGS if k not in settings]
+    if missing:
+        raise S1FloodError(f"export settings are missing: {', '.join(missing)}")
+    try:
+        date.fromisoformat(str(settings["event_date"]))
+    except ValueError:
+        raise S1FloodError(f"event_date {settings['event_date']!r} is not YYYY-MM-DD") from None
+    scenes = settings["scenes"]
+    if not isinstance(scenes, dict) or set(scenes) != {"before", "event"}:
+        raise S1FloodError("scenes must have exactly 'before' and 'event' (scene IDs)")
+    days = {}
+    for role, sid in scenes.items():
+        m = _SCENE_DATE.match(str(sid))
+        if m:
+            days[role] = m.group(1)
+    if "event" in days and days["event"] != str(settings["event_date"]).replace("-", ""):
+        raise S1FloodError(f"event scene {scenes['event']} was acquired on {days['event']}, "
+                           f"but event_date is {settings['event_date']}")
+    if len(days) == 2 and days["before"] >= days["event"]:
+        raise S1FloodError("the 'before' scene must be acquired before the event scene")
+    return settings
 
 
 def utm_crs_of(crs: Any, bounds: tuple[float, float, float, float], name: str) -> str:
@@ -270,7 +308,12 @@ def polygons_utm(mask: np.ndarray, transform: Affine) -> list[Any]:
             if v == 1]
 
 
-def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path) -> dict[str, Any]:
+def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path,
+        settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    """`settings` describes the scenes (see REQUIRED_SETTINGS). Without it the September 2024
+    export is assumed. The output file names carry settings["event_date"]."""
+    settings = check_settings(dict(EXPORT_SETTINGS_2024_09 if settings is None else settings))
+    event_date = str(settings["event_date"])
     p = Params.from_config()
     before = read_vv(before_path, p.max_nodata_share)
     event = read_vv(event_path, p.max_nodata_share)
@@ -291,7 +334,7 @@ def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path) -> d
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out = np.where(valid, mask.astype("uint8"), MASK_NODATA).astype("uint8")
-    with rasterio.open(out_dir / "s1_flood_mask_2024-09-14.tif", "w", driver="GTiff", height=out.shape[0],
+    with rasterio.open(out_dir / f"s1_flood_mask_{event_date}.tif", "w", driver="GTiff", height=out.shape[0],
                        width=out.shape[1], count=1, dtype="uint8", crs=event.crs,
                        transform=event.transform, nodata=MASK_NODATA, compress="deflate") as dst:
         dst.write(out, 1)
@@ -308,7 +351,7 @@ def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path) -> d
     raster_ha = ha(int(mask.sum()), event.transform)
     if abs(poly_ha - raster_ha) > 0.01:
         raise S1FloodError(f"polygon area {poly_ha} ha differs from raster area {raster_ha} ha")
-    (out_dir / "s1_flood_extent_2024-09-14.geojson").write_text(
+    (out_dir / f"s1_flood_extent_{event_date}.geojson").write_text(
         json.dumps({"type": "FeatureCollection", "features": features}, separators=(",", ":")) + "\n")
 
     land = event_f[valid]
@@ -316,7 +359,8 @@ def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path) -> d
         "method_version": METHOD_VERSION, "validated": False,
         "note": "No threshold is validated. A match with CEMS First Estimate is not independent: "
                 "it is also made from this Sentinel-1 scene.",
-        "export_settings": EXPORT_SETTINGS,
+        "event_date": event_date,
+        "export_settings": settings,
         "parameters": {**p.__dict__, "config_file": "config/thresholds.yaml"},
         "inputs": {"before": {"file": Path(before.path).name, "sha256": before.sha256},
                    "event": {"file": Path(event.path).name, "sha256": event.sha256},
@@ -343,10 +387,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--event", type=Path, required=True)
     ap.add_argument("--jrc", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--settings", type=Path, default=None,
+                    help="JSON file describing the scenes (event_date, platform, scene IDs, orbit, ...). "
+                         "Without it the September 2024 export is assumed")
     a = ap.parse_args(argv)
     try:
-        r = run(a.before, a.event, a.jrc, a.out)
-    except S1FloodError as exc:
+        settings = json.loads(a.settings.read_text()) if a.settings else None
+        r = run(a.before, a.event, a.jrc, a.out, settings)
+    except (S1FloodError, OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     print(json.dumps({"final_area_ha": r["final_area_ha"], "area_ha": r["area_ha"]}, indent=2))

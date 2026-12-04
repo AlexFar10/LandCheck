@@ -63,9 +63,9 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 | | `source_name`, `source_url` | string, URL | Repeated in every zone |
 | | `attribution`, `meaning` | string | |
 | | `limitations` | list of strings | |
-| | `legend` | list of `{label, color}` | |
+| | `legend` | list of `{label, color}`, each with an optional `coverage_status` | See [Legend](#legend) |
 | Method | `method_version` | string or null | Overrides the dataset default. Repeated in every zone |
-| Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers |
+| Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers. Served by `GET /api/v1/layers`, so the map can draw grid cells without outlines |
 | Integrity | `feature_count` | int | Checked against the file |
 | | `output_sha256` | hex SHA-256 | Of `layers/<layer_id>.geojson`, checked on load |
 | Provenance (PRD 7.4, not served) | `acquired_at_as_published` | string or null | Acquisition time as the source publishes it |
@@ -76,6 +76,18 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 | | `provenance` | object | Any other record the ingest keeps: input checksums, counts, parameters |
 
 Unknown fields are rejected, so a typo never passes silently. Put anything extra under `provenance`.
+
+### Legend
+
+Every colour on the map comes from the layer's legend, and the web app names each colour it draws.
+
+- **A source class.** An entry without `coverage_status` names a class from the source, e.g. `{"label": "Mapped as flooded", "color": "#1d4ed8"}`. A zone whose `classification` equals its `label` takes its colour. A layer with a single such entry and no status entries colours every zone with it.
+- **A coverage status.** An entry with `coverage_status` (`observed` or `not_observed`) colours the zones that have no `classification` and that status. Detection grid layers use it, because their cells have no source class, e.g. `{"label": "Water mapped in the cell", "color": "#0e7490", "coverage_status": "observed"}`. A legend has at most one entry per status.
+- **Anything else** is drawn grey (`#6b7280`) and listed as "Not classified".
+
+`not_observed` zones are drawn faintly and without an outline, in the map and in the legend, so a scene where nothing was found does not look like a result. A colour never encodes a measurement: a cell's value is shown in its evidence, not as a colour scale. No legend colour is green (PRD 10.4).
+
+`/api/v1/layers` serves `coverage_status` only on the entries that have it.
 
 ## 3. Zone feature
 
@@ -188,7 +200,7 @@ The module owners confirm these. Thresholds go in `config/thresholds.yaml`, and 
 `load_dataset` fails, and the API answers `503 DATASET_UNAVAILABLE`, when:
 
 - a file is missing, is not JSON, or does not match its SHA-256 in the manifest;
-- a manifest field is missing, unknown or of the wrong type;
+- a manifest field is missing, unknown or of the wrong type, including a legend entry whose `coverage_status` is not `observed` or `not_observed`, or two entries with the same status;
 - layer IDs repeat, `coverage.geojson` does not have exactly one feature per layer, or `layers/` holds a file the manifest does not list;
 - a layer file's feature count differs from `feature_count`;
 - a zone breaks a rule in Section 3;

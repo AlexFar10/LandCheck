@@ -297,9 +297,15 @@ def build(
             "No terrain, vegetation or urban filters are applied yet.",
             "A screening indication, not an engineering or insurance assessment.",
         ],
+        # The cells have no source class, so the colours follow coverage_status. The share of
+        # water is the cell's measurement, shown in the evidence panel, not a colour scale.
         "legend": [
-            {"label": "Share of the cell mapped as water (%)", "color": "#0e7490"},
-            {"label": "In the scene, no water mapped", "color": "#e5e7eb"},
+            {"label": "Water mapped in the cell", "color": "#0e7490", "coverage_status": "observed"},
+            {
+                "label": "In the scene, no water mapped",
+                "color": "#64748b",
+                "coverage_status": "not_observed",
+            },
         ],
         "method_version": METHOD_VERSION,
         "grid_id": grid.grid_id,

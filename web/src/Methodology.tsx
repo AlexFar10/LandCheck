@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { DISCLAIMER } from './copy'
 import { displayValue } from './format'
+import { isCemsReference } from './legendStyle'
 import type { Layer } from './types'
 
 /** Button and dialog that explain where the data comes from and what it cannot show (FR-22).
@@ -14,7 +15,7 @@ export function Methodology({ layers }: { layers: Layer[] }) {
     if (open && !dialog.current?.open) dialog.current?.showModal()
   }, [open])
 
-  const hasCems = layers.some((layer) => layer.method_version.startsWith('cems-ingest'))
+  const hasCems = layers.some(isCemsReference)
 
   return (
     <>

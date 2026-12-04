@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getHealth, getLayers, getZones, getZone, getZonesAt } from './api'
 import { LayerPanel } from './LayerPanel'
+import { Legend } from './Legend'
 import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
@@ -117,15 +118,18 @@ export default function App() {
         failed={failed}
         onToggle={setLayerVisible}
       />
-      <MapView
-        layers={layers ?? []}
-        zones={zones}
-        visible={visible}
-        selectedId={selectedId}
-        point={selection?.kind === 'point' ? selection : null}
-        onSelect={(id) => select(id === null ? null : { kind: 'zone', id })}
-        onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
-      />
+      <div className="map-area">
+        <MapView
+          layers={layers ?? []}
+          zones={zones}
+          visible={visible}
+          selectedId={selectedId}
+          point={selection?.kind === 'point' ? selection : null}
+          onSelect={(id) => select(id === null ? null : { kind: 'zone', id })}
+          onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
+        />
+        <Legend layers={layers ?? []} visible={visible} zones={zones} />
+      </div>
       <EvidencePanel
         evidence={shownEvidence}
         layers={layers ?? []}

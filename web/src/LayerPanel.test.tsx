@@ -84,6 +84,20 @@ describe('LayerPanel', () => {
     expect(screen.queryByText('Loading layers…')).not.toBeInTheDocument()
   })
 
+  it('says whether each layer is the CEMS reference or our own analysis', () => {
+    const cems = { ...layer, id: 'cems', title: 'CEMS', sample: false, method_version: 'cems-ingest-0.1' }
+    const ours = { ...layer, id: 'ours', title: 'Ours', sample: false, method_version: 'egms-cells-0.1' }
+    render(<LayerPanel health={null} layers={[cems, ours, layer]} error={null} {...noToggle} />)
+    const [cemsItem, oursItem, sampleItem] = screen.getAllByRole('listitem').filter((li) =>
+      li.querySelector('input[type="checkbox"]'),
+    )
+    expect(cemsItem).toHaveTextContent('CEMS reference')
+    expect(oursItem).toHaveTextContent('Land Check analysis')
+    // Sample data is labelled as sample, never as a result of either kind.
+    expect(sampleItem).toHaveTextContent('Sample')
+    expect(sampleItem).not.toHaveTextContent(/CEMS reference|Land Check analysis/)
+  })
+
   it('toggles a layer with its checkbox', () => {
     const onToggle = vi.fn()
     render(

@@ -3,8 +3,10 @@
 All inputs are synthetic files in the EGMS L3 layout. No real data, no network.
 """
 
+import colorsys
 import csv
 import json
+import math
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,9 +36,17 @@ CELL_B = "E579000_N5032000"  # its eastern neighbour
 PARAMS = ec.CellParams(
     min_points=2,
     class_source=None,
-    classes=(("fast", -5.0), ("slow", -2.0), ("other", None)),
+    classes=(
+        ec.VelocityClass("sinking fast", -5.0, "#b2182b"),
+        ec.VelocityClass("sinking", -2.0, "#ef8a62"),
+        ec.VelocityClass("stable", 2.0, "#f7f7f7"),
+        ec.VelocityClass("rising", 5.0, "#a1d76a"),
+        ec.VelocityClass("rising fast", None, "#4d9221"),
+    ),
     thresholds_version="test",
 )
+CITED = ec.CellParams(2, "Some cited report", PARAMS.classes, "t")
+FLOOD_BLUE = "#1d4ed8"  # landcheck/ingest/cems.py
 
 
 def _pid(i: int) -> str:
@@ -178,11 +188,134 @@ def test_min_points_below_the_grid_rule_is_refused(raw, tmp_path):
 
 
 def test_classes_apply_only_with_a_cited_source():
-    cited = ec.CellParams(2, "Some cited report", PARAMS.classes, "t")
     assert ec.classify(-6, PARAMS) is None
-    assert ec.classify(-6, cited) == "fast"
-    assert ec.classify(-2, cited) == "slow"
-    assert ec.classify(3, cited) == "other"
+    assert ec.classify(10, PARAMS) is None
+    assert ec.classify(-6, CITED) == "sinking fast"
+
+
+@pytest.mark.parametrize(
+    ("velocity", "label"),
+    [(-10, "sinking fast"), (-5, "sinking fast"), (-4.99, "sinking"), (-2, "sinking"),
+     (-1.99, "stable"), (0, "stable"), (1.99, "stable"), (2, "rising"), (4.99, "rising"),
+     (5, "rising fast"), (10, "rising fast")],
+)
+def test_classes_are_symmetric_and_rising_is_never_sinking(velocity, label):
+    assert ec.classify(velocity, CITED) == label
+    # Mirror image: same class, other direction.
+    mirrored = ec.classify(-velocity, CITED)
+    assert mirrored == label.replace("rising", "SINK").replace("sinking", "rising").replace(
+        "SINK", "sinking")
+
+
+@pytest.mark.parametrize("velocity", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("params", [PARAMS, CITED], ids=["unclassified", "cited"])
+def test_classify_refuses_non_finite_velocities(velocity, params):
+    with pytest.raises(ec.EgmsError, match="non-finite"):
+        ec.classify(velocity, params)
+
+
+def test_configured_class_colours_are_hex_and_never_green():
+    # PRD 10.4 and 10.5: green implies safety. No configured class may be green, even while
+    # the classes are dormant (source: null), since citing a source turns them on.
+    configured = ec.cell_params()
+    cited = ec.CellParams(2, "x", configured.classes, "t")
+    ec._check_classes(cited.classes)  # every colour is #rrggbb
+    for c in configured.classes:
+        hue, lightness, saturation = colorsys.rgb_to_hls(*(v / 255 for v in _rgb(c.color)))
+        is_green = saturation > 0.15 and 75 <= hue * 360 <= 165
+        assert not is_green, f"{c.label} uses green {c.color}"
+
+
+def test_configured_classes_are_symmetric_and_rising_is_never_sinking():
+    params = ec.cell_params()
+    assert params.class_source is None  # rule 3: placeholders, so no classification yet
+    cited = ec.CellParams(2, "x", params.classes, "t")
+    for v in (0.5, 2, 3, 5, 10):
+        up, down = ec.classify(v, cited), ec.classify(-v, cited)
+        assert "Sinking" not in up and "Rising" not in down
+        assert up.replace("Rising", "") == down.replace("Sinking", "")
+    assert ec.classify(10, cited) != ec.classify(0, cited)
+
+
+def _rgb(color: str) -> tuple[int, ...]:
+    return tuple(int(color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def test_legend_while_unclassified_is_one_neutral_entry(raw, tmp_path):
+    assert ec.legend(PARAMS) == [
+        {"label": "Measured vertical velocity, not classified", "color": "#8b7355"}
+    ]
+    out = tmp_path / "ds" / "v1"
+    build([raw], out, params=PARAMS)
+    meta = load_dataset(out).manifest.layers[0]
+    assert [e.label for e in meta.legend] == ["Measured vertical velocity, not classified"]
+    assert any("No stability class is given" in s for s in meta.limitations)
+
+
+def test_legend_with_a_source_matches_the_classification_values(raw, tmp_path):
+    out = tmp_path / "ds" / "v1"
+    build([raw], out, params=CITED)
+    dataset = load_dataset(out)
+    layer = next(iter(dataset.layers.values()))
+    labels = [e.label for e in layer.meta.legend]
+    assert labels == [c.label for c in CITED.classes]
+    assert {z.properties.classification for z in layer.zones} <= set(labels)
+    assert layer.zones and all(z.properties.classification for z in layer.zones)
+    assert any("Some cited report" in s for s in layer.meta.limitations)
+    assert not any("No stability class" in s for s in layer.meta.limitations)
+
+
+def test_no_legend_colour_is_close_to_the_flood_blue():
+    configured = ec.cell_params()
+    colours = [ec.UNCLASSIFIED_LEGEND["color"]] + [c.color for c in configured.classes]
+    blue = _rgb(FLOOD_BLUE)
+    # RGB distance. 100 lets the dark PuOr purple (#542788, about 105 away) through while still
+    # refusing blues such as #2563eb (about 29 away).
+    for colour in colours:
+        distance = sum((a - b) ** 2 for a, b in zip(_rgb(colour), blue)) ** 0.5
+        assert distance > 100, f"{colour} is close to the flood blue {FLOOD_BLUE}"
+
+
+def test_limitations_say_the_value_is_a_median(raw, tmp_path):
+    out = tmp_path / "ds" / "v1"
+    build([raw], out, params=PARAMS)
+    limitations = load_dataset(out).manifest.layers[0].limitations
+    assert "The cell value is the median of its points. A single point can sink or rise much " \
+        "faster than the median." in limitations
+
+
+@pytest.mark.parametrize(
+    ("classes", "match"),
+    [
+        ((), "no classes"),
+        ((ec.VelocityClass("a", -2, "#000000"),), "max_mm_yr: null"),
+        ((ec.VelocityClass("a", 2, "#000000"), ec.VelocityClass("b", -2, "#111111"),
+          ec.VelocityClass("c", None, "#222222")), "increase strictly"),
+        ((ec.VelocityClass("a", -2, "#000000"), ec.VelocityClass("a", None, "#111111")),
+         "unique"),
+        ((ec.VelocityClass("a", -2, ""), ec.VelocityClass("b", None, "#111111")), "color"),
+        ((ec.VelocityClass("a", -2, "#12345"), ec.VelocityClass("b", None, "#111111")),
+         "#rrggbb"),
+        ((ec.VelocityClass("a", -2, "red"), ec.VelocityClass("b", None, "#111111")),
+         "#rrggbb"),
+        ((ec.VelocityClass("a", -2, "#1234567"), ec.VelocityClass("b", None, "#111111")),
+         "#rrggbb"),
+    ],
+)
+def test_cited_classes_are_checked(classes, match):
+    config = {"version": "t", "ground": {"cell": {"min_points": 2, "vertical_classes": {
+        "source": "Some cited report",
+        "classes": [{"label": c.label, "max_mm_yr": c.max_mm_yr, "color": c.color}
+                    for c in classes],
+    }}}}
+    with pytest.raises(ec.EgmsError, match=match):
+        ec.cell_params(config)
+
+
+def test_unused_parcel_risk_levels_are_gone():
+    from landcheck.core.config import thresholds
+
+    assert "vertical_mm_yr" not in thresholds()["ground"]
 
 
 def test_east_west_file_is_refused(tmp_path):

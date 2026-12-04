@@ -1,6 +1,6 @@
 # Versioned thresholds. Change values here, not in code, and bump the version.
 # All values below are PLACEHOLDERS to be decided and validated by each module owner.
-version: "0.3"
+version: "0.4"
 
 s2:
   min_clear_fraction: 0.8      # date kept if >= 80% of parcel+buffer is clear
@@ -37,18 +37,35 @@ ground:
       # has one legend entry ("Measured vertical velocity, not classified") and only the
       # measured velocity is shown (AGENTS.md rule 3). Set source to the cited document before
       # using the classes: the legend is then built from these labels and colours, and the
-      # labels are the classification values.
+      # labels are the classification values. Colours are #rrggbb, never green (PRD 10.4, 10.5):
+      # a diverging orange (sinking) to purple (rising) palette with a light grey neutral.
       # Checked in order, max_mm_yr strictly increasing: the first class whose max_mm_yr is
       # above the cell's median velocity applies. A velocity exactly on a boundary goes to the
       # class further from zero, so the classes are symmetric: -5 and +5 are both "5 mm/year or
       # faster", -2 and +2 both "2 to 5 mm/year". The last class has no upper bound.
       source: null
       classes:
-        - {label: "Sinking 5 mm/year or faster", max_mm_yr: -5, color: "#b2182b"}
-        - {label: "Sinking 2 to 5 mm/year", max_mm_yr: -2, color: "#ef8a62"}
-        - {label: "Less than 2 mm/year up or down", max_mm_yr: 2, color: "#f7f7f7"}
-        - {label: "Rising 2 to 5 mm/year", max_mm_yr: 5, color: "#a1d76a"}
-        - {label: "Rising 5 mm/year or faster", max_mm_yr: null, color: "#4d9221"}
+        - {label: "Sinking 5 mm/year or faster", max_mm_yr: -5, color: "#b35806"}
+        - {label: "Sinking 2 to 5 mm/year", max_mm_yr: -2, color: "#f1a340"}
+        - {label: "Less than 2 mm/year up or down", max_mm_yr: 2, color: "#d1d5db"}
+        - {label: "Rising 2 to 5 mm/year", max_mm_yr: 5, color: "#998ec3"}
+        - {label: "Rising 5 mm/year or faster", max_mm_yr: null, color: "#542788"}
 
 landuse:
   start_year: 2017
+  ndvi_cell:                   # per-cell layer, landcheck/ingest/ndvi_cells.py (issue #28)
+    # PLACEHOLDER, unvalidated. A pixel counts only if it had at least this many cloud-free
+    # summer observations (band CLEAR of the export). 3 keeps the median from resting on one
+    # or two images.
+    min_clear_observations: 3
+    # PLACEHOLDER, unvalidated. Vegetation classes from summer NDVI, checked in order: the first
+    # class whose max_ndvi is above the cell's mean NDVI applies; the last has no upper bound.
+    # 0.2 is the bare-ground boundary already used by landcheck/modules/landuse.py (LOW_NDVI).
+    # 0.5 is a first guess between sparse and dense green cover. Both are to be checked against
+    # ESA WorldCover 2021 (issue #28, criterion 3) before anyone reads more into them.
+    # These are NOT land-use or crop types and NOT risk levels (AGENTS.md rule 3).
+    classes_source: "placeholder, unvalidated: 0.2 from modules/landuse.py LOW_NDVI, 0.5 first guess"
+    classes:
+      - {label: "Little or no green vegetation in summer", max_ndvi: 0.2}
+      - {label: "Sparse or moderate green vegetation in summer", max_ndvi: 0.5}
+      - {label: "Dense green vegetation in summer", max_ndvi: null}

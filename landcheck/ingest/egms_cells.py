@@ -304,6 +304,9 @@ def read_points(tf: TileFile, header: Header) -> pd.DataFrame:
 UNCLASSIFIED_LEGEND = {"label": "Measured vertical velocity, not classified", "color": "#8b7355"}
 
 
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
 @dataclass(frozen=True)
 class VelocityClass:
     label: str
@@ -332,9 +335,9 @@ def _check_classes(classes: tuple[VelocityClass, ...]) -> None:
     labels = [c.label for c in classes]
     if len(set(labels)) != len(labels):
         raise EgmsError(f"vertical class labels must be unique, got {labels}")
-    missing = [c.label for c in classes if not c.color]
-    if missing:
-        raise EgmsError(f"vertical classes without a color: {missing}")
+    bad = {c.label: c.color for c in classes if not _HEX_COLOR.fullmatch(c.color)}
+    if bad:
+        raise EgmsError(f"vertical class color must be #rrggbb, got {bad}")
 
 
 def cell_params(config: dict[str, Any] | None = None) -> CellParams:
@@ -368,6 +371,8 @@ def classify(velocity: float, params: CellParams) -> str | None:
     The first class whose max_mm_yr is above the velocity applies. A velocity exactly on a
     boundary goes to the class further from zero, so -5 and +5 land in the matching sinking and
     rising classes."""
+    if not math.isfinite(velocity):
+        raise EgmsError(f"cannot classify a non-finite velocity ({velocity} mm/year)")
     if params.class_source is None:
         return None
     for c in params.classes:

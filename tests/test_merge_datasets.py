@@ -111,5 +111,19 @@ def test_layers_endpoint_on_pilot_v2_lists_ground_and_sentinel1():
     response = client.get("/api/v1/layers")
     assert response.status_code == 200
     ids = {layer["id"] for layer in response.json()["layers"]}
-    assert {GROUND, "flood_s1_pechea_20240914"} <= ids
-    assert set(load_dataset(PILOT_V1).layers) <= ids
+    # v2 is exactly the three CEMS layers, the ground layer and the Sentinel-1 layer. Land use
+    # (pechea-landuse/v1) goes into a later version, not v2.
+    assert ids == set(load_dataset(PILOT_V1).layers) | {GROUND, "flood_s1_pechea_20240914"}
+    assert len(ids) == 5
+
+
+def test_pilot_v2_ground_layer_records_the_thresholds_it_was_built_with():
+    # The ground layer was built with config/thresholds.yaml version "0.4" (#78). "0.3" names a
+    # different file (#81), so the recorded version must stay "0.4" for traceability.
+    manifest = json.loads(
+        (REPO_ROOT / "datasets" / "pilot-pechea" / "v2" / "manifest.json").read_text(encoding="utf-8")
+    )
+    ground = next(layer for layer in manifest["layers"] if layer["layer_id"] == GROUND)
+    assert ground["provenance"]["thresholds_version"] == "0.4"
+    assert ground["feature_count"] == 2289
+    assert ground["provenance"]["pid_check"]["mean_velocity_mm_yr"] == -17.4

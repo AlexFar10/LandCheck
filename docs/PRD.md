@@ -162,8 +162,8 @@ The project does **not** set a model-accuracy target. No model is required, and 
 | C1 | CEMS flood-depth categories | Depth unit confirmed as metres (D-07). The FABDEM licence is checked, because the depth maps list it as an elevation source |
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
 | C3 | Ground movement from EGMS in Galați city. **Now must-have M14** | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
-| C4 | Land-use history for Pechea | **December 4 go/no-go** ([#28](https://github.com/AlexFar10/LandCheck/issues/28), Alexandru reviews). It goes into the demo only as a per-cell layer for Pechea with summer NDVI 2018–2025 in three vegetation classes (little or no vegetation, sparse or moderate, dense), checked against ESA WorldCover 2021, with its limits documented and passing the loader and contract tests. Otherwise the app shows "Not assessed" (decided December 2) |
-| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Only if time remains after the must-haves. The method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)), so [#26](https://github.com/AlexFar10/LandCheck/issues/26) can add it as a comparison layer. CEMS stays the default flood layer |
+| C4 | Land-use history for Pechea | **Go, decided December 4** ([#28](https://github.com/AlexFar10/LandCheck/issues/28)): [#81](https://github.com/AlexFar10/LandCheck/pull/81) meets the conditions below and Alexandru approved it. The layers reach the app through [#88](https://github.com/AlexFar10/LandCheck/issues/88). It goes into the demo only as a per-cell layer for Pechea with summer NDVI 2018–2025 in three vegetation classes (little or no vegetation, sparse or moderate, dense), checked against ESA WorldCover 2021, with its limits documented and passing the loader and contract tests. Otherwise the app shows "Not assessed" (decided December 2) |
+| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Built: the method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)) and the layer is merged as dataset `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)). It ships in `pilot-pechea` v2 ([#67](https://github.com/AlexFar10/LandCheck/pull/67)) as a comparison layer, off by default, with unvalidated thresholds. CEMS stays the default flood layer |
 
 M14 and C4 are computed per grid cell. Every layer stays a separate evidence layer. None feeds a combined score.
 
@@ -486,8 +486,8 @@ Priorities: **P0** is required for the demo, **P1** is expected, **P2** is condi
 | FR-12 | Null classification or measurement displays "Not available" and never `0` | P0 |
 | FR-13 | The user can clear the selection | P1 |
 | FR-24 | Clicking a grid cell opens its evidence, including whether a CEMS flood polygon overlaps it | P0 |
-| FR-25 | An address search opens the evidence of the containing cell and describes "this area" | P1 (proposed) |
-| FR-26 | A print-friendly export of a cell's evidence includes values, sources, dates and limitations | P1 (proposed) |
+| FR-25 | An address search opens the evidence of the containing cell and describes "this area" | P1 |
+| FR-26 | A print-friendly export of a cell's evidence includes values, sources, dates and limitations | P1 |
 
 ### 9.3 Data and API
 
@@ -951,7 +951,7 @@ November 23 and 25 are the agreed milestones. Later dates are proposed integrati
 | **Nov 25** | M1 Skeleton | FastAPI and React run, EOCube access verified, clickable fixture demo, first dataset retrieved or blocker documented |
 | **Nov 28** | M2 First real layer | One real georeferenced layer displays, zone click shows source and date |
 | **Dec 2** | M3 Real API | Frontend uses real API, legend, states and `unknown/no coverage` behavior complete |
-| **Dec 4** | Land-use go/no-go | Apply the C4 criteria and record the decision |
+| **Dec 4** | Land-use go/no-go | Apply the C4 criteria and record the decision. Done: go (C4) |
 | **Dec 5** | M4 End-to-end | Full demo path works and the flood layer has been checked against the CEMS source |
 | **Dec 8** | M5 Demo-ready | Testing, attribution, limitations and walkthrough complete |
 | **Dec 10** | M6 Release freeze | `main` stable, dataset cached, deployment and fallback tested |

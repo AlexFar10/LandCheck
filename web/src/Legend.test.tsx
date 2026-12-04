@@ -20,6 +20,7 @@ const base: Omit<Layer, 'id' | 'title' | 'default_visible'> = {
   dataset_version: 'v1',
   sample: false,
   tiles: { url: '/api/v1/tiles/x/{z}/{x}/{y}.mvt', source_layer: 'x', minzoom: 8, maxzoom: 14 },
+  grid_id: null,
 }
 
 const delineation: Layer = {
@@ -139,5 +140,24 @@ describe('Legend', () => {
     expect(Number(noWater.getAttribute('fill-opacity'))).toBeLessThan(
       Number(water.getAttribute('fill-opacity')),
     )
+  })
+
+  it('shows grid layer entries as fills without an outline, as the map draws the cells', () => {
+    const cells: Layer = {
+      ...base,
+      id: 'cells',
+      title: 'Land use, 2018',
+      default_visible: true,
+      grid_id: 'galati-utm35n-200m-v1',
+      legend: [{ label: 'Arable land', color: '#ca8a04' }],
+    }
+    render(<Legend layers={[cells, delineation]} visible={{ cells: true, del: true }} />)
+    const [cell, polygon] = document.querySelectorAll('.legend rect')
+    expect(cell.getAttribute('stroke')).toBe('none')
+    expect(Number(cell.getAttribute('fill-opacity'))).toBeGreaterThan(
+      Number(polygon.getAttribute('fill-opacity')),
+    )
+    // The CEMS polygons keep their outline.
+    expect(polygon.getAttribute('stroke')).toBe(delineation.legend[0].color)
   })
 })

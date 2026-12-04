@@ -8,6 +8,7 @@ import {
   COVERAGE_COLOR,
   COVERAGE_DASH,
   OUTLINE_WIDTH,
+  isGridLayer,
   outlineDashes,
   zoneColor,
   zoneLineOpacity,
@@ -223,20 +224,29 @@ export function MapView({
             source: zonesId,
             'source-layer': sourceLayer,
             // No antialiasing, so neighbouring grid cells leave no seams. Outlines are a separate layer.
-            paint: { 'fill-color': color, 'fill-opacity': zoneOpacity, 'fill-antialias': false },
-          })
-          instance.addLayer({
-            id: `${zonesId}-line`,
-            type: 'line',
-            source: zonesId,
-            'source-layer': sourceLayer,
             paint: {
-              'line-color': color,
-              'line-width': OUTLINE_WIDTH,
-              'line-opacity': zoneLineOpacity,
-              ...(dash ? { 'line-dasharray': dash } : {}),
+              'fill-color': color,
+              'fill-opacity': zoneOpacity(layer),
+              'fill-antialias': false,
             },
           })
+          // Polygon layers get an outline per zone. Grid layers get none: at the start zoom an
+          // outline round every 200 m cell would cover the map in lines. The selected cell
+          // still gets its outline below.
+          if (!isGridLayer(layer)) {
+            instance.addLayer({
+              id: `${zonesId}-line`,
+              type: 'line',
+              source: zonesId,
+              'source-layer': sourceLayer,
+              paint: {
+                'line-color': color,
+                'line-width': OUTLINE_WIDTH,
+                'line-opacity': zoneLineOpacity,
+                ...(dash ? { 'line-dasharray': dash } : {}),
+              },
+            })
+          }
           instance.addLayer({
             id: `${zonesId}-selected`,
             type: 'line',
@@ -250,7 +260,8 @@ export function MapView({
         // Hiding changes how a layer is drawn, not its data, so a layout property is enough.
         const visibility = visible[layer.id] ? 'visible' : 'none'
         for (const id of [coverageId, `${zonesId}-fill`, `${zonesId}-line`, `${zonesId}-selected`]) {
-          instance.setLayoutProperty(id, 'visibility', visibility)
+          // A grid layer has no -line layer.
+          if (instance.getLayer(id)) instance.setLayoutProperty(id, 'visibility', visibility)
         }
         // Only the selected zone passes this filter. '' matches nothing.
         instance.setFilter(`${zonesId}-selected`, ['==', ['get', 'zone_id'], selectedId ?? ''])

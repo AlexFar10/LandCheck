@@ -65,7 +65,7 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 | | `limitations` | list of strings | |
 | | `legend` | list of `{label, color}`, each with an optional `coverage_status` | See [Legend](#legend) |
 | Method | `method_version` | string or null | Overrides the dataset default. Repeated in every zone |
-| Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers |
+| Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers. Served by `GET /api/v1/layers`, so the map can draw grid cells without outlines |
 | Integrity | `feature_count` | int | Checked against the file |
 | | `output_sha256` | hex SHA-256 | Of `layers/<layer_id>.geojson`, checked on load |
 | Provenance (PRD 7.4, not served) | `acquired_at_as_published` | string or null | Acquisition time as the source publishes it |

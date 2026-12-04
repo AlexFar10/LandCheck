@@ -11,6 +11,9 @@ export const MAPPED_AREA = 'Mapped area'
  * faintly and without an outline, so they do not look like a result (LAYER_FORMAT.md, "Legend"). */
 export const FILL_OPACITY = 0.35
 export const NOT_OBSERVED_OPACITY = 0.15
+/** Grid cells have no outline, which at the start zoom would cover each 200 m cell in lines,
+ * so their fill is a little stronger instead (docs/LAYER_FORMAT.md Section 6). */
+export const GRID_FILL_OPACITY = 0.45
 
 /** Same width as the zone outlines on the map. */
 export const OUTLINE_WIDTH = 2
@@ -28,15 +31,26 @@ export function isCemsReference(layer: Layer): boolean {
   return layer.method_version.startsWith('cems-ingest')
 }
 
-/** One outline style per layer. Default layers come first and get the solid line. */
+/** Whether a layer's zones are cells of the analysis grid. Their cells are drawn as a fill
+ * without outlines. Layers that keep the source polygons, such as CEMS, keep their outlines. */
+export function isGridLayer(layer: Layer): boolean {
+  return layer.grid_id != null
+}
+
+/** One outline style per outlined layer. Default layers come first and get the solid line.
+ * Grid layers have no outline, so they take no style. */
 export function outlineDashes(layers: Layer[]): Record<string, number[] | null> {
+  const outlined = layers.filter((layer) => !isGridLayer(layer))
   const ordered = [
-    ...layers.filter((layer) => layer.default_visible),
-    ...layers.filter((layer) => !layer.default_visible),
+    ...outlined.filter((layer) => layer.default_visible),
+    ...outlined.filter((layer) => !layer.default_visible),
   ]
-  return Object.fromEntries(
-    ordered.map((layer, i) => [layer.id, OUTLINE_DASHES[i % OUTLINE_DASHES.length]]),
-  )
+  return {
+    ...Object.fromEntries(layers.filter(isGridLayer).map((layer) => [layer.id, null])),
+    ...Object.fromEntries(
+      ordered.map((layer, i) => [layer.id, OUTLINE_DASHES[i % OUTLINE_DASHES.length]]),
+    ),
+  }
 }
 
 /** The legend as the data gives it, with each label once. */
@@ -87,13 +101,16 @@ function colorByClassOrStatus(entries: LegendEntry[], byStatus: LegendEntry[]): 
   ] as unknown as ExpressionSpecification
 }
 
-/** Fill opacity on the map: faint where the source looked and found nothing. */
-export const zoneOpacity: ExpressionSpecification = [
-  'case',
-  ['==', ['get', 'coverage_status'], 'not_observed'],
-  NOT_OBSERVED_OPACITY,
-  FILL_OPACITY,
-]
+/** Fill opacity of a layer's zones: faint where the source looked and found nothing, and a
+ * little stronger for grid cells, which have no outline. */
+export function zoneOpacity(layer: Layer): ExpressionSpecification {
+  return [
+    'case',
+    ['==', ['get', 'coverage_status'], 'not_observed'],
+    NOT_OBSERVED_OPACITY,
+    isGridLayer(layer) ? GRID_FILL_OPACITY : FILL_OPACITY,
+  ]
+}
 
 /** Outline opacity on the map: none where the source looked and found nothing. */
 export const zoneLineOpacity: ExpressionSpecification = [

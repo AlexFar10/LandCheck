@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
   COVERAGE_DASH,
+  GRID_FILL_OPACITY,
   MAPPED_AREA,
   NOT_CLASSIFIED,
   UNCLASSIFIED_COLOR,
   isCemsReference,
+  isGridLayer,
   sourceKind,
   isUnclassified,
   legendItems,
@@ -42,6 +44,7 @@ function layer(id: string, extra: Partial<Layer> = {}): Layer {
       minzoom: 8,
       maxzoom: 14,
     },
+    grid_id: null,
     ...extra,
   }
 }
@@ -149,6 +152,36 @@ describe('outlineDashes', () => {
   })
 })
 
+describe('grid layers (#76)', () => {
+  const cells = layer('cells', { grid_id: 'galati-utm35n-200m-v1' })
+
+  it('tells grid layers from layers that keep the source polygons', () => {
+    expect(isGridLayer(cells)).toBe(true)
+    expect(isGridLayer(layer('cems'))).toBe(false)
+  })
+
+  it('fills grid cells a little more strongly, and not_observed cells as faintly as before', () => {
+    expect(zoneOpacity(cells)).toEqual([
+      'case',
+      ['==', ['get', 'coverage_status'], 'not_observed'],
+      NOT_OBSERVED_OPACITY,
+      GRID_FILL_OPACITY,
+    ])
+    expect(GRID_FILL_OPACITY).toBeGreaterThan(FILL_OPACITY)
+    expect(GRID_FILL_OPACITY).toBeLessThan(1)
+  })
+
+  it('gives grid layers no outline style, so polygon layers keep the solid one first', () => {
+    const dashes = outlineDashes([
+      layer('cells', { grid_id: 'galati-utm35n-200m-v1', default_visible: true }),
+      layer('cems'),
+    ])
+    expect(dashes.cells).toBeNull()
+    expect(dashes.cems).toBeNull()
+    expect(Object.keys(dashes).sort()).toEqual(['cells', 'cems'])
+  })
+})
+
 describe('isCemsReference', () => {
   it('tells the CEMS reference map from our own analysis', () => {
     expect(isCemsReference(layer('flood'))).toBe(true)
@@ -215,7 +248,7 @@ describe('legend entries with a coverage_status (#76)', () => {
   })
 
   it('draws not_observed zones faintly and without an outline', () => {
-    expect(zoneOpacity).toEqual([
+    expect(zoneOpacity(layer('cems'))).toEqual([
       'case',
       ['==', ['get', 'coverage_status'], 'not_observed'],
       NOT_OBSERVED_OPACITY,

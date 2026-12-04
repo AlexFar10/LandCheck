@@ -36,6 +36,7 @@ const layer: Layer = {
     minzoom: 8,
     maxzoom: 14,
   },
+  grid_id: null,
 }
 
 // Toggle props for tests that are not about toggling.
@@ -180,5 +181,16 @@ describe('LayerPanel', () => {
     )
     expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
     expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
+  })
+
+  it('shows a grid layer swatch as a fill without an outline, and a polygon layer with one', () => {
+    const cells: Layer = { ...layer, id: 'cells', title: 'Cells', grid_id: 'galati-utm35n-200m-v1' }
+    render(<LayerPanel health={health} layers={[layer, cells]} error={null} {...noToggle} />)
+    expect(screen.getByTitle('Fill on the map').querySelector('rect')?.getAttribute('stroke')).toBe(
+      'none',
+    )
+    expect(
+      screen.getByTitle('Outline on the map').querySelector('rect')?.getAttribute('stroke'),
+    ).not.toBe('none')
   })
 })

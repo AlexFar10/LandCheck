@@ -45,6 +45,8 @@ export interface Layer {
   dataset_version: string
   sample: boolean
   tiles: TileSource
+  /** The analysis grid the zones are cells of. Null for layers that keep the source polygons. */
+  grid_id: string | null
 }
 
 export interface LayersResponse {

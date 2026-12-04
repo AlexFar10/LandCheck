@@ -33,6 +33,7 @@ function layer(id: string, labels: string[]): Layer {
     dataset_version: 'v2',
     sample: false,
     tiles: { url: `/api/v1/tiles/${id}/{z}/{x}/{y}.mvt`, source_layer: id, minzoom: 8, maxzoom: 14 },
+    grid_id: null,
   }
 }
 

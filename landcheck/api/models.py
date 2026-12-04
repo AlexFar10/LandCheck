@@ -188,6 +188,9 @@ class Layer(BaseModel):
     dataset_version: str
     sample: bool
     tiles: TileSource
+    # The analysis grid a grid layer's zones are cells of (docs/LAYER_FORMAT.md Section 6).
+    # Null for layers that keep the source polygons. The map draws cells without outlines.
+    grid_id: str | None
 
 
 class LayersResponse(BaseModel):

@@ -2,6 +2,7 @@ import {
   COVERAGE_COLOR,
   COVERAGE_DASH,
   FILL_OPACITY,
+  GRID_FILL_OPACITY,
   NOT_OBSERVED_OPACITY,
   OUTLINE_WIDTH,
 } from '@/legendStyle'
@@ -11,16 +12,20 @@ const svgDash = (dash: number[] | null) =>
   dash ? dash.map((length) => length * OUTLINE_WIDTH).join(' ') : undefined
 
 /** A filled area with the layer's outline, as the map draws its zones. `faint` matches how
- * the map draws not_observed zones: a light fill and no outline. */
+ * the map draws not_observed zones: a light fill and no outline. `grid` matches grid cells: a
+ * stronger fill and no outline. */
 export function AreaSwatch({
   color,
   dash,
   faint = false,
+  grid = false,
 }: {
   color: string
   dash: number[] | null
   faint?: boolean
+  grid?: boolean
 }) {
+  const outlined = !faint && !grid
   return (
     <svg className="swatch shrink-0" width="28" height="16" aria-hidden="true">
       <rect
@@ -29,10 +34,10 @@ export function AreaSwatch({
         width="26"
         height="14"
         fill={color}
-        fillOpacity={faint ? NOT_OBSERVED_OPACITY : FILL_OPACITY}
-        stroke={faint ? 'none' : color}
+        fillOpacity={faint ? NOT_OBSERVED_OPACITY : grid ? GRID_FILL_OPACITY : FILL_OPACITY}
+        stroke={outlined ? color : 'none'}
         strokeWidth={OUTLINE_WIDTH}
-        strokeDasharray={faint ? undefined : svgDash(dash)}
+        strokeDasharray={outlined ? svgDash(dash) : undefined}
       />
     </svg>
   )

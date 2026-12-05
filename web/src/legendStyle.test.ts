@@ -5,6 +5,7 @@ import {
   NOT_CLASSIFIED,
   UNCLASSIFIED_COLOR,
   isCemsReference,
+  sourceKind,
   isUnclassified,
   legendItems,
   outlineDashes,
@@ -148,5 +149,13 @@ describe('isCemsReference', () => {
   it('tells the CEMS reference map from our own analysis', () => {
     expect(isCemsReference(layer('flood'))).toBe(true)
     expect(isCemsReference(layer('ground', { method_version: 'egms-cells-0.1' }))).toBe(false)
+  })
+})
+
+describe('sourceKind', () => {
+  it('labels sample data as sample, whatever its method', () => {
+    expect(sourceKind({ method_version: 'cems-ingest-0.1', sample: true })).toBe('sample')
+    expect(sourceKind({ method_version: 'cems-ingest-0.1', sample: false })).toBe('cems')
+    expect(sourceKind({ method_version: 'egms-cells-0.1', sample: false })).toBe('analysis')
   })
 })

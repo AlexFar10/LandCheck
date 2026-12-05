@@ -183,6 +183,13 @@ class TileSource(BaseModel):
     maxzoom: int
 
 
+class RasterSource(BaseModel):
+    """Where the PDF export gets a layer's full-resolution image (PRD 12.10, LC-34)."""
+
+    url: str  # takes ?bbox=west,south,east,north&width=&height=
+    resolution_m: float
+
+
 class Layer(BaseModel):
     """Section 12.4 layer object, plus sample."""
 
@@ -204,6 +211,7 @@ class Layer(BaseModel):
     dataset_version: str
     sample: bool
     tiles: TileSource
+    raster: RasterSource | None  # null: the layer has no raster, draw its cells
 
 
 class LayersResponse(BaseModel):

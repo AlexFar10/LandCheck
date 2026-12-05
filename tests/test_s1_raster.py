@@ -80,6 +80,22 @@ def test_the_new_version_has_the_raster_and_the_same_cells(source, tmp_path):
     assert (pixels(raster) == s1_raster.WATER).sum() == (mask_array() == 1).sum()
 
 
+def test_pixels_of_cells_the_layer_leaves_out_are_nodata(source, tmp_path):
+    # The synthetic mask's bottom-left cell has data in 40% of it, under min_valid_share, so it
+    # has no zone. Its dry pixels must not be drawn (issue #105). Every other pixel keeps its class.
+    _, mask = source
+    out = build(source, tmp_path)
+    data = pixels((out / "rasters" / f"{LAYER}.tif").read_bytes())
+    full = pixels(s1_raster.class_raster(mask.read_bytes()))
+    left_out = np.zeros(data.shape, dtype=bool)
+    left_out[40:60, 0:20] = True
+    assert (full[left_out] == s1_raster.DRY).sum() == 160
+    assert (data[left_out] == 0).all()
+    assert (data[~left_out] == full[~left_out]).all()
+    raster_from_mask = load_dataset(out).layers[LAYER].meta.provenance["raster_from_mask"]
+    assert "without a zone" in raster_from_mask["masked"]
+
+
 def test_a_mask_the_layer_was_not_built_from_is_refused(source, tmp_path):
     root, _ = source
     other = mask_array()

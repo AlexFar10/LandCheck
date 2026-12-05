@@ -12,7 +12,8 @@ same layers and features, plus `rasters/<layer_id>.tif` for the layer built from
 
 The mask must be the file the layer was built from: its SHA-256 must equal the layer's
 `provenance.mask_sha256`. Pixel classes: 1 = water mapped, 2 = no water mapped in the scene,
-0 = nodata (outside the scene footprint or without data). Before writing, the raster is turned
+0 = nodata (outside the scene footprint or without data, or in a cell the layer leaves out
+because too little of it has data, under the grid's min_valid_share). Before writing, the raster is turned
 back into a mask and its cells are counted again with `s1_cells`. They must equal the published
 cells exactly, so the PDF map can never show something the cells don't.
 """
@@ -40,7 +41,7 @@ from landcheck.grid import load_grid
 from landcheck.ingest import s1_cells
 from landcheck.ingest.egms_cells import git_commit
 from landcheck.ingest.merge_datasets import _layers
-from landcheck.rasters import NODATA
+from landcheck.rasters import NODATA, mask_cells_without_zone
 
 WATER, DRY = 1, 2
 WATER_LEGEND = "Share of the cell mapped as water (%)"
@@ -158,7 +159,12 @@ def build(
     if layer.raster is not None:
         raise S1RasterError(f"{layer_id} already has a raster")
 
-    raster = class_raster(mask)
+    published_ids = set(_published_cells(layer.features))
+    # Pixels in cells the layer leaves out (under the grid's min_valid_share) are no_coverage:
+    # the map must not draw what a click cannot explain (LAYER_FORMAT Section 9, issue #105).
+    raster = mask_cells_without_zone(
+        class_raster(mask), load_grid(layer.meta["grid_id"]), published_ids
+    )
     rebuilt, published = _cells_of(raster, layer.meta["grid_id"]), _published_cells(layer.features)
     if rebuilt != published:
         differ = sorted(
@@ -190,6 +196,7 @@ def build(
             "mask_file": Path(mask_path).name,
             "mask_sha256": mask_sha,
             "classes": "mask 1 -> 1 water mapped, 0 -> 2 no water mapped, 255 -> 0 nodata",
+            "masked": "pixels in cells without a zone set to 0 (nodata)",
             "check": "cells counted again from the raster equal the published cells",
         },
     }

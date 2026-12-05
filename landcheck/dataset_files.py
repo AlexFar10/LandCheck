@@ -95,7 +95,8 @@ def _write_raster(root: Path, layer: LayerFiles) -> dict[str, Any]:
     if not layer.meta.get("grid_id"):
         raise DatasetWriteError(f"{layer_id}: only grid layers have a raster")
     try:
-        check_raster(layer.raster, meta, load_grid(layer.meta["grid_id"]))
+        zone_cells = {str(f["id"]).rsplit("-", 1)[-1] for f in layer.features}
+        check_raster(layer.raster, meta, load_grid(layer.meta["grid_id"]), zone_cells)
     except RasterError as exc:
         raise DatasetWriteError(f"{layer_id}: {exc}") from exc
     (root / "rasters").mkdir(exist_ok=True)

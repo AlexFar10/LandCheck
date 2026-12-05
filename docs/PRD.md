@@ -876,6 +876,7 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
+| 503 | `RENDER_BUSY` | Two raster images are already being drawn and neither finished within 10 s. Retry after a few seconds (12.10) |
 | 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (LC-36) |
 | 400 | `INVALID_REQUEST` | A sign-in body is not JSON, misses a field or has an unknown one (LC-36) |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | A sign-in body is not sent as `application/json` (LC-36) |
@@ -929,9 +930,10 @@ The PDF map draws a grid layer from its full-resolution raster instead of its 20
 - **Image:** an 8-bit RGBA PNG of `width` x `height` pixels in Web Mercator (EPSG:3857), covering the bbox. It lines up with a basemap image drawn for the same bbox and size. Pixels are resampled from the raster with nearest neighbour, so classes are never mixed or smoothed.
 - **Colours:** each pixel class takes the colour of the legend entry it names, with alpha `round(255 * opacity)`. Nodata and the area outside the raster are transparent, never drawn as a class (AGENTS.md rule 1). The PDF legend uses the class `label`s from LAYER_FORMAT Section 9.
 - **Evidence:** the image is for drawing. It adds no value, date or class: the evidence keeps quoting the selected cell from 12.6.
-- **Built from:** the raster file loaded and checked at startup. A request only resamples it and never processes a scene (AGENTS.md rule 8). The same request always returns the same bytes, with `Cache-Control: private, max-age=300`.
+- **Built from:** the raster file loaded and checked at startup. A request only resamples it and never processes a scene (AGENTS.md rule 8). On one deployment, the same request returns the same bytes, with `Cache-Control: private, max-age=300`. Another zlib build may compress the same pixels to other bytes.
+- **Load:** at most two images are drawn at once. A third request waits up to 10 s for one to finish, then gets `RENDER_BUSY` (503). A 4096 px image takes about 90 MB while it is drawn: 17 MB of classes, 67 MB of PNG rows and 4 MB of colours at a time (218 MB before the review on #97).
 - **Speed:** measured on a development machine on December 5 with the Sentinel-1 flood raster (`pechea-s1-flood/v2`, 6.2 million 10 m pixels): 0.1 s at 1024 px, 0.25 s at 2048 px and 0.9 s at 4096 px.
-- **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER`, `INVALID_BBOX`, `INVALID_SIZE` and `INVALID_OPACITY` (12.7).
+- **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER`, `INVALID_BBOX`, `INVALID_SIZE`, `INVALID_OPACITY` and `RENDER_BUSY` (12.7). A broken legend colour cannot reach a request: the loader refuses the dataset at startup.
 
 ---
 

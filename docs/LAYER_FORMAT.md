@@ -65,7 +65,7 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 | | `source_name`, `source_url` | string, URL | Repeated in every zone |
 | | `attribution`, `meaning` | string | |
 | | `limitations` | list of strings | |
-| | `legend` | list of `{label, color}` | |
+| | `legend` | list of `{label, color}` | `color` is `#rrggbb`. The loader refuses any other form |
 | Method | `method_version` | string or null | Overrides the dataset default. Repeated in every zone |
 | Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers |
 | Integrity | `feature_count` | int | Checked against the file |

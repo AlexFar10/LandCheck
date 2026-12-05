@@ -4,8 +4,12 @@ Images are decoded with GDAL's PNG driver, not with our encoder, and pixels are 
 the source raster by projecting each image pixel's centre back to the grid's CRS.
 """
 
+import json
+import re
 import time
+import tracemalloc
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -18,7 +22,8 @@ from rasterio.warp import transform, transform_bounds  # noqa: E402
 
 from landcheck.api import raster_render  # noqa: E402
 from landcheck.api.config import REPO_ROOT, Settings  # noqa: E402
-from landcheck.api.dataset import load_dataset  # noqa: E402
+from landcheck.api.dataset import DatasetError, load_dataset  # noqa: E402
+from landcheck.api.main import _RENDER_STATUS  # noqa: E402
 from landcheck.api.main import create_app  # noqa: E402
 from landcheck.api.raster_render import RasterRenderer, RenderError  # noqa: E402
 from landcheck.dataset_files import write_dataset  # noqa: E402
@@ -140,6 +145,47 @@ def test_bad_requests_are_refused(renderer, bbox, width, height, opacity, code):
     assert exc.value.code == code
 
 
+def test_a_render_waits_for_a_free_slot_and_is_refused_when_none_frees(root):
+    renderer = RasterRenderer(root, load_dataset(root), max_concurrent=1, wait_s=0.05)
+    renderer._slots.acquire()  # one image is being drawn
+    start = time.perf_counter()
+    with pytest.raises(RenderError) as exc:
+        renderer.render(LAYER, BBOX, 10, 10)
+    assert exc.value.code == "RENDER_BUSY"
+    assert time.perf_counter() - start >= 0.05  # it waited before refusing
+    renderer._slots.release()  # that image is done
+    decode(renderer.render(LAYER, BBOX, 10, 10))
+    # A render gives its slot back, also when drawing fails.
+    draw = renderer._draw
+    renderer._draw = lambda *args: 1 / 0
+    with pytest.raises(ZeroDivisionError):
+        renderer.render(LAYER, BBOX, 10, 10)
+    renderer._draw = draw
+    renderer.render(LAYER, BBOX, 10, 10)
+    assert renderer._slots.acquire(blocking=False)
+
+
+def test_the_default_limit_is_two_images_at_once(renderer):
+    assert renderer.max_concurrent == raster_render.MAX_CONCURRENT_RENDERS == 2
+    assert renderer.wait_s == raster_render.RENDER_WAIT_S == 10.0
+
+
+def test_a_bad_legend_colour_stops_the_dataset_loading(root):
+    # A colour that isn't #rrggbb is broken data, not a bad request: the API refuses the dataset
+    # at startup (503 DATASET_UNAVAILABLE) instead of failing image requests later.
+    manifest = json.loads((root / "manifest.json").read_text())
+    manifest["layers"][0]["legend"][0]["color"] = "red"
+    (root / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(DatasetError, match="color"):
+        load_dataset(root)
+
+
+def test_every_render_error_code_has_a_status():
+    source = Path(raster_render.__file__).read_text()
+    codes = set(re.findall(r'RenderError\(\s*"([A-Z_]+)"', source))
+    assert codes and codes == set(_RENDER_STATUS)
+
+
 def test_unknown_layers_and_layers_without_a_raster_are_refused(tmp_path):
     path = tmp_path / "r1"
     write_dataset(path, MANIFEST, [layer(None, raster_meta=None)])
@@ -224,6 +270,18 @@ def test_the_route_refuses_bad_requests(client, path, params, status, code):
     assert response.json()["error"]["code"] == code
 
 
+def test_the_route_says_busy_with_503(client, monkeypatch):
+    def busy(*args, **kwargs):
+        raise RenderError("RENDER_BUSY", "Other map images are being drawn.")
+
+    monkeypatch.setattr(RasterRenderer, "render", busy)
+    response = client.get(
+        f"/api/v1/layers/{LAYER}/raster.png", params={"bbox": BBOX_PARAM, "width": 10, "height": 10}
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "RENDER_BUSY"
+
+
 # The committed Sentinel-1 flood raster (pechea-s1-flood/v2), at the largest image size.
 
 S1_DIR = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v2"
@@ -253,3 +311,22 @@ def test_the_s1_flood_raster_draws_at_full_size_in_seconds():
     share_image = water.sum() / drawn.sum()
     share_source = (source == 1).sum() / (source != 0).sum()
     assert abs(share_image - share_source) < 0.002
+
+
+def test_a_full_size_image_holds_the_pixels_about_once():
+    # 4096 x 4096: 16.8 MB of classes and 67 MB of PNG rows. Colouring into a separate RGBA array
+    # and copying the rows for zlib would add two more 67 MB copies (about 218 MB in all).
+    dataset = load_dataset(S1_DIR)
+    renderer = RasterRenderer(S1_DIR, dataset)
+    with MemoryFile((S1_DIR / "rasters" / f"{S1_LAYER}.tif").read_bytes()) as memfile:
+        with memfile.open() as src:
+            bbox = transform_bounds(src.crs, "EPSG:4326", *src.bounds)
+    size = raster_render.MAX_SIZE_PX
+    renderer.render(S1_LAYER, bbox, 16, 16)  # the file is read and cached once
+    tracemalloc.start()
+    try:
+        renderer.render(S1_LAYER, bbox, size, size)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 100e6, f"{peak / 1e6:.0f} MB"

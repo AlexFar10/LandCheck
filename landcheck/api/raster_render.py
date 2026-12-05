@@ -16,7 +16,7 @@ import struct
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 
 import numpy as np
 import rasterio
@@ -32,6 +32,12 @@ WEB_MERCATOR = "EPSG:3857"
 MAX_LATITUDE = 85.0511
 # 4096 px is a full A4 page at 350 dpi. Larger images only cost memory.
 MAX_SIZE_PX = 4096
+# A 4096 px image holds about 90 MB while it is drawn (PRD 12.10). Two at once bound the route's
+# memory, and a third request waits this long for a slot before it is refused.
+MAX_CONCURRENT_RENDERS = 2
+RENDER_WAIT_S = 10.0
+# Rows coloured at a time when writing the PNG: 256 rows of 4096 px are 4 MB of RGBA.
+_PNG_BAND_ROWS = 256
 
 
 class RenderError(ValueError):
@@ -43,10 +49,8 @@ class RenderError(ValueError):
 
 
 def _hex_rgb(color: str) -> tuple[int, int, int]:
-    value = color.lstrip("#")
-    if len(value) != 6:
-        raise RenderError("INVALID_LEGEND", f"legend colour {color!r} is not #rrggbb")
-    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+    # The loader accepts only #rrggbb (LegendEntry), so a bad colour never reaches a request.
+    return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
 
 
 def palette(layer: LoadedLayer, opacity: float) -> np.ndarray:
@@ -63,11 +67,18 @@ def palette(layer: LoadedLayer, opacity: float) -> np.ndarray:
     return lut
 
 
-def png(rgba: np.ndarray) -> bytes:
-    """An 8-bit RGBA PNG. Written here so the output is identical on every call and platform."""
-    height, width, _ = rgba.shape
+def png(classes: np.ndarray, lut: np.ndarray) -> bytes:
+    """An 8-bit RGBA PNG of `lut[classes]`. Written here so the same pixels always give the same
+    bytes with the same zlib build. The colours are written straight into the PNG rows, so the
+    image is held once, not three times."""
+    height, width = classes.shape
     rows = np.zeros((height, 1 + width * 4), dtype=np.uint8)  # filter byte 0 per row
-    rows[:, 1:] = rgba.reshape(height, width * 4)
+    pixels = rows[:, 1:].reshape(height, width, 4)
+    if not np.shares_memory(pixels, rows):  # a copy would leave the rows empty
+        raise RuntimeError("PNG rows are not a view")
+    # Coloured a band of rows at a time, so the temporary RGBA is a few MB, not the whole image.
+    for top in range(0, height, _PNG_BAND_ROWS):
+        pixels[top : top + _PNG_BAND_ROWS] = lut[classes[top : top + _PNG_BAND_ROWS]]
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         body = kind + data
@@ -77,7 +88,7 @@ def png(rgba: np.ndarray) -> bytes:
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(rows.tobytes(), 6))
+        + chunk(b"IDAT", zlib.compress(rows, 6))
         + chunk(b"IEND", b"")
     )
 
@@ -100,8 +111,14 @@ class RasterRenderer:
 
     root: Path
     dataset: Dataset
+    max_concurrent: int = MAX_CONCURRENT_RENDERS
+    wait_s: float = RENDER_WAIT_S
     _files: dict[str, bytes] = field(default_factory=dict)
     _lock: Lock = field(default_factory=Lock)
+    _slots: BoundedSemaphore = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._slots = BoundedSemaphore(self.max_concurrent)
 
     def _bytes(self, layer_id: str) -> bytes:
         with self._lock:
@@ -126,6 +143,23 @@ class RasterRenderer:
             raise RenderError("INVALID_OPACITY", "opacity must be above 0 and at most 1.")
         check_request(bbox, width, height)
         lut = palette(layer, opacity)
+        if not self._slots.acquire(timeout=self.wait_s):
+            raise RenderError(
+                "RENDER_BUSY", "Other map images are being drawn. Try again in a few seconds."
+            )
+        try:
+            return self._draw(layer_id, lut, bbox, width, height)
+        finally:
+            self._slots.release()
+
+    def _draw(
+        self,
+        layer_id: str,
+        lut: np.ndarray,
+        bbox: tuple[float, float, float, float],
+        width: int,
+        height: int,
+    ) -> bytes:
         bounds = transform_bounds("EPSG:4326", WEB_MERCATOR, *bbox, densify_pts=21)
         dst_transform = from_bounds(*bounds, width, height)
         classes = np.full((height, width), NODATA, dtype=np.uint8)
@@ -139,4 +173,4 @@ class RasterRenderer:
                 dst_nodata=NODATA,
                 resampling=Resampling.nearest,
             )
-        return png(lut[classes])
+        return png(classes, lut)

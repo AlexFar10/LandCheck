@@ -57,7 +57,15 @@ RASTER_URL = "/api/v1/layers/{layer_id}/raster.png"
 # A raster image changes only with a new deployment, like a tile.
 RASTER_CACHE_CONTROL = TILE_CACHE_CONTROL
 _SIZE = re.compile(r"[0-9]{1,5}")
-_RENDER_STATUS = {"LAYER_NOT_FOUND": 404, "NO_RASTER": 404}
+# Every code RasterRenderer raises. Any other error reaches the 500 handler (INTERNAL_ERROR).
+_RENDER_STATUS = {
+    "LAYER_NOT_FOUND": 404,
+    "NO_RASTER": 404,
+    "INVALID_BBOX": 400,
+    "INVALID_SIZE": 400,
+    "INVALID_OPACITY": 400,
+    "RENDER_BUSY": 503,
+}
 
 
 def git_commit() -> str:
@@ -260,7 +268,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             body = rasters.render(layer_id, bounds, int(width), int(height), alpha)
         except RenderError as exc:
-            status = _RENDER_STATUS.get(exc.code, 400)
+            status = _RENDER_STATUS[exc.code]
             raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
         return Response(
             body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}

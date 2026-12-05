@@ -39,7 +39,7 @@ Full values and the sample IDs (seed `20261202`) are in `cems_v1.json`. The visu
 
 ## Ground stability layer (EGMS, `pilot-pechea/v2`)
 
-Run on December 5, 2026, on `dev`. Layer `ground_egms_ortho_vertical_2020_2025` (Galați city, 2,289 cells).
+Run on December 5, 2026, on `dev`, with the original tiles from the EGMS download. Layer `ground_egms_ortho_vertical_2020_2025` (Galați city, 2,289 cells).
 
 ```bash
 python docs/validation/validate_egms.py --out docs/validation/egms_v2.json
@@ -52,8 +52,8 @@ python docs/validation/validate_egms.py --raw data/egms/galati --out docs/valida
 | A. Each zone equals the median in the layer's cells file, at least 2 points per zone, counts match the manifest, cells file checksum | Pass (2,289 zones, 550 cells left out with fewer than 2 points) |
 | B. Recomputed from a second extract of the same EGMS points (`datasets/pilot-pechea/ground/`, a different ingest), on the 123 cells where both cover | Pass, 123 of 123 cells, same point count, largest difference 0.00 mm/year |
 | C. API returns the dataset values for 10 random zones | 0 mismatches |
-| D. SHA-256 of the original EGMS tiles | Not run (needs `--raw`) |
-| E. 10 random cells and the demo cell `E580800_N5031800` recomputed from the original tiles, and demo point `40WKPSGf2W` (-17.4 mm/year) found in that cell | Not run (needs `--raw`) |
+| D. SHA-256 of the original EGMS tiles (E56N26, E57N26, vertical, 2020-2025) | Pass, both equal the layer provenance |
+| E. 10 random cells and the demo cell `E580800_N5031800` recomputed from the original tiles, and demo point `40WKPSGf2W` (-17.4 mm/year) found in that cell | Pass, 11 of 11 cells with the same point count, median, min and max; demo cell -4.20 mm/year from 5 points; demo point -17.4 mm/year in that cell |
 
 Sample from check B (seed `20261205`, all in `egms_v2.json`):
 

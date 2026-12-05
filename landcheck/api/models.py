@@ -55,6 +55,39 @@ class LegendEntry(Strict):
         return data
 
 
+class RasterClass(Strict):
+    """One pixel value of a full-resolution raster (docs/LAYER_FORMAT.md Section 9)."""
+
+    # 0 is nodata, so classes start at 1.
+    value: int = Field(ge=1, le=255)
+    # What a pixel of this class shows, for the PDF legend.
+    label: str = Field(min_length=1)
+    # The layer legend entry whose colour the pixel takes. The raster adds no colours.
+    legend_label: str = Field(min_length=1)
+
+
+class RasterMeta(Strict):
+    """A grid layer's full-resolution raster, rasters/<layer_id>.tif. Read by the PDF export
+    (#71), never by the zone queries."""
+
+    sha256: Sha256
+    # The layer grid's CRS, so pixels and cells line up.
+    crs: str
+    # Pixel size in metres, the source's resolution. Finer than the grid cell.
+    resolution_m: float = Field(gt=0)
+    # How each pixel got its class, e.g. the thresholds and their config version.
+    method: str = Field(min_length=1)
+    classes: list[RasterClass] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _unique_classes(self) -> "RasterMeta":
+        values = [c.value for c in self.classes]
+        labels = [c.label for c in self.classes]
+        if len(set(values)) != len(values) or len(set(labels)) != len(labels):
+            raise ValueError("raster class values and labels must be unique")
+        return self
+
+
 class LayerMeta(Strict):
     """One layer entry in manifest.json."""
 
@@ -87,6 +120,8 @@ class LayerMeta(Strict):
     # Integrity, checked on load (PRD 7.5 step 8, 12.7 checksum failure).
     feature_count: int = Field(ge=0)
     output_sha256: Sha256
+    # Optional full-resolution raster of a grid layer, for the PDF map (Section 9). Not served.
+    raster: RasterMeta | None = None
 
     # Provenance from PRD 7.4. Not served by the API. The source_* fields describe a
     # downloaded package, so layers built from other inputs leave them null.
@@ -99,6 +134,21 @@ class LayerMeta(Strict):
     area_ha_after_repair: float | None = None
     # Anything else an ingest needs to record (input checksums, counts, parameters).
     provenance: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _raster_matches_layer(self) -> "LayerMeta":
+        if self.raster is None:
+            return self
+        if self.grid_id is None:
+            raise ValueError(
+                "only grid layers have a raster; source polygon layers are already at full "
+                "resolution"
+            )
+        legend = {entry.label for entry in self.legend}
+        missing = [c.legend_label for c in self.raster.classes if c.legend_label not in legend]
+        if missing:
+            raise ValueError(f"raster classes name legend entries that do not exist: {missing}")
+        return self
 
 
 class Manifest(Strict):

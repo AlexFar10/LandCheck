@@ -9,7 +9,7 @@ Tests: `tests/test_s1_flood.py`, `tests/test_s1_compare.py`.
 
 ## 1. Earth Engine export settings
 
-Recorded in code as `EXPORT_SETTINGS` and copied into every `s1_flood_report.json`.
+These are the settings of the September 2024 event, kept in code as `EXPORT_SETTINGS_2024_09`, the default of `run()`. For any other event they come from a JSON file given with `--settings` (Section 6). They are copied into every `s1_flood_report.json`.
 
 | Setting | Value |
 |---|---|
@@ -166,3 +166,78 @@ Limits:
 - One image is one moment, not the flood peak. A cell with a small value may only touch the
   edge of the flooded area.
 - Cells without enough valid data are absent and show as no coverage.
+
+## 6. Choosing events and scenes (issue #86)
+
+The method runs on any event, as long as the two scenes fit it. The settings of each event go in a
+JSON file (`--settings`) with the event date, the platform, the collection, band, mode, product,
+orbit, scale, CRS, units and both scene IDs. The run stops if a field is missing, if the date in
+the event scene ID is not `event_date`, or if the dry scene is not before the event scene. The
+output files carry the event date (`s1_flood_mask_<date>.tif`), so an event never overwrites another.
+
+**Choosing the event.** Every date needs a source: a Copernicus EMS activation, an ANAR or INHGA
+report, or a dated news report. A date no source confirms is not used. If a source gives no exact
+day, the event is written with the range the source supports. Sentinel-1 starts in 2014 and is
+usable from 2015, so earlier floods cannot be mapped with this method.
+
+**Choosing the scenes.**
+- Same satellite track: the same relative orbit and direction for both scenes, and the same
+  platform where possible. Different tracks see the ground at a different angle.
+- Event scene: the first acquisition after the peak. Flash floods recede in days, so a scene
+  several days after the peak can show little water. If the scene came after the water had gone,
+  or the map does not look like a flood, stop. Do not lower the thresholds.
+- Before scene: a dry acquisition before the rain, as close as possible to the event, in the same
+  season if there is a choice.
+- Record both scene IDs in the settings. The layer text (`EVENTS` in `landcheck/ingest/s1_cells.py`)
+  must say what the map was checked against and how long after the peak the scene is.
+
+**Thresholds stay as they are.** They were set on one September 2024 pair and are unvalidated. Soil
+moisture and vegetation differ between seasons, so a map for another season is reported as
+unvalidated, with no change to the thresholds. Check the result against the terrain: mapped water
+should sit in valley bottoms, not on slopes.
+
+**October 2016** (first extra event). Flood of about 12-13 October 2016. Sources:
+[Viața Liberă Galați, 13 October 2016](https://www.viata-libera.ro/prima-pagina/82015-potop-in-comunele-judetului-galati-zeci-de-case-inundate-mii-de-oameni-evacuati-foto-si-video)
+(flooding and evacuations at Pechea, Slobozia Conachi and Cuza Vodă, river Suhu above the danger level at 12:00);
+[Bursa](https://www.bursa.ro/cod-rosu-de-inundatii-pentru-judetul-galati-42539032)
+(INHGA red flood code for Galați County, 12 October 2016);
+[Puterea](https://www.puterea.ro/?p=384194) (about 560 houses affected in Pechea and neighbouring communes);
+[Europa Liberă](https://romania.europalibera.org/a/comune-judetul-galati-inundatii-programe-investitii-guvern/33126493.html)
+(the mayor of Cuza Vodă says 2016 was about 10% of 2024, which fits the small mapped area). Scenes: before `S1A_IW_GRDH_1SDV_20161002T042113_20161002T042138_013306_015354_534D`,
+event `S1A_IW_GRDH_1SDV_20161014T042113_20161014T042138_013481_0158DA_20CE`, relative orbit 109,
+descending. No CEMS product exists for it, so there is no reference map. The map shows 264 ha of
+water, all in the lowest quarter of the terrain, with nothing mapped higher up the valley where the
+September 2024 map has water. The scene is 1 to 2 days after the peak. Layer
+`flood_s1_pechea_20161014`, not visible by default, in its own dataset,
+`datasets/pechea-s1-flood-2016/v1`. The API serves one dataset, so showing it needs a merged
+dataset (`landcheck.ingest.merge_datasets`, Section 5).
+
+## 7. Full-resolution raster for the PDF map (issues #86, #89)
+
+The PDF export draws a grid layer from its source pixels where the layer has a raster
+(`docs/LAYER_FORMAT.md` Section 9, PRD LC-34 and LC-37). For this layer, the source is the 10 m
+water mask that Section 5 counts the cells from. `landcheck.ingest.s1_raster` writes a new version
+of the dataset with the same layer and cells, plus `rasters/<layer_id>.tif`:
+
+```bash
+python -m landcheck.ingest.s1_raster \
+  --dataset datasets/pechea-s1-flood/v1 \
+  --mask data/s1_flood/s1_flood_mask_2024-09-14.tif \
+  --out datasets/pechea-s1-flood/v2
+```
+
+- **Same mask:** the mask's SHA-256 must equal the layer's `provenance.mask_sha256`. Otherwise the
+  run stops. The mask is not in git (`data/` is ignored). For `pechea-s1-flood/v1`, use the
+  `s1_flood_mask_2024-09-14.tif` that Alex regenerated with the same method and shared on
+  [#90](https://github.com/AlexFar10/LandCheck/pull/90#issuecomment-7436650396)
+  (`s1_flood_2024_mask.zip`). Its SHA-256 must be
+  `f4f07dd768102a2b169d8d6386232a08b08edf35d20f1227f1cf81e9a3474eab`. The `--mask` path above is
+  only where you unpack it.
+- **Classes:** 1 = water mapped, 2 = no water mapped in the scene, 0 = nodata (outside the scene
+  footprint, or without data). The colours come from the layer's legend, so the raster adds none.
+- **Checked against the cells:** before writing, the raster is turned back into a mask and its
+  cells are counted again with Section 5's rule. They must equal the published cells exactly. For
+  `pechea-s1-flood/v2` all 15,119 cells match, with 66,277 water pixels (662.77 ha) and 123,663
+  nodata pixels, as in v1's provenance.
+- The raster shows where inside a cell the water was mapped. The thresholds are still unvalidated
+  (Section 4), so it is not a more accurate flood extent, only the same result without the cells.

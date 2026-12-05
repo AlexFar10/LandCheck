@@ -79,6 +79,7 @@ tests/                   Pytest suite for landcheck/
 landcheck/api/           FastAPI app (PRD Section 12) and its sample fixture
 landcheck/grid.py        Grid cells and the per-cell zone rule
 landcheck/dataset_files.py  Writes dataset folders with counts and checksums
+landcheck/rasters.py     Checks full-resolution rasters for the PDF map (docs/LAYER_FORMAT.md Section 9)
 web/                     React + Vite + MapLibre map
 index.html               Current "under construction" page
 ```

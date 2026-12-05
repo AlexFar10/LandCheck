@@ -69,6 +69,7 @@ LAYER_FIELDS = {
     "sample",
     "tiles",
     "grid_id",
+    "raster",
 }
 # Manifest fields that are integrity or provenance records and must not be served.
 UNSERVED_LAYER_FIELDS = {
@@ -82,7 +83,6 @@ UNSERVED_LAYER_FIELDS = {
     "area_ha_before_repair",
     "area_ha_after_repair",
     "provenance",
-    "raster",
 }
 HAZARD_TYPES = {"flood_history", "flood_hazard_zone", "ground_stability", "land_use"}
 # LAYER_FORMAT.md Section 4: only these two are stored on a zone.
@@ -97,6 +97,9 @@ ERROR_CODES = {
     "INVALID_BBOX",
     "LAYER_NOT_FOUND",
     "ZONE_NOT_FOUND",
+    "NO_RASTER",
+    "INVALID_SIZE",
+    "INVALID_OPACITY",
     "INTERNAL_ERROR",
     "DATASET_UNAVAILABLE",
     "NOT_FOUND",
@@ -375,6 +378,11 @@ def test_layer_field_types(layers):
         assert_non_empty_str(layer["dataset_version"])
         assert isinstance(layer["sample"], bool)
         assert layer["grid_id"] is None or isinstance(layer["grid_id"], str)
+        raster = layer["raster"]
+        if raster is not None:  # PRD 12.10
+            assert set(raster) == {"url", "resolution_m"}
+            assert raster["url"] == f"/api/v1/layers/{layer['id']}/raster.png"
+            assert raster["resolution_m"] > 0
 
 
 def test_layers_name_their_grid_and_polygon_layers_none(written_client):

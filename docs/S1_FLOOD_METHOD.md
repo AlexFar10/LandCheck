@@ -196,8 +196,14 @@ moisture and vegetation differ between seasons, so a map for another season is r
 unvalidated, with no change to the thresholds. Check the result against the terrain: mapped water
 should sit in valley bottoms, not on slopes.
 
-**October 2016** (first extra event). Flood of about 12-13 October 2016 (news report, Viața Liberă
-Galați, 13 October 2016). Scenes: before `S1A_IW_GRDH_1SDV_20161002T042113_20161002T042138_013306_015354_534D`,
+**October 2016** (first extra event). Flood of about 12-13 October 2016. Sources:
+[Viața Liberă Galați, 13 October 2016](https://www.viata-libera.ro/prima-pagina/82015-potop-in-comunele-judetului-galati-zeci-de-case-inundate-mii-de-oameni-evacuati-foto-si-video)
+(flooding and evacuations at Pechea, Slobozia Conachi and Cuza Vodă, river Suhu above the danger level at 12:00);
+[Bursa](https://www.bursa.ro/cod-rosu-de-inundatii-pentru-judetul-galati-42539032)
+(INHGA red flood code for Galați County, 12 October 2016);
+[Puterea](https://www.puterea.ro/?p=384194) (about 560 houses affected in Pechea and neighbouring communes);
+[Europa Liberă](https://romania.europalibera.org/a/comune-judetul-galati-inundatii-programe-investitii-guvern/33126493.html)
+(the mayor of Cuza Vodă says 2016 was about 10% of 2024, which fits the small mapped area). Scenes: before `S1A_IW_GRDH_1SDV_20161002T042113_20161002T042138_013306_015354_534D`,
 event `S1A_IW_GRDH_1SDV_20161014T042113_20161014T042138_013481_0158DA_20CE`, relative orbit 109,
 descending. No CEMS product exists for it, so there is no reference map. The map shows 264 ha of
 water, all in the lowest quarter of the terrain, with nothing mapped higher up the valley where the

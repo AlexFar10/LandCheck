@@ -43,7 +43,8 @@ class LegendEntry(Strict):
     """
 
     label: str
-    color: str
+    # #rrggbb, checked when the dataset loads, so a map or image never meets a bad colour.
+    color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
     coverage_status: StoredCoverageStatus | None = None
 
     @model_serializer(mode="wrap")

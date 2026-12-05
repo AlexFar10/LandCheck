@@ -65,7 +65,7 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 | | `source_name`, `source_url` | string, URL | Repeated in every zone |
 | | `attribution`, `meaning` | string | |
 | | `limitations` | list of strings | |
-| | `legend` | list of `{label, color}`, each with an optional `coverage_status` | See [Legend](#legend) |
+| | `legend` | list of `{label, color}`, each with an optional `coverage_status` | `color` is `#rrggbb`, and the loader refuses any other form. See [Legend](#legend) |
 | Method | `method_version` | string or null | Overrides the dataset default. Repeated in every zone |
 | Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers. Served by `GET /api/v1/layers`, so the map can draw grid cells without outlines |
 | Integrity | `feature_count` | int | Checked against the file |

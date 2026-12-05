@@ -5,8 +5,12 @@ the source raster by projecting each image pixel's centre back to the grid's CRS
 """
 
 import math
+import json
+import re
 import time
+import tracemalloc
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -19,7 +23,8 @@ from rasterio.warp import transform, transform_bounds  # noqa: E402
 
 from landcheck.api import raster_render  # noqa: E402
 from landcheck.api.config import REPO_ROOT, Settings  # noqa: E402
-from landcheck.api.dataset import load_dataset  # noqa: E402
+from landcheck.api.dataset import DatasetError, load_dataset  # noqa: E402
+from landcheck.api.main import _RENDER_STATUS  # noqa: E402
 from landcheck.api.main import create_app  # noqa: E402
 from landcheck.api.raster_render import RasterRenderer, RenderError  # noqa: E402
 from landcheck.dataset_files import write_dataset  # noqa: E402
@@ -121,15 +126,39 @@ def test_opacity_sets_the_alpha_of_classes_only(renderer):
     assert set(np.unique(image[..., 3])) == {0, 128}
 
 
-def test_a_class_for_not_observed_places_is_drawn_faintly(tmp_path):
+def test_not_observed_classes_are_faint_on_map_tiles_only(tmp_path):
     files = layer(SOURCE)
     files.meta["legend"] = [LEGEND[0], {**LEGEND[1], "coverage_status": "not_observed"}]
     path = tmp_path / "r1"
     write_dataset(path, MANIFEST, [files])
-    image = decode(RasterRenderer(path, load_dataset(path)).render(LAYER, BBOX, 300, 220))
+    renderer = RasterRenderer(path, load_dataset(path))
+    # The PDF image (PRD 12.10) keeps full alpha. Its legend explains the classes.
+    image = decode(renderer.render(LAYER, BBOX, 300, 220))
     want = expected_classes(BBOX, 300, 220)
     assert (image[want == 1, 3] == 255).mean() > 0.99
-    assert (image[want == 2, 3] == 85).mean() > 0.99  # a third, as the map's 0.15 against 0.45
+    assert (image[want == 2, 3] == 255).mean() > 0.99
+    # A map tile (12.11) draws them at a third, as the map draws not_observed cells.
+    z = 14
+    x, y = tile_of((WEST + EAST) / 2, (SOUTH + NORTH) / 2, z)
+    bbox = transform_bounds("EPSG:3857", "EPSG:4326", *raster_render.mercator_tile_bounds(z, x, y))
+    tile = decode(renderer.tile(LAYER, z, x, y))
+    want = expected_classes(bbox, 256, 256)
+    assert (want == 2).any()
+    assert (tile[want == 1, 3] == 255).mean() > 0.99
+    assert (tile[want == 2, 3] == 85).mean() > 0.99
+
+
+def test_the_faint_share_matches_the_maps_opacities():
+    # The map draws not_observed cells at NOT_OBSERVED_OPACITY and other grid cells at
+    # GRID_FILL_OPACITY. The tile share must be their ratio, or the raster and cells disagree.
+    source = (REPO_ROOT / "web" / "src" / "legendStyle.ts").read_text()
+
+    def const(name: str) -> float:
+        [value] = re.findall(rf"export const {name} = ([0-9.]+)", source)
+        return float(value)
+
+    ratio = const("NOT_OBSERVED_OPACITY") / const("GRID_FILL_OPACITY")
+    assert raster_render.NOT_OBSERVED_ALPHA_SHARE == pytest.approx(ratio)
 
 
 def test_the_same_request_gives_the_same_bytes(renderer):
@@ -150,6 +179,47 @@ def test_bad_requests_are_refused(renderer, bbox, width, height, opacity, code):
     with pytest.raises(RenderError) as exc:
         renderer.render(LAYER, bbox, width, height, opacity)
     assert exc.value.code == code
+
+
+def test_a_render_waits_for_a_free_slot_and_is_refused_when_none_frees(root):
+    renderer = RasterRenderer(root, load_dataset(root), max_concurrent=1, wait_s=0.05)
+    renderer._slots.acquire()  # one image is being drawn
+    start = time.perf_counter()
+    with pytest.raises(RenderError) as exc:
+        renderer.render(LAYER, BBOX, 10, 10)
+    assert exc.value.code == "RENDER_BUSY"
+    assert time.perf_counter() - start >= 0.05  # it waited before refusing
+    renderer._slots.release()  # that image is done
+    decode(renderer.render(LAYER, BBOX, 10, 10))
+    # A render gives its slot back, also when drawing fails.
+    draw = renderer._draw
+    renderer._draw = lambda *args: 1 / 0
+    with pytest.raises(ZeroDivisionError):
+        renderer.render(LAYER, BBOX, 10, 10)
+    renderer._draw = draw
+    renderer.render(LAYER, BBOX, 10, 10)
+    assert renderer._slots.acquire(blocking=False)
+
+
+def test_the_default_limit_is_two_images_at_once(renderer):
+    assert renderer.max_concurrent == raster_render.MAX_CONCURRENT_RENDERS == 2
+    assert renderer.wait_s == raster_render.RENDER_WAIT_S == 10.0
+
+
+def test_a_bad_legend_colour_stops_the_dataset_loading(root):
+    # A colour that isn't #rrggbb is broken data, not a bad request: the API refuses the dataset
+    # at startup (503 DATASET_UNAVAILABLE) instead of failing image requests later.
+    manifest = json.loads((root / "manifest.json").read_text())
+    manifest["layers"][0]["legend"][0]["color"] = "red"
+    (root / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(DatasetError, match="color"):
+        load_dataset(root)
+
+
+def test_every_render_error_code_has_a_status():
+    source = Path(raster_render.__file__).read_text()
+    codes = set(re.findall(r'RenderError\(\s*"([A-Z_]+)"', source))
+    assert codes and codes == set(_RENDER_STATUS)
 
 
 def test_unknown_layers_and_layers_without_a_raster_are_refused(tmp_path):
@@ -235,6 +305,18 @@ def test_the_route_refuses_bad_requests(client, path, params, status, code):
     response = client.get(f"/api/v1/layers/{path}/raster.png", params=params)
     assert response.status_code == status
     assert response.json()["error"]["code"] == code
+
+
+def test_the_route_says_busy_with_503(client, monkeypatch):
+    def busy(*args, **kwargs):
+        raise RenderError("RENDER_BUSY", "Other map images are being drawn.")
+
+    monkeypatch.setattr(RasterRenderer, "render", busy)
+    response = client.get(
+        f"/api/v1/layers/{LAYER}/raster.png", params={"bbox": BBOX_PARAM, "width": 10, "height": 10}
+    )
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "RENDER_BUSY"
 
 
 # The committed Sentinel-1 flood raster (pechea-s1-flood/v2), at the largest image size.
@@ -346,3 +428,62 @@ def test_a_layer_without_a_raster_has_no_raster_tiles(tmp_path):
     assert response.json()["error"]["code"] == "NO_RASTER"
     # Its vector tiles still work.
     assert client.get(f"/api/v1/tiles/{LAYER}/14/9000/5000.mvt").status_code == 200
+
+
+def test_the_s1_raster_agrees_with_the_cells_a_click_selects():
+    # The map draws pixels but a click selects the cell under them (PRD 12.11), so the pixels must
+    # never contradict the evidence: water pixels lie in observed cells, and each observed cell's
+    # measurement is its share of water pixels among its valid ones.
+    dataset = load_dataset(S1_DIR)
+    loaded = dataset.layers[S1_LAYER]
+    [water] = [c.value for c in loaded.meta.raster.classes if c.label == "Water mapped"]
+    with MemoryFile((S1_DIR / "rasters" / f"{S1_LAYER}.tif").read_bytes()) as memfile:
+        with memfile.open() as src:
+            data, t = src.read(1), src.transform
+    rows, cols = np.indices(data.shape)
+    size = 200
+    east = np.floor((t.c + (cols + 0.5) * t.a) / size).astype(np.int64) * size
+    north = np.floor((t.f + (rows + 0.5) * t.e) / size).astype(np.int64) * size
+    cell = east * 10**8 + north  # one number per cell
+    valid = data != 0
+    ids, inverse = np.unique(cell[valid], return_inverse=True)
+    n_valid = np.bincount(inverse)
+    n_water = np.bincount(inverse, weights=(data[valid] == water))
+    geojson = json.loads((S1_DIR / "layers" / f"{S1_LAYER}.geojson").read_text())
+    zones = {f["id"].rsplit("-", 1)[1]: f["properties"] for f in geojson["features"]}
+    left_out = set()
+    for key, valid_px, water_px in zip(ids.tolist(), n_valid.tolist(), n_water.tolist()):
+        cell_id = f"E{key // 10**8}_N{key % 10**8}"
+        props = zones.get(cell_id)
+        if props is None:
+            if water_px:
+                left_out.add(cell_id)
+            continue
+        if water_px:
+            assert props["coverage_status"] == "observed", cell_id
+            assert props["measurement"] == pytest.approx(100 * water_px / valid_px, abs=0.01)
+        else:
+            assert props["coverage_status"] == "not_observed", cell_id
+    # Known: two cells on the scene's top edge have water pixels but under half their area in
+    # the scene, so the zone rule leaves them out. Issue #105 masks their pixels in the next
+    # version of the dataset. Until then, no other cell may disagree.
+    assert left_out == {"E553600_N5065200", "E553800_N5065200"}
+
+
+def test_a_full_size_image_holds_the_pixels_about_once():
+    # 4096 x 4096: 16.8 MB of classes and 67 MB of PNG rows. Colouring into a separate RGBA array
+    # and copying the rows for zlib would add two more 67 MB copies (about 218 MB in all).
+    dataset = load_dataset(S1_DIR)
+    renderer = RasterRenderer(S1_DIR, dataset)
+    with MemoryFile((S1_DIR / "rasters" / f"{S1_LAYER}.tif").read_bytes()) as memfile:
+        with memfile.open() as src:
+            bbox = transform_bounds(src.crs, "EPSG:4326", *src.bounds)
+    size = raster_render.MAX_SIZE_PX
+    renderer.render(S1_LAYER, bbox, 16, 16)  # the file is read and cached once
+    tracemalloc.start()
+    try:
+        renderer.render(S1_LAYER, bbox, size, size)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert peak < 100e6, f"{peak / 1e6:.0f} MB"

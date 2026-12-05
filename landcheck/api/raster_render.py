@@ -17,7 +17,7 @@ import zlib
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 
 import numpy as np
 import rasterio
@@ -38,10 +38,17 @@ TILE_PX = 256
 # Half the width of the Web Mercator square, in metres.
 MERCATOR_HALF = 20037508.342789244
 # Built tiles kept in memory. Most are a few KB.
-# Alpha of not_observed classes relative to the others: the map's 0.15 against 0.45
-# (NOT_OBSERVED_OPACITY and GRID_FILL_OPACITY in web/src/legendStyle.ts).
-NOT_OBSERVED_ALPHA_SHARE = 1 / 3
 TILE_CACHE_ENTRIES = 4096
+# On map tiles only, the alpha of not_observed classes relative to the others: the map's 0.15
+# against 0.45 (NOT_OBSERVED_OPACITY and GRID_FILL_OPACITY in web/src/legendStyle.ts, checked by
+# tests/test_raster_render.py). The PDF image keeps full alpha and its legend explains the classes.
+NOT_OBSERVED_ALPHA_SHARE = 1 / 3
+# A 4096 px image holds about 90 MB while it is drawn (PRD 12.10). Two at once bound the route's
+# memory, and a third request waits this long for a slot before it is refused.
+MAX_CONCURRENT_RENDERS = 2
+RENDER_WAIT_S = 10.0
+# Rows coloured at a time when writing the PNG: 256 rows of 4096 px are 4 MB of RGBA.
+_PNG_BAND_ROWS = 256
 
 
 class RenderError(ValueError):
@@ -53,18 +60,16 @@ class RenderError(ValueError):
 
 
 def _hex_rgb(color: str) -> tuple[int, int, int]:
-    value = color.lstrip("#")
-    if len(value) != 6:
-        raise RenderError("INVALID_LEGEND", f"legend colour {color!r} is not #rrggbb")
-    return int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16)
+    # The loader accepts only #rrggbb (LegendEntry), so a bad colour never reaches a request.
+    return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
 
 
-def palette(layer: LoadedLayer, opacity: float) -> np.ndarray:
+def palette(layer: LoadedLayer, opacity: float, faint_not_observed: bool = False) -> np.ndarray:
     """RGBA per pixel value: each class gets its legend entry's colour, the rest is transparent.
 
-    A class whose legend entry is for not_observed places (the source looked and found nothing)
-    is drawn faintly, as the map draws those cells (web/src/legendStyle.ts), so it does not look
-    like a result."""
+    With `faint_not_observed` (map tiles, PRD 12.11), a class whose legend entry is for
+    not_observed places (the source looked and found nothing) is drawn faintly, as the map draws
+    those cells, so it does not look like a result. The PDF image (12.10) keeps full alpha."""
     raster = layer.meta.raster
     if raster is None:
         raise RenderError("NO_RASTER", "This layer has no full-resolution raster.")
@@ -72,17 +77,25 @@ def palette(layer: LoadedLayer, opacity: float) -> np.ndarray:
     lut = np.zeros((256, 4), dtype=np.uint8)
     for cls in raster.classes:
         entry = entries[cls.legend_label]
-        share = NOT_OBSERVED_ALPHA_SHARE if entry.coverage_status == "not_observed" else 1.0
+        faint = faint_not_observed and entry.coverage_status == "not_observed"
+        share = NOT_OBSERVED_ALPHA_SHARE if faint else 1.0
         lut[cls.value] = (*_hex_rgb(entry.color), round(255 * opacity * share))
     lut[NODATA] = (0, 0, 0, 0)
     return lut
 
 
-def png(rgba: np.ndarray) -> bytes:
-    """An 8-bit RGBA PNG. Written here so the output is identical on every call and platform."""
-    height, width, _ = rgba.shape
+def png(classes: np.ndarray, lut: np.ndarray) -> bytes:
+    """An 8-bit RGBA PNG of `lut[classes]`. Written here so the same pixels always give the same
+    bytes with the same zlib build. The colours are written straight into the PNG rows, so the
+    image is held once, not three times."""
+    height, width = classes.shape
     rows = np.zeros((height, 1 + width * 4), dtype=np.uint8)  # filter byte 0 per row
-    rows[:, 1:] = rgba.reshape(height, width * 4)
+    pixels = rows[:, 1:].reshape(height, width, 4)
+    if not np.shares_memory(pixels, rows):  # a copy would leave the rows empty
+        raise RuntimeError("PNG rows are not a view")
+    # Coloured a band of rows at a time, so the temporary RGBA is a few MB, not the whole image.
+    for top in range(0, height, _PNG_BAND_ROWS):
+        pixels[top : top + _PNG_BAND_ROWS] = lut[classes[top : top + _PNG_BAND_ROWS]]
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         body = kind + data
@@ -92,7 +105,7 @@ def png(rgba: np.ndarray) -> bytes:
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(rows.tobytes(), 6))
+        + chunk(b"IDAT", zlib.compress(rows, 6))
         + chunk(b"IEND", b"")
     )
 
@@ -124,10 +137,16 @@ class RasterRenderer:
 
     root: Path
     dataset: Dataset
+    max_concurrent: int = MAX_CONCURRENT_RENDERS
+    wait_s: float = RENDER_WAIT_S
     _files: dict[str, bytes] = field(default_factory=dict)
     _extents: dict[str, tuple[float, float, float, float]] = field(default_factory=dict)
     _tiles: OrderedDict[tuple[str, int, int, int], bytes] = field(default_factory=OrderedDict)
     _lock: Lock = field(default_factory=Lock)
+    _slots: BoundedSemaphore = field(init=False)
+
+    def __post_init__(self) -> None:
+        self._slots = BoundedSemaphore(self.max_concurrent)
 
     def _bytes(self, layer_id: str) -> bytes:
         with self._lock:
@@ -150,21 +169,38 @@ class RasterRenderer:
             raise RenderError("INVALID_OPACITY", "opacity must be above 0 and at most 1.")
         check_request(bbox, width, height)
         lut = palette(layer, opacity)
+        if not self._slots.acquire(timeout=self.wait_s):
+            raise RenderError(
+                "RENDER_BUSY", "Other map images are being drawn. Try again in a few seconds."
+            )
+        try:
+            return self._draw(layer_id, lut, bbox, width, height)
+        finally:
+            self._slots.release()
+
+    def _draw(
+        self,
+        layer_id: str,
+        lut: np.ndarray,
+        bbox: tuple[float, float, float, float],
+        width: int,
+        height: int,
+    ) -> bytes:
         bounds = transform_bounds("EPSG:4326", WEB_MERCATOR, *bbox, densify_pts=21)
-        return png(lut[self._classes(layer_id, bounds, width, height)])
+        return png(self._classes(layer_id, bounds, width, height), lut)
 
     def tile(self, layer_id: str, z: int, x: int, y: int) -> bytes:
         """Web Mercator tile z/x/y of the raster, TILE_PX square, for the live map. The caller
         checks z, x and y (landcheck.api.tiles.check_tile)."""
         layer = self._layer(layer_id)
-        lut = palette(layer, 1.0)
+        lut = palette(layer, 1.0, faint_not_observed=True)
         key = (layer_id, z, x, y)
         with self._lock:
             if key in self._tiles:
                 self._tiles.move_to_end(key)
                 return self._tiles[key]
         bounds = mercator_tile_bounds(z, x, y)
-        body = png(lut[self._classes(layer_id, bounds, TILE_PX, TILE_PX)])
+        body = png(self._classes(layer_id, bounds, TILE_PX, TILE_PX), lut)
         with self._lock:
             self._tiles[key] = body
             while len(self._tiles) > TILE_CACHE_ENTRIES:

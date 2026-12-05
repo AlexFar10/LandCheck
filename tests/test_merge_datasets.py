@@ -87,16 +87,106 @@ def test_a_broken_input_stops_the_run(ground, tmp_path):
     assert not (tmp_path / "x" / "v2").exists()
 
 
-def test_the_dataset_the_container_serves_loads():
-    # The Dockerfile's LANDCHECK_DATASET_DIR is what the demo shows, so it must exist and load.
+PILOT_V2 = REPO_ROOT / "datasets" / "pilot-pechea" / "v2"
+PILOT_V3 = REPO_ROOT / "datasets" / "pilot-pechea" / "v3"
+LANDUSE_V1 = REPO_ROOT / "datasets" / "pechea-landuse" / "v1"
+LANDUSE = tuple(f"landuse_ndvi_summer_{year}_v1" for year in range(2018, 2026))
+PILOT_V3_LAYERS = {
+    "flood_emsr758_aoi03_fep_v1",
+    "flood_emsr758_aoi03_del_v1",
+    "flood_emsr758_aoi03_monit01_v1",
+    GROUND,
+    "flood_s1_pechea_20240914",
+    *LANDUSE,
+}
+
+
+def _manifest(root: Path) -> dict:
+    return json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+
+
+def _sha256(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_the_dataset_the_container_serves_loads_and_lists_all_layers():
+    # The Dockerfile's LANDCHECK_DATASET_DIR is what the demo shows, so it must exist, load and
+    # list every layer on /api/v1/layers. Issue #88: pilot-pechea/v3, 13 layers.
+    from fastapi.testclient import TestClient
+
+    from landcheck.api.config import Settings
+    from landcheck.api.main import create_app
+
     line = next(
         line
         for line in (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines()
         if line.startswith("ENV LANDCHECK_DATASET_DIR=")
     )
-    path = line.split("=", 1)[1].strip().removeprefix("/app/")
-    dataset = load_dataset(REPO_ROOT / path)
+    path = REPO_ROOT / line.split("=", 1)[1].strip().removeprefix("/app/")
+    assert path == PILOT_V3
+    client = TestClient(create_app(Settings(dataset_dir=path, cors_origins="")))
+    response = client.get("/api/v1/layers")
+    assert response.status_code == 200
+    layers = response.json()["layers"]
+    assert {layer["id"] for layer in layers} == PILOT_V3_LAYERS
+    assert len(layers) == 13
+    assert not any(layer["sample"] for layer in layers)
+
+
+def test_pilot_v3_copies_every_layer_and_records_where_it_came_from():
+    # Issue #88: v3 = pilot-pechea/v2 + pechea-landuse/v1, merged with merge_datasets.
+    dataset = load_dataset(PILOT_V3)
     assert not dataset.manifest.sample
+    assert dataset.manifest.dataset_version == "v3"
+    assert set(dataset.layers) == PILOT_V3_LAYERS
+    v3 = {layer["layer_id"]: layer for layer in _manifest(PILOT_V3)["layers"]}
+    for source in (PILOT_V2, LANDUSE_V1):
+        source_manifest = _manifest(source)
+        for layer in source_manifest["layers"]:
+            copied = v3[layer["layer_id"]]
+            assert copied["provenance"]["copied_from"] == {
+                "dataset_id": source_manifest["dataset_id"],
+                "dataset_version": source_manifest["dataset_version"],
+                "manifest_sha256": _sha256(source / "manifest.json"),
+            }
+            # Everything but the copy record and the checksum of the rewritten file is unchanged.
+            provenance = {k: v for k, v in copied["provenance"].items() if k != "copied_from"}
+            original = {k: v for k, v in layer["provenance"].items() if k != "copied_from"}
+            assert provenance == original
+            same = {k: v for k, v in copied.items() if k not in ("provenance", "output_sha256")}
+            assert same == {k: v for k, v in layer.items() if k not in ("provenance", "output_sha256")}
+
+
+def test_pilot_v3_shows_only_the_delineation_layer_at_start():
+    # The demo script (docs/DEMO_WALKTHROUGH.md) opens on the 15 Sep 2024 delineation only.
+    visible = [
+        layer["title"] for layer in _manifest(PILOT_V3)["layers"] if layer["default_visible"]
+    ]
+    assert visible == ["Flood extent, delineation (15 Sep 2024)"]
+
+
+def test_pilot_v3_vegetation_layers_keep_their_own_wording():
+    # Summer vegetation, not land use, not risk (#81, AGENTS.md rule 3).
+    for layer in _manifest(PILOT_V3)["layers"]:
+        if layer["layer_id"] not in LANDUSE:
+            continue
+        assert layer["hazard_type"] == "land_use"
+        assert layer["title"].startswith("Summer vegetation (NDVI), ")
+        assert all("in summer" in entry["label"] for entry in layer["legend"])
+        limitations = " ".join(layer["limitations"])
+        assert "not a land-use or crop type" in limitations
+        assert "Not a hazard or risk level." in layer["limitations"]
+
+
+def test_pilot_v3_layers_record_the_thresholds_they_were_built_with():
+    # Version note in the #67 review: each layer keeps the config/thresholds.yaml version it was
+    # built with. Sentinel-1 "0.2" (#69), land use "0.3" (#81), ground "0.4" (#78). The CEMS
+    # layers use no thresholds.
+    expected = {GROUND: "0.4", "flood_s1_pechea_20240914": "0.2", **dict.fromkeys(LANDUSE, "0.3")}
+    for layer in _manifest(PILOT_V3)["layers"]:
+        assert layer["provenance"].get("thresholds_version") == expected.get(layer["layer_id"])
 
 
 def test_layers_endpoint_on_pilot_v2_lists_ground_and_sentinel1():
@@ -106,8 +196,7 @@ def test_layers_endpoint_on_pilot_v2_lists_ground_and_sentinel1():
     from landcheck.api.config import Settings
     from landcheck.api.main import create_app
 
-    v2 = REPO_ROOT / "datasets" / "pilot-pechea" / "v2"
-    client = TestClient(create_app(Settings(dataset_dir=v2, cors_origins="")))
+    client = TestClient(create_app(Settings(dataset_dir=PILOT_V2, cors_origins="")))
     response = client.get("/api/v1/layers")
     assert response.status_code == 200
     ids = {layer["id"] for layer in response.json()["layers"]}

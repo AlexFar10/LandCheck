@@ -683,7 +683,7 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | Variable | Purpose | Default |
 |---|---|---|
 | `PORT` | HTTP port | `3000` |
-| `LANDCHECK_DATASET_DIR` | Dataset path | `datasets/pilot-pechea/v1` |
+| `LANDCHECK_DATASET_DIR` | Dataset path | `datasets/pilot-pechea/v3` |
 | `LANDCHECK_CORS_ORIGINS` | Allowed dev origins | Empty in production |
 | `EOCUBE_*`, `CDSE_*`, `EGMS_*` | Offline data access only | Unset |
 | `LANDCHECK_AUTH` | `off` or `on` (LC-36) | `off` |

@@ -130,11 +130,20 @@ With `LANDCHECK_AUTH=on`, also set the variables below. The app refuses to start
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional, for "Continue with Google". Mark the secret as secret in Coolify |
 | `LANDCHECK_PUBLIC_URL` | With Google only: the app's https address, without a trailing path |
 
-**Accounts volume.** In Coolify, add a persistent volume mounted at `/data`. The accounts file lives there, so accounts survive redeploys. Without the volume, every redeploy deletes all accounts. The image creates `/data` owned by the app user, so a new volume is writable. Back up the file before removing the volume.
+**Accounts volume.** In Coolify, add a persistent volume mounted at `/data`. The accounts file lives there, so accounts survive redeploys. The image creates `/data` owned by the app user, so a new volume is writable. Back up the file before removing the volume.
+
+**Create the accounts file once.** The app never creates it. With `LANDCHECK_AUTH=on` it refuses to start if the file is missing, so an unmounted volume stops the app instead of starting it with no accounts and every used invite code valid again. So turn sign-in on in this order:
+
+1. Add the `/data` volume and set `LANDCHECK_ACCOUNTS_DB`, `LANDCHECK_INVITE_SEED` and `LANDCHECK_SESSION_SECRET`, with `LANDCHECK_AUTH` still `off`. Deploy.
+2. In the container's terminal in Coolify, run `python -m landcheck.api.accounts init`. It prints `Created /data/accounts.sqlite3.` Running it again changes nothing.
+3. Set `LANDCHECK_AUTH=on` and redeploy.
+
+Account IDs are random UUIDs (version 4), so they never repeat and say nothing about how many accounts exist.
 
 **Invite codes.** Run the commands in the container's terminal in Coolify. They read the same variables as the app:
 
 ```bash
+python -m landcheck.api.accounts init                         # create the accounts file (once)
 python -m landcheck.api.accounts invites --count 5            # codes 1 to 5, and which are used
 python -m landcheck.api.accounts list                         # accounts and how they sign in
 python -m landcheck.api.accounts remove someone@example.com   # also ends that account's sessions

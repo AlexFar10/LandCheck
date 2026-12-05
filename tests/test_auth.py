@@ -6,6 +6,7 @@ network and no real credentials. Each test gets its own accounts file.
 
 import sqlite3
 import time
+import uuid
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -16,7 +17,7 @@ from fastapi.testclient import TestClient
 from itsdangerous import URLSafeTimedSerializer
 
 from landcheck.api import accounts as store
-from landcheck.api.accounts import Accounts, invite_code
+from landcheck.api.accounts import Accounts, create_database, invite_code
 from landcheck.api.auth import (
     GOOGLE_AUTHORIZE_URL,
     GOOGLE_TOKEN_URL,
@@ -57,7 +58,9 @@ def fast_bcrypt(monkeypatch):
 
 @pytest.fixture
 def db(tmp_path):
-    return tmp_path / "accounts.sqlite3"
+    path = tmp_path / "accounts.sqlite3"
+    create_database(path)
+    return path
 
 
 def settings(db, **overrides) -> Settings:
@@ -426,11 +429,21 @@ def test_sign_out_ends_the_session(client):
     assert_error(client.get("/api/v1/me"), 401, "UNAUTHENTICATED")
 
 
-def test_the_session_cookie_holds_only_the_account_id_and_expiry(client):
+def me_id(client, response) -> str:
+    """The account ID in the session cookie a response set."""
+    data = URLSafeTimedSerializer(SECRET, salt="landcheck-session").loads(response.cookies[SESSION_COOKIE])
+    return data["id"]
+
+
+def test_the_session_cookie_holds_only_the_account_id_and_expiry(client, db):
     response = signup(client)
     data = URLSafeTimedSerializer(SECRET, salt="landcheck-session").loads(response.cookies[SESSION_COOKIE])
     assert set(data) == {"id", "exp"}
     assert data["exp"] > time.time()
+    # The account's random UUID, as stored.
+    assert uuid.UUID(data["id"]).version == 4
+    (row,) = stored_rows(db)
+    assert row["id"] == data["id"]
 
 
 def test_a_tampered_session_cookie_is_refused(client):
@@ -444,15 +457,21 @@ def test_a_tampered_session_cookie_is_refused(client):
 @pytest.mark.parametrize(
     ("secret", "data"),
     [
-        ("x" * 40, {"id": 1, "exp": int(time.time()) + 3600}),
-        (SECRET, {"id": 1, "exp": int(time.time()) - 1}),
+        ("x" * 40, "own-id"),
+        (SECRET, {"exp": int(time.time()) - 1}),
         (SECRET, {"id": "1", "exp": int(time.time()) + 3600}),
+        (SECRET, {"id": 1, "exp": int(time.time()) + 3600}),
         (SECRET, {"id": True, "exp": int(time.time()) + 3600}),
+        (SECRET, {"id": str(uuid.uuid4()), "exp": int(time.time()) + 3600}),
     ],
-    ids=["other-secret", "expired", "id-as-text", "id-as-bool"],
+    ids=["other-secret", "expired", "id-as-text", "old-integer-id", "id-as-bool", "unknown-uuid"],
 )
 def test_a_forged_or_expired_session_is_refused(client, secret, data):
-    signup(client)
+    own_id = me_id(client, signup(client))
+    if data == "own-id":
+        data = {"id": own_id, "exp": int(time.time()) + 3600}
+    elif "id" not in data:
+        data = {"id": own_id, **data}
     client.cookies.clear()
     client.cookies.set(SESSION_COOKIE, URLSafeTimedSerializer(secret, salt="landcheck-session").dumps(data))
     assert_error(client.get("/api/v1/me"), 401, "UNAUTHENTICATED")
@@ -657,6 +676,25 @@ def test_sign_in_refuses_to_start_without_its_settings(db, overrides, variable):
 def test_the_accounts_file_must_be_in_a_folder_that_exists(tmp_path):
     with pytest.raises(AuthConfigError, match="LANDCHECK_ACCOUNTS_DB"):
         create_app(settings(tmp_path / "missing" / "accounts.sqlite3"), google=FakeGoogle())
+
+
+def test_sign_in_refuses_to_start_without_the_accounts_file(tmp_path):
+    # A missing file usually means the volume is not mounted. The app must not start with an
+    # empty store, where every used invite code would work again.
+    path = tmp_path / "accounts.sqlite3"
+    with pytest.raises(AuthConfigError, match="accounts init"):
+        create_app(settings(path), google=FakeGoogle())
+    assert not path.exists()
+
+
+def test_sign_in_refuses_to_start_with_an_accounts_file_of_another_schema(tmp_path):
+    path = tmp_path / "accounts.sqlite3"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT)")
+    old.commit()
+    old.close()
+    with pytest.raises(AuthConfigError, match="schema version"):
+        create_app(settings(path), google=FakeGoogle())
 
 
 def test_localhost_may_use_http(google, db):

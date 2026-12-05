@@ -213,6 +213,12 @@ def check_settings(settings: Settings) -> None:
         problems.append("LANDCHECK_ACCOUNTS_DB is not set.")
     elif not settings.accounts_db.parent.is_dir():
         problems.append("LANDCHECK_ACCOUNTS_DB must be in a folder that exists.")
+    elif not settings.accounts_db.is_file():
+        # Never created here: a missing file usually means the volume is not mounted.
+        problems.append(
+            "LANDCHECK_ACCOUNTS_DB does not exist yet. "
+            "Create it once with: python -m landcheck.api.accounts init."
+        )
     if settings.google_enabled:
         if not settings.google_client_id:
             problems.append("GOOGLE_CLIENT_ID is not set, but GOOGLE_CLIENT_SECRET is.")
@@ -293,7 +299,10 @@ def install_auth(
 
     check_settings(settings)
     assert settings.accounts_db is not None
-    accounts = Accounts(settings.accounts_db)
+    try:
+        accounts = Accounts(settings.accounts_db)
+    except AccountError as exc:
+        raise AuthConfigError(f"LANDCHECK_AUTH=on, but: {exc.message}") from None
     seed = settings.invite_seed.get_secret_value()
     secret = settings.session_secret.get_secret_value()
     sessions = URLSafeTimedSerializer(secret, salt="landcheck-session")
@@ -313,7 +322,7 @@ def install_auth(
         account = None
         if (
             isinstance(data, dict)
-            and type(data.get("id")) is int
+            and store.is_account_id(data.get("id"))
             and isinstance(data.get("exp"), int)
             and data["exp"] > time.time()
         ):

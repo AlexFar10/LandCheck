@@ -172,7 +172,7 @@ M14 and C4 are computed per grid cell. Every layer stays a separate evidence lay
 The November 25 meeting added two capabilities. The December 2 meeting made both **P1**.
 
 - **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. Bianca proposes the geocoder (D-14). Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
-- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3.
+- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3. On December 4 Raul added that the map image shows each layer at full resolution, not as 200 m cells, and that an export may take up to 20 s (LC-34, LC-37).
 
 Raul added two more on December 2 (D-15, D-16), both **P1**. D-16 was changed on December 3:
 
@@ -343,10 +343,11 @@ datasets/
     └── v1/
         ├── manifest.json
         ├── coverage.geojson
-        └── layers/
-            ├── flood_emsr758_aoi03_fep_v1.geojson
-            ├── flood_emsr758_aoi03_del_v1.geojson
-            └── flood_emsr758_aoi03_monit01_v1.geojson
+        ├── layers/
+        │   ├── flood_emsr758_aoi03_fep_v1.geojson
+        │   ├── flood_emsr758_aoi03_del_v1.geojson
+        │   └── flood_emsr758_aoi03_monit01_v1.geojson
+        └── rasters/          optional: full-resolution grid layers for the PDF (LC-37)
 ```
 
 Published dataset versions are immutable. Any data change creates a new version directory.
@@ -1213,10 +1214,14 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 - [ ] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
 
 #### LC-34 Export a cell's evidence as PDF
-**GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20
+**GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20, LC-35, LC-37
 
 - [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer
 - [ ] Missing values print as "Not available"
+- [ ] The map image shows each visible layer at full resolution, with no 200 m cells or cell outlines: CEMS polygons as published, and a grid layer's raster (LC-37) where it has one. It is rendered at print resolution
+- [ ] A grid layer without a raster is drawn as its cells without outlines, and the PDF says "Shown as 200 m cells" under the map. It is never left out
+- [ ] Under the map, each layer's resolution and source are stated. The evidence section keeps the selected cell's values from the API, so the raster adds no numbers
+- [ ] The export only draws precomputed files and never processes a scene (AGENTS.md rule 8). It may take up to 20 s, the app shows that it is being prepared, and a failure gives no partial PDF
 
 #### LC-18 Replace all fixture reads
 **Owner:** Emilia · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-16
@@ -1324,6 +1329,17 @@ As an agency, we want only our analysts to open the app, with their own accounts
 - [ ] `.env.example` lists the new variables with safe example values
 - [ ] The Coolify app has a volume at `/data` and the sign-in variables, set outside the repository
 - [ ] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository
+
+#### LC-37 Store full-resolution rasters for the PDF map
+**GitHub:** [#89](https://github.com/AlexFar10/LandCheck/issues/89) · **Owner:** Raul · **Reviewer:** Ceca · **Priority:** P1 · **Depends on:** LC-32
+
+As the PDF export (LC-34), I need the full-resolution data of a grid layer, so the exported map shows the source pixels instead of 200 m cells.
+
+- [ ] `docs/LAYER_FORMAT.md` Section 9 defines `rasters/<layer_id>.tif`: one uint8 band, a class code per pixel, the grid's CRS, the source's resolution, and its SHA-256 in the manifest
+- [ ] Each pixel class names a legend entry, so the PDF takes its colour from the legend and computes nothing
+- [ ] `write_dataset` checks the header and pixels. `load_dataset` checks the file set, the checksum and the metadata
+- [ ] The API keeps serving cells and doesn't serve the raster. LC-34 decides how the export reads it
+- [ ] Producing the rasters is part of the layers' own work: land use in #88, the Sentinel-1 flood map in #86
 
 ### M6: Release freeze (Dec 10)
 

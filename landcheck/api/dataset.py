@@ -24,6 +24,7 @@ from shapely.geometry.base import BaseGeometry
 
 from landcheck.api.models import LayerMeta, Manifest, QueryCoverage, ZoneProperties
 from landcheck.grid import Grid, GridError, load_grid
+from landcheck.rasters import RasterError, check_raster_meta, is_tiff
 
 # Zones may stick out of their coverage by this much (degrees, about 0.1 m), the precision
 # ingest snaps coordinates to.
@@ -183,7 +184,35 @@ def _load(root: Path) -> Dataset:
             if zone.id in zones:
                 raise DatasetError(f"Duplicate zone id {zone.id}")
             zones[zone.id] = (zone, layer)
+    _check_rasters(root, manifest)
     return Dataset(manifest, layers, zones)
+
+
+def _check_rasters(root: Path, manifest: Manifest) -> None:
+    """Full-resolution rasters (docs/LAYER_FORMAT.md Section 9). Zone queries never read them,
+    but a missing, extra or changed raster makes the dataset invalid, like any other file.
+    The header and pixels are checked by write_dataset, which has rasterio."""
+    expected = {meta.layer_id: meta for meta in manifest.layers if meta.raster is not None}
+    folder = root / "rasters"
+    found = {p.name for p in folder.iterdir()} if folder.is_dir() else set()
+    if found != {f"{layer_id}.tif" for layer_id in expected}:
+        raise DatasetError(f"rasters/ files {sorted(found)} do not match the manifest")
+    for layer_id, meta in expected.items():
+        grid = _grid(meta)
+        if meta.raster is None or grid is None:
+            raise DatasetError(f"Layer {layer_id}: a raster needs a grid layer")
+        path = folder / f"{layer_id}.tif"
+        if not path.is_file():
+            raise DatasetError(f"Missing dataset file: {path}")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != meta.raster.sha256:
+            raise DatasetError(f"Checksum mismatch for {path}")
+        if not is_tiff(data):
+            raise DatasetError(f"{path} is not a GeoTIFF")
+        try:
+            check_raster_meta(meta.raster.model_dump(), grid)
+        except RasterError as exc:
+            raise DatasetError(f"{path}: {exc}") from exc
 
 
 def _load_layer(

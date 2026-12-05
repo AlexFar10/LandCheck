@@ -13,12 +13,13 @@ from importlib.metadata import version as package_version
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from landcheck.api.auth import GoogleClient, install_auth
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
@@ -91,7 +92,8 @@ def parse_bbox(raw: str | None) -> BBox:
     return values
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, google: GoogleClient | None = None) -> FastAPI:
+    """`google` replaces the calls to Google in tests."""
     settings = settings or get_settings()
     dataset_dir = settings.resolved_dataset_dir
     # Loaded once at startup. A broken dataset is logged and reported as 503, never hidden.
@@ -112,6 +114,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Land Check API", version=app_version)
     install_error_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
+    # With LANDCHECK_AUTH=google, every /api/v1 route needs a session (PRD 12.8). /health stays
+    # public. With "off" the dependency does nothing.
+    signed_in = [Depends(install_auth(app, settings, google))]
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -147,7 +152,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sample=manifest.sample,
         )
 
-    @app.get("/api/v1/layers")
+    @app.get("/api/v1/layers", dependencies=signed_in)
     def layers() -> LayersResponse:
         data = require_dataset()
         manifest = data.manifest
@@ -174,7 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ]
         )
 
-    @app.get("/api/v1/zones")
+    @app.get("/api/v1/zones", dependencies=signed_in)
     def zones(
         bbox: Annotated[str | None, Query(description="west,south,east,north in WGS84")] = None,
         layer: Annotated[str | None, Query(description="Optional layer ID")] = None,
@@ -187,7 +192,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Written from the stored feature JSON, without building Python objects per zone.
         return Response(data.query_zones_json(bounds, layer_ids), media_type="application/json")
 
-    @app.get("/api/v1/zones/{zone_id}")
+    @app.get("/api/v1/zones/{zone_id}", dependencies=signed_in)
     def zone(zone_id: str) -> dict[str, Any]:
         data = require_dataset()
         found = data.zones.get(zone_id)
@@ -202,7 +207,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
         )
 
-    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt")
+    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt", dependencies=signed_in)
     def tile(layer_id: str, z: str, x: str, y: str) -> Response:
         data = require_dataset()
         layer = data.layers.get(layer_id)

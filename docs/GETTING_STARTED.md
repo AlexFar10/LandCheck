@@ -137,7 +137,7 @@ Replace the ports with yours. Get the server address from the team's private not
 
 ## 8. Running the full app
 
-The API and the web app run in two terminals. The web dev server proxies `/api` and `/health` to the API on `PORT`, so the browser sees one origin, as in production. No CORS setup is needed.
+The API and the web app run in two terminals. The web dev server proxies `/api`, `/health` and `/auth` to the API on `PORT`, so the browser sees one origin, as in production. No CORS setup is needed.
 
 ```bash
 # Terminal 1: API on http://127.0.0.1:3000 (docs at /docs)
@@ -166,6 +166,8 @@ If the API is not running, the side panel shows "Cannot reach the Land Check API
 To call the API directly instead of through the proxy, set both `VITE_API_URL=http://127.0.0.1:3000` and `LANDCHECK_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173` in `.env`, then restart both apps.
 
 `/health` reports `"dataset_id": "sample-fixture"` and `"sample": true`. That is invented sample data from `landcheck/api/fixtures/sample/`. To serve the pilot dataset, set `LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v1` in `.env` and run the API from the repo root. `/health` then reports `"dataset_id": "pilot-pechea"` and `"sample": false`.
+
+Sign-in is off by default (`LANDCHECK_AUTH=off`). To try it locally, set `LANDCHECK_AUTH=on`, `LANDCHECK_ACCOUNTS_DB=data/accounts.sqlite3` (the `data/` folder is ignored by Git, so create it first), and `LANDCHECK_INVITE_SEED` and `LANDCHECK_SESSION_SECRET` from `.env.example`. Print an invite code with `python -m landcheck.api.accounts invites --count 1` and create an account on the sign-in screen. Google is optional. To try it, you need your own OAuth client with the redirect URI `http://127.0.0.1:5173/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `LANDCHECK_PUBLIC_URL=http://127.0.0.1:5173`, and open the app at that exact address, not `localhost`. The web dev server also proxies `/auth`. Sign-in needs the proxy: it does not work with `VITE_API_URL`, because the session cookie belongs to the page's origin.
 
 `python -m landcheck.api` starts the API the way production does: on `0.0.0.0` and port `PORT` (default 3000). Use it only in a container, not on the shared server.
 

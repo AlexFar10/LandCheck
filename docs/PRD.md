@@ -915,7 +915,7 @@ The map draws each layer from vector tiles (issue #83). A browser fetches only t
 - **Evidence:** the tile is for drawing and picking. The source, date, method, meaning and limitations of a zone come from `GET /api/v1/zones/{id}`.
 - **Empty tile:** a tile with no zone is `200` with an empty body. Whether a place is covered comes from the layer `coverage` and the `coverage` status in 12.5, not from an empty tile.
 - **Built from:** the zones loaded at startup. A request never starts satellite processing. Built tiles are kept in memory, and the response has `Cache-Control: private, max-age=300`.
-- **Errors:** `LAYER_NOT_FOUND` and `INVALID_TILE` (12.7).
+- **Errors:** `LAYER_NOT_FOUND` and `INVALID_TILE` (12.7). With sign-in on, a tile needs a session like every `/api/v1` route, and gets `UNAUTHENTICATED` (401) without one (12.8). The app then goes back to the sign-in screen.
 
 ---
 

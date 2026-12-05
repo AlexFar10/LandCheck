@@ -1,7 +1,20 @@
-import { useEffect, useState } from 'react'
-import { InfoIcon } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { InfoIcon, LogOutIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { NEW_TAB_NOTE_ID } from '@/components/ExternalLink'
-import { getHealth, getLayers, getZone, getZonesAt } from './api'
+import { LogoMark } from '@/components/LogoMark'
+import {
+  ApiError,
+  getHealth,
+  getLayers,
+  getMe,
+  getZone,
+  getZonesAt,
+  signOut,
+  type Account,
+} from './api'
+import { SignIn } from './SignIn'
+import { isSignInReason, type SignInReason } from './signInReason'
 import { LayerPanel } from './LayerPanel'
 import { Legend } from './Legend'
 import { EvidencePanel } from './EvidencePanel'
@@ -17,7 +30,96 @@ function sameSelection(a: Selection | null, b: Selection | null): boolean {
   return a === b
 }
 
+type Auth =
+  | { kind: 'checking' }
+  /** Sign-in is off (LANDCHECK_AUTH=off), so the app is open. */
+  | { kind: 'open' }
+  | { kind: 'signed_in'; account: Account }
+  | { kind: 'signed_out'; reason: SignInReason | null }
+
+/** The outcome the Google callback put in the address, e.g. /?signin=needs_invite. */
+function signInOutcome(): SignInReason | null {
+  const value = new URLSearchParams(window.location.search).get('signin')
+  return isSignInReason(value) ? value : null
+}
+
+/** Shows the sign-in screen when sign-in is on and there is no session (PRD 12.8, Screen 4).
+ * The API enforces sign-in. This only decides which screen to show. */
 export default function App() {
+  const [outcome] = useState(signInOutcome)
+  const [auth, setAuth] = useState<Auth>({ kind: 'checking' })
+
+  useEffect(() => {
+    // The outcome is shown once, so a reload does not repeat it.
+    const url = new URL(window.location.href)
+    if (url.searchParams.has('signin')) {
+      url.searchParams.delete('signin')
+      window.history.replaceState(window.history.state, '', url)
+    }
+    let cancelled = false
+    getMe()
+      .then((account) => {
+        if (!cancelled) setAuth(account ? { kind: 'signed_in', account } : { kind: 'open' })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        if (err instanceof ApiError && err.status === 401) setAuth({ kind: 'signed_out', reason: outcome })
+        // Any other failure shows up again, with its message, when the app loads its layers.
+        else setAuth({ kind: 'open' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [outcome])
+
+  // A request that loses its session mid-use goes back to the sign-in screen.
+  const onAuthError = useCallback((err: unknown): boolean => {
+    if (!(err instanceof ApiError) || err.status !== 401) return false
+    setAuth({ kind: 'signed_out', reason: 'expired' })
+    return true
+  }, [])
+
+  const [signOutFailed, setSignOutFailed] = useState(false)
+  const onSignOut = () => {
+    signOut()
+      .then(() => {
+        setSignOutFailed(false)
+        setAuth({ kind: 'signed_out', reason: null })
+      })
+      .catch(() => setSignOutFailed(true))
+  }
+
+  if (auth.kind === 'checking')
+    return <p className="p-4 text-[13px] text-muted-foreground">Loading Land Check…</p>
+  if (auth.kind === 'signed_out')
+    return (
+      <SignIn
+        reason={auth.reason}
+        onSignedIn={(account) => {
+          setSignOutFailed(false)
+          setAuth({ kind: 'signed_in', account })
+        }}
+      />
+    )
+  return (
+    <Workspace
+      account={auth.kind === 'signed_in' ? auth.account : null}
+      onSignOut={onSignOut}
+      signOutFailed={signOutFailed}
+      onAuthError={onAuthError}
+    />
+  )
+}
+
+interface WorkspaceProps {
+  account: Account | null
+  onSignOut: () => void
+  signOutFailed: boolean
+  /** True when the error was a lost session and the sign-in screen takes over. */
+  onAuthError: (err: unknown) => boolean
+}
+
+function Workspace({ account, onSignOut, signOutFailed, onAuthError }: WorkspaceProps) {
   const [health, setHealth] = useState<Health | null>(null)
   const [layers, setLayers] = useState<Layer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -41,7 +143,8 @@ export default function App() {
         setVisible(Object.fromEntries(response.layers.map((layer) => [layer.id, layer.default_visible])))
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+        if (cancelled || onAuthError(err)) return
+        setError(err instanceof Error ? err.message : String(err))
       })
     // Health only adds the version line, so its failure is not shown separately.
     getHealth()
@@ -52,7 +155,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [onAuthError])
 
   useEffect(() => {
     if (selection === null) return
@@ -68,13 +171,14 @@ export default function App() {
       .then((result) => {
         if (!cancelled) setEvidence(result)
       })
-      .catch(() => {
-        if (!cancelled) setEvidence({ status: 'error' })
+      .catch((err: unknown) => {
+        if (cancelled || onAuthError(err)) return
+        setEvidence({ status: 'error' })
       })
     return () => {
       cancelled = true
     }
-  }, [selection, retryCount])
+  }, [selection, retryCount, onAuthError])
   // Loading starts in the event that causes it, not in the effect.
   // Clicking what is already selected changes nothing, so it must not start loading.
   const select = (next: Selection | null) => {
@@ -110,8 +214,10 @@ export default function App() {
     setUnclassified((prev) => (Boolean(prev[id]) === present ? prev : { ...prev, [id]: present }))
   }
 
-  // One broken layer must not hide the others. It shows as not assessed.
-  const markLayerFailed = (id: string) => {
+  // One broken layer must not hide the others. It shows as not assessed. A tile refused for a
+  // lost session goes back to the sign-in screen instead, like any other API request.
+  const markLayerFailed = (id: string, status?: number) => {
+    if (status === 401 && onAuthError(new ApiError(401, 'UNAUTHENTICATED', 'Sign in again.'))) return
     setFailed((prev) => (prev[id] ? prev : { ...prev, [id]: true }))
   }
 
@@ -119,7 +225,7 @@ export default function App() {
 
   return (
     <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto] max-[900px]:h-auto">
-      <header className="relative z-20 grid h-14 grid-cols-[320px_minmax(0,1fr)_360px] items-center border-b bg-background max-[900px]:flex max-[900px]:h-auto max-[900px]:flex-wrap max-[900px]:justify-between max-[900px]:gap-2 max-[900px]:py-2">
+      <header className="relative z-20 grid h-14 grid-cols-[320px_minmax(0,1fr)_minmax(360px,auto)] items-center border-b bg-background max-[900px]:flex max-[900px]:h-auto max-[900px]:flex-wrap max-[900px]:justify-between max-[900px]:gap-2 max-[900px]:py-2">
         <div className="flex min-w-0 items-center gap-2.5 px-4">
           <LogoMark />
           <div className="flex min-w-0 flex-col">
@@ -131,13 +237,32 @@ export default function App() {
         </div>
         {/* Address search goes here (#70). */}
         <div className="min-w-0 px-4" />
-        {health && (
-          <p className="flex items-center justify-end gap-2 px-4 font-mono text-[11.5px] whitespace-nowrap text-muted-foreground">
-            <span aria-hidden="true" className="size-[7px] rounded-[2px] bg-ink-2" />
-            API {health.status} · v{health.version} · dataset {displayValue(health.dataset_id)}{' '}
-            {displayValue(health.dataset_version)}
-          </p>
-        )}
+        <div className="flex min-w-0 items-center justify-end gap-3 px-4">
+          {health && (
+            <p className="flex items-center gap-2 font-mono text-[11.5px] whitespace-nowrap text-muted-foreground">
+              <span aria-hidden="true" className="size-[7px] rounded-[2px] bg-ink-2" />
+              API {health.status} · v{health.version} · dataset {displayValue(health.dataset_id)}{' '}
+              {displayValue(health.dataset_version)}
+            </p>
+          )}
+          {account && (
+            <div className="flex min-w-0 items-center gap-1.5 border-l pl-3">
+              <span className="truncate text-[12.5px] text-ink-2" title={account.name || undefined}>
+                <span className="sr-only">Signed in as </span>
+                {account.email}
+              </span>
+              <Button variant="ghost" size="sm" onClick={onSignOut}>
+                <LogOutIcon aria-hidden="true" />
+                Sign out
+              </Button>
+              {signOutFailed && (
+                <span role="alert" className="text-[12px] whitespace-nowrap text-danger">
+                  Sign-out failed. Try again.
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </header>
 
       <div className="grid min-h-0 grid-cols-[320px_minmax(0,1fr)_360px] max-[900px]:grid-cols-1">
@@ -204,17 +329,5 @@ export default function App() {
         Opens in a new tab
       </span>
     </div>
-  )
-}
-
-/** A map pin over a grid, the app's mark. */
-function LogoMark() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" className="shrink-0">
-      <rect x="0.5" y="0.5" width="25" height="25" rx="6" fill="var(--primary)" />
-      <path d="M7 9.5h12M7 13h12M7 16.5h12M9.5 7v12M13 7v12M16.5 7v12" stroke="#fff" strokeOpacity="0.28" />
-      <rect x="13" y="9.5" width="3.5" height="3.5" fill="#1d4ed8" />
-      <rect x="13" y="9.5" width="3.5" height="3.5" fill="none" stroke="#fff" strokeWidth="1" />
-    </svg>
   )
 }

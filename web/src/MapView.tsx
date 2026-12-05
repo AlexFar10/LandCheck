@@ -29,8 +29,8 @@ interface Props {
   point?: { lng: number; lat: number } | null
   onSelect: (zoneId: string, layerId: string) => void
   onSelectPoint: (lng: number, lat: number) => void
-  /** A layer's tiles could not be loaded. */
-  onLayerError: (layerId: string) => void
+  /** A layer's tiles could not be loaded. `status` is the HTTP status when the server answered. */
+  onLayerError: (layerId: string, status?: number) => void
   /** A visible layer started or finished loading the tiles for the area on screen. */
   onLayerLoading?: (layerId: string, loading: boolean) => void
   /** Titles of the visible layers whose tiles are still arriving. */
@@ -152,8 +152,10 @@ export function MapView({
     })
     // A tile that fails to load marks its layer as not assessed, never as empty.
     instance.on('error', (e) => {
-      const sourceId = (e as { sourceId?: string }).sourceId
-      if (sourceId?.startsWith(ZONES_PREFIX)) onLayerErrorRef.current(sourceId.slice(ZONES_PREFIX.length))
+      const { sourceId, error } = e as { sourceId?: string; error?: { status?: number } }
+      if (sourceId?.startsWith(ZONES_PREFIX)) {
+        onLayerErrorRef.current(sourceId.slice(ZONES_PREFIX.length), error?.status)
+      }
     })
     // Tiles start loading when a layer is switched on and whenever the view moves.
     for (const event of ['sourcedataloading', 'sourcedata', 'idle', 'error'] as const) {

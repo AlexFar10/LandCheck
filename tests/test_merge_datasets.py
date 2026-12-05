@@ -77,6 +77,47 @@ def test_duplicate_layer_ids_are_refused(tmp_path):
     assert not (tmp_path / "x" / "v2").exists()
 
 
+def test_an_excluded_layer_is_left_out_with_its_side_files(ground, tmp_path):
+    # The same ground layer in two inputs: excluding it from both is allowed, and the merge then
+    # has no duplicate and no cells/ file of it.
+    v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")
+    out = tmp_path / "datasets" / "pilot-pechea" / "v3"
+    ids = md.merge([v2, ground], out, created_at=WHEN, code_commit="test", exclude=[GROUND])
+    assert GROUND not in ids and ids == list(load_dataset(PILOT_V1).layers)
+    assert not (out / "cells").exists()
+    assert GROUND not in load_dataset(out).layers
+
+
+def test_a_newer_copy_of_a_layer_replaces_the_excluded_one(ground, tmp_path):
+    v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")
+    out = tmp_path / "datasets" / "pilot-pechea" / "v3"
+    v1_ids = list(load_dataset(PILOT_V1).layers)
+    md.merge([v2, PILOT_V1], out, created_at=WHEN, code_commit="test", exclude=v1_ids)
+    merged = load_dataset(out)
+    assert list(merged.layers) == [GROUND]
+    assert (out / "cells" / f"{GROUND}.csv").exists()
+
+
+def test_excluding_a_layer_no_input_has_stops_the_run(ground, tmp_path):
+    with pytest.raises(md.MergeError, match="in no input: \\['nope'\\]"):
+        md.merge([PILOT_V1, ground], tmp_path / "x" / "v2", exclude=["nope"])
+    assert not (tmp_path / "x" / "v2").exists()
+
+
+def test_a_copied_layer_keeps_where_it_was_copied_from_before(ground, tmp_path):
+    v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")
+    out = tmp_path / "datasets" / "pilot-pechea" / "v3"
+    md.merge([v2, ground], out, created_at=WHEN, code_commit="test", exclude=[GROUND])
+    copied = load_dataset(out).layers["flood_emsr758_aoi03_del_v1"].meta.provenance["copied_from"]
+    assert (copied["dataset_id"], copied["dataset_version"]) == ("pilot-pechea", "v2")
+    earlier = copied["copied_from"]
+    assert (earlier["dataset_id"], earlier["dataset_version"]) == ("pilot-pechea", "v1")
+    assert "copied_from" not in earlier
+
+
 def test_a_broken_input_stops_the_run(ground, tmp_path):
     bad = tmp_path / "bad" / "v1"
     shutil.copytree(ground, bad)

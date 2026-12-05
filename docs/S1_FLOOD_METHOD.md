@@ -227,7 +227,12 @@ python -m landcheck.ingest.s1_raster \
 ```
 
 - **Same mask:** the mask's SHA-256 must equal the layer's `provenance.mask_sha256`. Otherwise the
-  run stops.
+  run stops. The mask is not in git (`data/` is ignored). For `pechea-s1-flood/v1`, use the
+  `s1_flood_mask_2024-09-14.tif` that Alex regenerated with the same method and shared on
+  [#90](https://github.com/AlexFar10/LandCheck/pull/90#issuecomment-7436650396)
+  (`s1_flood_2024_mask.zip`). Its SHA-256 must be
+  `f4f07dd768102a2b169d8d6386232a08b08edf35d20f1227f1cf81e9a3474eab`. The `--mask` path above is
+  only where you unpack it.
 - **Classes:** 1 = water mapped, 2 = no water mapped in the scene, 0 = nodata (outside the scene
   footprint, or without data). The colours come from the layer's legend, so the raster adds none.
 - **Checked against the cells:** before writing, the raster is turned back into a mask and its

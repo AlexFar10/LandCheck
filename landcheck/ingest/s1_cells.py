@@ -49,9 +49,48 @@ SOURCE_NAME = (
 )
 ATTRIBUTION = (
     "Land Check processing of Copernicus Sentinel-1 data (© European Union, ESA), "
-    "accessed through Google Earth Engine. Permanent water removed with JRC Global Surface "
+    "accessed through {access}. Permanent water removed with JRC Global Surface "
     "Water v1.5 (© European Commission JRC)."
 )
+# Text that depends on the event. Only events listed here become a layer: the wording says what the
+# map was (or was not) checked against, so it is never guessed from the scene dates.
+EVENTS: dict[str, dict[str, Any]] = {
+    "2024-09-14": {
+        "flood": "the 13-14 September 2024 flood near Pechea",
+        "role": "It is a comparison layer for the CEMS reference layers, which stay the default.",
+        "sensitivity": "about 330 to 1,080 ha",
+        "own_limitations": [
+            (
+                "The CEMS First Estimate is also made from this Sentinel-1 scene. Agreement with "
+                "it is not independent validation. Our map found about 58% of the CEMS area and "
+                "nearly all of what it maps lies inside CEMS."
+            ),
+            "One radar image is one moment. It is not the flood peak.",
+        ],
+    },
+    "2016-10-14": {
+        "flood": "the October 2016 flood near Pechea (about 12-13 October, from news reports)",
+        "role": (
+            "It has no reference map, so it is a flood history layer next to the September 2024 "
+            "layers and is not checked against anything."
+        ),
+        "sensitivity": None,  # taken from the sensitivity table of the report
+        "own_limitations": [
+            (
+                "There is no reference map for this event (no Copernicus EMS activation was found "
+                "for it), so the map has not been checked against anything."
+            ),
+            (
+                "The scene is from 1 to 2 days after the flood peak. Water may already have left "
+                "parts of the flooded area, so the real flood can be larger than the mapped one."
+            ),
+            (
+                "The thresholds were set on a September 2024 pair. Soil moisture and vegetation "
+                "in October 2016 were different, and they were not changed."
+            ),
+        ],
+    },
+}
 SCENE_DATE = re.compile(r"_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_")
 
 
@@ -182,6 +221,14 @@ def cell_results(counts: MaskCounts) -> list[CellResult]:
     return out
 
 
+def _sensitivity_text(report: dict[str, Any]) -> str:
+    """The range of the mapped area over the threshold grid of the report, rounded to 10 ha."""
+    areas = [float(x["area_ha"]) for x in report.get("sensitivity", [])]
+    if not areas:
+        raise S1CellsError("the report has no sensitivity table")
+    return f"about {round(min(areas), -1):,.0f} to {round(max(areas), -1):,.0f} ha"
+
+
 def read_report(path: Path) -> dict[str, Any]:
     report = json.loads(Path(path).read_text(encoding="utf-8"))
     for key in (
@@ -227,8 +274,24 @@ def build(
         )
 
     settings = report["export_settings"]
+    for key in ("scenes", "relative_orbit", "orbit_direction", "platform", "event_date"):
+        if key not in settings:
+            raise S1CellsError(f"{Path(report_path).name}: export_settings has no {key!r}")
     scenes = settings["scenes"]
     event_time = scene_time(scenes["event"])
+    before_time = scene_time(scenes["before"])
+    if event_time.date().isoformat() != settings["event_date"]:
+        raise S1CellsError(
+            f"event scene is from {event_time.date()}, the report says {settings['event_date']}"
+        )
+    event = EVENTS.get(settings["event_date"])
+    if event is None:
+        raise S1CellsError(
+            f"no description for the event of {settings['event_date']} (EVENTS in s1_cells.py): "
+            "say what the map was checked against before making a layer"
+        )
+    sensitivity = event["sensitivity"] or _sensitivity_text(report)
+    access = str(settings["platform"]).split(",")[0]
     cfg = thresholds()
     if cfg["flood"]["s1"].get("status") != "unvalidated":
         raise S1CellsError(
@@ -256,35 +319,30 @@ def build(
         "hazard_type": "flood_history",
         "default_visible": False,
         "observation_date": info.observation_date,
-        "sensor": "Sentinel-1 (VV, IW, orbit 109 descending)",
+        "sensor": f"Sentinel-1 (VV, IW, orbit {settings['relative_orbit']} {settings['orbit_direction']})",
         "source_name": SOURCE_NAME,
         "source_url": SOURCE_URL,
-        "attribution": ATTRIBUTION,
+        "attribution": ATTRIBUTION.format(access=access),
         "meaning": (
-            "Land Check's own flood map for the 13-14 September 2024 flood near Pechea, made "
+            f"Land Check's own flood map for {event['flood']}, made "
             f"from the Sentinel-1 radar scene of {event_time.day} {event_time:%B %Y} "
             f"({event_time:%H:%M} UTC) compared "
-            "with the scene of 2 September. Each 200 m cell shows the share of its valid radar "
+            f"with the scene of {before_time.day} {before_time:%B}. Each 200 m cell shows the share of its valid radar "
             "area that was mapped as water. A cell with a value is 'observed'. A cell inside the "
-            "scene where no water was mapped is 'not observed'. It is a comparison layer for the "
-            "CEMS reference layers, which stay the default."
+            f"scene where no water was mapped is 'not observed'. {event['role']}"
         ),
         "limitations": [
             (
-                "The thresholds are not validated. The mapped area changes a lot with them (about "
-                "330 to 1,080 ha in our tests), so no total area from this layer is a flood size."
+                "The thresholds are not validated. The mapped area changes a lot with them "
+                f"({sensitivity} in our tests), so no total area from this layer is a flood size."
             ),
-            (
-                "The CEMS First Estimate is also made from this Sentinel-1 scene. Agreement with "
-                "it is not independent validation. Our map found about 58% of the CEMS area and "
-                "nearly all of what it maps lies inside CEMS."
-            ),
+            event["own_limitations"][0],
             (
                 "No water mapped is not the same as safe: radar can miss flooded vegetation, "
                 "water between buildings and shallow water, and can mistake smooth surfaces for "
                 "water."
             ),
-            "One radar image is one moment. It is not the flood peak.",
+            *event["own_limitations"][1:],
             (
                 f"Cells with less than {min_pct:.0f}% valid radar data are left out. They show "
                 "as no coverage, never as dry."

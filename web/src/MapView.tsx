@@ -102,8 +102,9 @@ export function MapView({
       // Expanded, so the basemap attribution stays visible.
       attributionControl: { compact: false },
     })
-    instance.addControl(new NavigationControl(), 'top-left')
-    // Top right, because the attribution line can fill the bottom of the map.
+    // Top right, because the legend sits top left (PRD 10.5).
+    instance.addControl(new NavigationControl(), 'top-right')
+    // Under the zoom buttons. At the bottom the attribution line can run under it.
     instance.addControl(new ScaleControl(), 'top-right')
     // Zone fill layers currently on the map. Only these are clickable.
     const zoneFillIds = () =>
@@ -262,10 +263,10 @@ export function MapView({
     }
   }, [point])
 
-  // The parent's .map-area holds the map and the overlays drawn on it, such as the legend.
+  // The parent holds the map and the overlays drawn on it, such as the legend.
   return (
     <>
-      <div ref={container} className="map" data-testid="map" />
+      <div ref={container} className="map h-full w-full" data-testid="map" />
       <MapLoading titles={loadingTitles} />
     </>
   )

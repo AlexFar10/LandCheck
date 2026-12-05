@@ -433,6 +433,32 @@ describe('address search (#70)', () => {
     expect(pointUrl).toContain('27.77')
   })
 
+    it('clears the evidence of an earlier search when a new one finds nothing', async () => {
+    let answer = () => json({ lng: 27.77, lat: 45.62, label: LABEL, in_pilot: true })
+    api(() => answer())
+    render(<App />)
+    await screen.findByRole('checkbox')
+    searchFor('Strada Principala 12, Pechea')
+    await screen.findByText(AREA_NOTE, { exact: false })
+
+    answer = () => json({ lng: 21.23, lat: 45.75, label: 'Timișoara, România', in_pilot: false })
+    searchFor('Timisoara')
+    await screen.findByText(SEARCH_MESSAGES.outside('Timișoara, România'))
+    expect(screen.queryByText(AREA_NOTE, { exact: false })).not.toBeInTheDocument()
+    expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
+  })
+
+  it('keeps a place clicked on the map when a search finds nothing', async () => {
+    api(() => json({ error: { code: 'ADDRESS_NOT_FOUND', message: 'No.', details: {} } }, 404))
+    render(<App />)
+    await screen.findByRole('checkbox')
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    await screen.findByText(AREA_NOTE)
+    searchFor('xqzw nowhere')
+    await screen.findByText(SEARCH_MESSAGES.notFound)
+    expect(screen.getByText(AREA_NOTE)).toBeInTheDocument()
+  })
+  
   it('keeps the rest of the app working when the geocoder is down', async () => {
     api(() =>
       json({ error: { code: 'GEOCODER_UNAVAILABLE', message: 'Down.', details: {} } }, 503),

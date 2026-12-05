@@ -90,6 +90,12 @@ export default function App() {
     select({ kind: 'point', lng: place.lng, lat: place.lat, label: place.label })
   }
 
+  // A search that finds nothing clears the place of an earlier search, so its evidence is not
+  // taken for the new address. A place clicked on the map stays.
+  const clearSearchedPlace = () => {
+    setSelection((prev) => (prev?.kind === 'point' && prev.label ? null : prev))
+  }
+
   const retryEvidence = () => {
     setEvidence({ status: 'loading' })
     setRetryCount((n) => n + 1)
@@ -150,7 +156,7 @@ export default function App() {
         <Legend layers={layers ?? []} visible={visible} unclassified={unclassified} />
       </div>
       <div className="side-column">
-        <SearchBox onFound={selectPlace} />
+        <SearchBox onFound={selectPlace} onMiss={clearSearchedPlace} />
         <EvidencePanel
           evidence={shownEvidence}
           layers={layers ?? []}

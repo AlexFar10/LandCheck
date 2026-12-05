@@ -926,7 +926,7 @@ Address search (LC-33, [#70](https://github.com/AlexFar10/LandCheck/issues/70)),
 - **Request:** `{"q": "Strada Principală 12, Pechea"}` as JSON. It is a POST so that the address travels in the body: an access log records the URL, never the body. `GET` answers `405`.
 - **Response:** `{"lng": 27.77, "lat": 45.62, "label": "...", "in_pilot": true}`. `label` is the address as the geocoder understood it. `in_pilot` is true when the point is inside the coverage of at least one layer.
 - **Provider:** OpenCage, called by the API with `no_record=1`, `countrycode=ro` and `limit=5`, a 5 s timeout, and the key from `LANDCHECK_GEOCODER_KEY`. The browser never sees the key. Of up to 5 matches, the API returns the first one inside the data, else the best match with in_pilot false.
-- **Privacy:** Land Check does not log or store the address. The API logs only the HTTP status or error type of a failed geocoder call, never the query or the request URL, which holds the query and the key.
+- **Privacy:** Land Check does not log or store the address. The API logs only the HTTP status or error type of a failed geocoder call, never the query or the request URL, which holds the query and the key. The API also drops query strings from its access log, because the `bbox` of a point request is the location of the clicked or searched place.
 - **The app:** a point inside the pilot is selected like a click on the map, and the evidence panel says it describes the area around the point, not one property. Outside the pilot, not found and geocoder failure each have their own message, and none implies safety.
 - **Errors:** `INVALID_ADDRESS`, `ADDRESS_NOT_FOUND`, `GEOCODER_UNAVAILABLE` and `DATASET_UNAVAILABLE` (12.7).
 

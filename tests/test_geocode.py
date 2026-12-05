@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from landcheck.api import geocode as geocode_module
 from landcheck.api.config import Settings
 from landcheck.api.geocode import GeocoderUnavailable, OpenCageGeocoder, Place, places
-from landcheck.api.main import create_app
+from landcheck.api.main import ACCESS_LOG_FILTER, create_app
 
 ADDRESS = "Strada Principala 12, Pechea"
 INSIDE = Place(lng=27.77, lat=45.62, label="Strada Principală 12, Pechea, România")
@@ -265,3 +265,21 @@ def test_a_malformed_result_is_skipped_and_the_others_kept():
     body = opencage_body(INSIDE)
     body["results"].insert(0, {"geometry": None})
     assert places(body) == [INSIDE]
+
+def test_access_log_lines_lose_their_query_string():
+    # The bbox of a clicked or searched point is its location, so it stays out of the log too.
+    create_app(Settings(dataset_dir=None, cors_origins=""), answers(INSIDE))
+    access_log = logging.getLogger("uvicorn.access")
+    assert ACCESS_LOG_FILTER in access_log.filters
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:1", "GET", "/api/v1/zones?bbox=27.786,45.647,27.787,45.648", "1.1", 200),
+        None,
+    )
+    assert ACCESS_LOG_FILTER.filter(record) is True
+    assert "bbox" not in record.getMessage()
+    assert record.getMessage() == '127.0.0.1:1 - "GET /api/v1/zones HTTP/1.1" 200'

@@ -98,6 +98,22 @@ def parse_bbox(raw: str | None) -> BBox:
         raise ApiError(400, "INVALID_BBOX", BBOX_MESSAGE, details)
     return values
 
+class DropQueryStrings(logging.Filter):
+    """Removes the query string from uvicorn's access log lines.
+
+    The bbox of GET /api/v1/zones is the location of a clicked or searched place, which can be
+    turned back into an address, so it is not logged either (issue #70, PRD privacy requirement).
+    uvicorn logs (client, method, path with query, HTTP version, status).
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            record.args = (args[0], args[1], args[2].split("?", 1)[0], args[3], args[4])
+        return True
+
+
+ACCESS_LOG_FILTER = DropQueryStrings()
 
 async def read_address(request: Request) -> str:
     """The trimmed address from a {"q": "..."} body, or 400 without repeating the input."""
@@ -115,6 +131,9 @@ async def read_address(request: Request) -> str:
 
 def create_app(settings: Settings | None = None, geocoder: Geocoder | None = None) -> FastAPI:
     settings = settings or get_settings()
+    access_log = logging.getLogger("uvicorn.access")
+    if ACCESS_LOG_FILTER not in access_log.filters:
+        access_log.addFilter(ACCESS_LOG_FILTER)
     if geocoder is None:
         opencage = OpenCageGeocoder(settings.geocoder_key.get_secret_value())
         if not opencage.configured:

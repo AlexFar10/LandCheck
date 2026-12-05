@@ -41,11 +41,18 @@ function message(state: SearchState): string | null {
   }
 }
 
+interface Props {
+  /** A found address inside the data. The app selects it like a click on the map. */
+  onFound: (place: FoundPlace) => void
+  /** A search that found nothing to show, so the app clears the place of an earlier search. */
+  onMiss?: () => void
+}
+
 /**
- * Address search (issue #70). A found address inside the pilot is handed to onFound, which
- * selects that point like a click on the map. Every other outcome only shows a message here.
+ * Address search (issue #70). Every outcome other than onFound only shows a message here, and
+ * calls onMiss so the evidence of an earlier search is not read as the answer to this one.
  */
-export function SearchBox({ onFound }: { onFound: (place: FoundPlace) => void }) {
+export function SearchBox({ onFound, onMiss = () => {} }: Props) {
   const [query, setQuery] = useState('')
   const [state, setState] = useState<SearchState>({ status: 'idle' })
   // Only the latest search may change the state, so a slow earlier answer cannot overwrite it.
@@ -76,7 +83,9 @@ export function SearchBox({ onFound }: { onFound: (place: FoundPlace) => void })
           : // GEOCODER_UNAVAILABLE, the API being down, or anything else.
             { status: 'unavailable' }
     }
-    if (id === latest.current) setState(next)
+    if (id !== latest.current) return
+    setState(next)
+    if (next.status !== 'found') onMiss()
   }
 
   const text = message(state)

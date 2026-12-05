@@ -211,3 +211,33 @@ September 2024 map has water. The scene is 1 to 2 days after the peak. Layer
 `flood_s1_pechea_20161014`, not visible by default, in its own dataset,
 `datasets/pechea-s1-flood-2016/v1`. The API serves one dataset, so showing it needs a merged
 dataset (`landcheck.ingest.merge_datasets`, Section 5).
+
+## 7. Full-resolution raster for the PDF map (issues #86, #89)
+
+The PDF export draws a grid layer from its source pixels where the layer has a raster
+(`docs/LAYER_FORMAT.md` Section 9, PRD LC-34 and LC-37). For this layer, the source is the 10 m
+water mask that Section 5 counts the cells from. `landcheck.ingest.s1_raster` writes a new version
+of the dataset with the same layer and cells, plus `rasters/<layer_id>.tif`:
+
+```bash
+python -m landcheck.ingest.s1_raster \
+  --dataset datasets/pechea-s1-flood/v1 \
+  --mask data/s1_flood/s1_flood_mask_2024-09-14.tif \
+  --out datasets/pechea-s1-flood/v2
+```
+
+- **Same mask:** the mask's SHA-256 must equal the layer's `provenance.mask_sha256`. Otherwise the
+  run stops. The mask is not in git (`data/` is ignored). For `pechea-s1-flood/v1`, use the
+  `s1_flood_mask_2024-09-14.tif` that Alex regenerated with the same method and shared on
+  [#90](https://github.com/AlexFar10/LandCheck/pull/90#issuecomment-7436650396)
+  (`s1_flood_2024_mask.zip`). Its SHA-256 must be
+  `f4f07dd768102a2b169d8d6386232a08b08edf35d20f1227f1cf81e9a3474eab`. The `--mask` path above is
+  only where you unpack it.
+- **Classes:** 1 = water mapped, 2 = no water mapped in the scene, 0 = nodata (outside the scene
+  footprint, or without data). The colours come from the layer's legend, so the raster adds none.
+- **Checked against the cells:** before writing, the raster is turned back into a mask and its
+  cells are counted again with Section 5's rule. They must equal the published cells exactly. For
+  `pechea-s1-flood/v2` all 15,119 cells match, with 66,277 water pixels (662.77 ha) and 123,663
+  nodata pixels, as in v1's provenance.
+- The raster shows where inside a cell the water was mapped. The thresholds are still unvalidated
+  (Section 4), so it is not a more accurate flood extent, only the same result without the cells.

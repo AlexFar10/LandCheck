@@ -1,4 +1,11 @@
-import type { ApiErrorBody, Health, LayersResponse, ZoneDetail, ZonesResponse } from './types'
+import type {
+  ApiErrorBody,
+  GeocodeResult,
+  Health,
+  LayersResponse,
+  ZoneDetail,
+  ZonesResponse,
+} from './types'
 
 // VITE_API_URL unset (default): same origin. Vite proxies /api and /health to the API in dev,
 // and FastAPI serves the app in production. Set it to call an API on another origin directly,
@@ -27,10 +34,19 @@ function unreachable(status: number): ApiError {
   )
 }
 
-async function getJson<T>(path: string): Promise<T> {
+interface RequestOptions {
+  method?: 'GET' | 'POST'
+  body?: string
+  headers?: Record<string, string>
+}
+
+async function getJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}${path}`, { headers: { Accept: 'application/json' } })
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: { Accept: 'application/json', ...options.headers },
+    })
   } catch {
     // Network failure, refused connection or CORS rejection.
     throw unreachable(0)
@@ -79,3 +95,12 @@ export const getZonesAt = (lng: number, lat: number) =>
     lng + POINT_HALF_DEG,
     lat + POINT_HALF_DEG,
   ])
+
+  
+// POST, so the address travels in the body and never appears in a URL or an access log (#70).
+export const geocode = (q: string) =>
+  getJson<GeocodeResult>('/api/v1/geocode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q }),
+  })

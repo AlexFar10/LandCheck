@@ -1,7 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { DISCLAIMER } from './copy'
+import { AREA_NOTE, DISCLAIMER, SEARCH_MESSAGES } from './copy'
 
 // MapLibre needs WebGL, which jsdom lacks. This stand-in offers a way to select a zone, to
 // click a place without one, and to fail a layer's tiles as the real map reports it.
@@ -390,5 +390,60 @@ describe('App', () => {
     const flood = await screen.findByRole('region', { name: 'Flood' })
     expect(flood).toHaveTextContent('This layer has not been assessed here.')
     expect(screen.queryByText(/Switch on a layer/)).not.toBeInTheDocument()
+  })
+})
+
+describe('address search (#70)', () => {
+  const LABEL = 'Strada Principală 12, Pechea, România'
+
+  function api(geocode: () => Response) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/v1/layers')) return json(layersBody)
+      if (url.endsWith('/api/v1/geocode')) return geocode()
+      if (url.includes('/api/v1/zones?'))
+        return json({
+          type: 'FeatureCollection',
+          coverage: [{ layer_id: 'sample_flood_history_v0', status: 'full' }],
+          features: [],
+        })
+      return json({}, 404)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  function searchFor(text: string) {
+    fireEvent.change(screen.getByLabelText('Search an address'), { target: { value: text } })
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  }
+
+  it('opens the evidence of the area around a found address', async () => {
+    const fetchMock = api(() => json({ lng: 27.77, lat: 45.62, label: LABEL, in_pilot: true }))
+    render(<App />)
+    await screen.findByRole('checkbox')
+    searchFor('Strada Principala 12, Pechea')
+
+    const evidence = screen.getByRole('complementary', { name: 'Evidence' })
+    expect(await within(evidence).findByText(AREA_NOTE, { exact: false })).toHaveTextContent(
+      `Area around ${LABEL}.`,
+    )
+    // The point is looked up like a click on the map.
+    const pointUrl = fetchMock.mock.calls.map(([u]) => String(u)).find((u) => u.includes('zones?'))
+    expect(pointUrl).toContain('27.77')
+  })
+
+  it('keeps the rest of the app working when the geocoder is down', async () => {
+    api(() =>
+      json({ error: { code: 'GEOCODER_UNAVAILABLE', message: 'Down.', details: {} } }, 503),
+    )
+    render(<App />)
+    await screen.findByRole('checkbox')
+    searchFor('Strada Principala 12, Pechea')
+    expect(await screen.findByText(SEARCH_MESSAGES.unavailable)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
+    expect(await screen.findByText(AREA_NOTE)).toBeInTheDocument()
   })
 })

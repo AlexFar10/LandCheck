@@ -1,5 +1,6 @@
 import { displayValue } from './format'
 import { MODULES, pointStatus, statusMessage } from './evidence'
+import { AREA_NOTE } from './copy'
 import type { CoverageStatus, Evidence, Layer, ZoneDetail, ZonesResponse } from './types'
 
 interface Props {
@@ -7,6 +8,8 @@ interface Props {
   layers?: Layer[]
   visible?: Record<string, boolean>
   failed?: Record<string, boolean>
+  /** The address found by address search, when that is how the point was chosen. */
+  placeLabel?: string
   onRetry: () => void
   onClear?: () => void
 }
@@ -16,6 +19,7 @@ export function EvidencePanel({
   layers = [],
   visible = {},
   failed = {},
+  placeLabel,
   onRetry,
   onClear,
 }: Props) {
@@ -39,12 +43,15 @@ export function EvidencePanel({
           {evidence.status === 'loading' && <p>Loading evidence...</p>}
           {evidence.status === 'loaded' && <ZoneEvidence zone={evidence.zone} />}
           {evidence.status === 'point' && (
-            <PointEvidence
-              response={evidence.response}
-              layers={layers}
-              visible={visible}
-              failed={failed}
-            />
+            <>
+              <AreaNote label={placeLabel} />
+              <PointEvidence
+                response={evidence.response}
+                layers={layers}
+                visible={visible}
+                failed={failed}
+              />
+            </>
           )}
         </div>
       )}
@@ -54,6 +61,20 @@ export function EvidencePanel({
         </button>
       )}
     </aside>
+  )
+}
+
+/** Says that the evidence is about the area, never about the exact property (issue #70). */
+function AreaNote({ label }: { label?: string }) {
+  return (
+    <p className="area-note">
+      {label && (
+        <>
+          Area around <strong>{label}</strong>.{' '}
+        </>
+      )}
+      {AREA_NOTE}
+    </p>
   )
 }
 

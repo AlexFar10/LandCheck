@@ -95,4 +95,15 @@ export type Evidence =
 /** What the user clicked: a mapped zone, or a place with no zone under it. */
 export type Selection =
   | { kind: 'zone'; id: string; layerId: string }
-  | { kind: 'point'; lng: number; lat: number }
+  // label is the address found by address search. A click on the map has none.
+  | { kind: 'point'; lng: number; lat: number; label?: string }
+
+/** POST /api/v1/geocode (issue #70). */
+export interface GeocodeResult {
+  lng: number
+  lat: number
+  /** The address as the geocoder understood it. */
+  label: string
+  /** Whether the point is inside the coverage of at least one layer. */
+  in_pilot: boolean
+}

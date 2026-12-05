@@ -13,16 +13,19 @@ from importlib.metadata import version as package_version
 from typing import Annotated, Any
 from urllib.parse import quote
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from shapely.geometry import Point
+from starlette.concurrency import run_in_threadpool
 
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
-from landcheck.api.models import Health, Layer, LayersResponse, TileSource
+from landcheck.api.geocode import Geocoder, GeocoderUnavailable, OpenCageGeocoder, Place
+from landcheck.api.models import GeocodeResult, Health, Layer, LayersResponse, TileSource
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
 
 log = logging.getLogger(__name__)
@@ -52,7 +55,13 @@ TILE_MEDIA_TYPE = "application/vnd.mapbox-vector-tile"
 # Tiles change only with a new deployment, which a browser picks up within this time.
 TILE_CACHE_CONTROL = "private, max-age=300"
 _TILE_NUMBER = re.compile(r"[0-9]{1,8}")
-
+# Address search (issue #70). Longer input is refused rather than sent to the geocoder.
+ADDRESS_MIN_CHARS = 3
+ADDRESS_MAX_CHARS = 200
+ADDRESS_MESSAGE = (
+    f'Send a JSON object {{"q": address}} with {ADDRESS_MIN_CHARS} to '
+    f"{ADDRESS_MAX_CHARS} characters."
+)
 
 def git_commit() -> str:
     """Use the configured or deployed commit, then fall back to the checkout's HEAD."""
@@ -90,8 +99,27 @@ def parse_bbox(raw: str | None) -> BBox:
     return values
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+async def read_address(request: Request) -> str:
+    """The trimmed address from a {"q": "..."} body, or 400 without repeating the input."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    query = body.get("q") if isinstance(body, dict) and set(body) == {"q"} else None
+    if isinstance(query, str):
+        query = query.strip()
+        if ADDRESS_MIN_CHARS <= len(query) <= ADDRESS_MAX_CHARS:
+            return query
+    raise ApiError(400, "INVALID_ADDRESS", ADDRESS_MESSAGE)
+
+
+def create_app(settings: Settings | None = None, geocoder: Geocoder | None = None) -> FastAPI:
     settings = settings or get_settings()
+    if geocoder is None:
+        opencage = OpenCageGeocoder(settings.geocoder_key.get_secret_value())
+        if not opencage.configured:
+            log.warning("Address search is off: LANDCHECK_GEOCODER_KEY is not set.")
+        geocoder = opencage
     dataset_dir = settings.resolved_dataset_dir
     # Loaded once at startup. A broken dataset is logged and reported as 503, never hidden.
     dataset: Dataset | None
@@ -115,7 +143,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origin_list,
-            allow_methods=["GET"],
+            # POST only for address search, whose address must stay out of the URL (#70).
+            allow_methods=["GET", "POST"],
             allow_headers=["Content-Type"],
         )
 
@@ -200,7 +229,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "attribution": layer.meta.attribution,
             }
         )
+    
+    @app.post("/api/v1/geocode")
+    async def geocode(request: Request) -> GeocodeResult:
+        # The address comes in the body, never in the URL, because access logs record the URL.
+        # No error repeats it, and nothing here logs it (PRD privacy requirement).
+        data = require_dataset()
+        query = await read_address(request)
+        try:
+            found = await run_in_threadpool(geocoder, query)
+        except GeocoderUnavailable:
+            raise ApiError(
+                503, "GEOCODER_UNAVAILABLE", "The address search service is not available."
+            ) from None
+        if not found:
+            raise ApiError(404, "ADDRESS_NOT_FOUND", "No place was found for this address.")
 
+        def has_data(place: Place) -> bool:
+            point = Point(place.lng, place.lat)
+            return any(layer.coverage_shape.covers(point) for layer in data.layers.values())
+
+        # The first match inside the data, else the best match, so the user sees what was found.
+        place = next((p for p in found if has_data(p)), found[0])
+        return GeocodeResult(
+            lng=place.lng, lat=place.lat, label=place.label, in_pilot=has_data(place)
+        )
+    
     @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt")
     def tile(layer_id: str, z: str, x: str, y: str) -> Response:
         data = require_dataset()

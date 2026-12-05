@@ -11,6 +11,8 @@ import { tileUrl } from './tiles'
 import type { Layer } from './types'
 
 const SELECTED_COLOR = '#111827'
+// Close enough to see the 200 m cells around a searched address.
+const SEARCH_ZOOM = 15
 
 interface Props {
   layers: Layer[]
@@ -18,6 +20,8 @@ interface Props {
   selectedId: string | null
   /** A clicked place that has no zone. */
   point?: { lng: number; lat: number } | null
+  /** A place found by address search. The map moves there each time this object changes. */
+  flyTo?: { lng: number; lat: number } | null
   onSelect: (zoneId: string, layerId: string) => void
   onSelectPoint: (lng: number, lat: number) => void
   /** A layer's tiles could not be loaded. */
@@ -59,6 +63,7 @@ export function MapView({
   visible,
   selectedId,
   point = null,
+  flyTo = null,
   onSelect,
   onSelectPoint,
   onLayerError,
@@ -261,6 +266,17 @@ export function MapView({
       marker.remove()
     }
   }, [point])
+
+  // Moves to a searched address, without zooming out if the map is already closer.
+  // MapLibre skips the animation when the user prefers reduced motion.
+  useEffect(() => {
+    const instance = map.current
+    if (!instance || !flyTo) return
+    instance.flyTo({
+      center: [flyTo.lng, flyTo.lat],
+      zoom: Math.max(instance.getZoom(), SEARCH_ZOOM),
+    })
+  }, [flyTo])
 
   // The parent's .map-area holds the map and the overlays drawn on it, such as the legend.
   return (

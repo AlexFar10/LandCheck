@@ -5,6 +5,8 @@ import { Legend } from './Legend'
 import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
+import { SearchBox } from './SearchBox'
+import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
 import type { Evidence, Health, Layer, Selection } from './types'
 
@@ -26,6 +28,8 @@ export default function App() {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
   const [retryCount, setRetryCount] = useState(0)
+    // Where address search last sent the map. A new object each time, so the map moves again.
+  const [flyTo, setFlyTo] = useState<{ lng: number; lat: number } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -80,6 +84,12 @@ export default function App() {
     if (next !== null) setEvidence({ status: 'loading' })
   }
 
+  // A searched address opens the evidence of its point, like a click on the map (#70).
+  const selectPlace = (place: FoundPlace) => {
+    setFlyTo({ lng: place.lng, lat: place.lat })
+    select({ kind: 'point', lng: place.lng, lat: place.lat, label: place.label })
+  }
+
   const retryEvidence = () => {
     setEvidence({ status: 'loading' })
     setRetryCount((n) => n + 1)
@@ -129,6 +139,7 @@ export default function App() {
           visible={visible}
           selectedId={selectedId}
           point={selection?.kind === 'point' ? selection : null}
+          flyTo={flyTo}
           onSelect={(id, layerId) => select({ kind: 'zone', id, layerId })}
           onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
           onLayerError={markLayerFailed}
@@ -138,14 +149,18 @@ export default function App() {
         />
         <Legend layers={layers ?? []} visible={visible} unclassified={unclassified} />
       </div>
-      <EvidencePanel
-        evidence={shownEvidence}
-        layers={layers ?? []}
-        visible={visible}
-        failed={failed}
-        onRetry={retryEvidence}
-        onClear={() => select(null)}
-      />
+      <div className="side-column">
+        <SearchBox onFound={selectPlace} />
+        <EvidencePanel
+          evidence={shownEvidence}
+          layers={layers ?? []}
+          visible={visible}
+          failed={failed}
+          placeLabel={selection?.kind === 'point' ? selection.label : undefined}
+          onRetry={retryEvidence}
+          onClear={() => select(null)}
+        />
+      </div>
       <footer className="app-footer">
         <p>{DISCLAIMER}</p>
         <Methodology layers={layers ?? []} />

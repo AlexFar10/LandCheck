@@ -685,6 +685,7 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | `PORT` | HTTP port | `3000` |
 | `LANDCHECK_DATASET_DIR` | Dataset path | `datasets/pilot-pechea/v1` |
 | `LANDCHECK_CORS_ORIGINS` | Allowed dev origins | Empty in production |
+| `LANDCHECK_GEOCODER_KEY` | OpenCage API key for address search (D-14). Secret, only in `.env`, never with a `VITE_` prefix. Unset means address search answers `GEOCODER_UNAVAILABLE` and the rest of the app works as before | Unset |
 | `EOCUBE_*`, `CDSE_*`, `EGMS_*` | Offline data access only | Unset |
 | `LANDCHECK_AUTH` | `off` or `on` (LC-36) | `off` |
 | `LANDCHECK_ACCOUNTS_DB` | The accounts file (SQLite), with sign-in on. In the container `/data/accounts.sqlite3`, on a volume mounted at `/data` | Unset |
@@ -710,6 +711,7 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/zones?bbox=W,S,E,N[&layer=ID]` | Features in a bounding box |
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
 | `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` | One layer's zones as a Mapbox Vector Tile, for drawing the map (12.9) |
+| `POST` | `/api/v1/geocode` | Where an address is, and whether it is inside the pilot (12.10) |
 
 Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 
@@ -869,6 +871,9 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
+| 400 | `INVALID_ADDRESS` | The geocode body is not `{"q": address}` with 3 to 200 characters. The error never repeats the input (LC-33) |
+| 404 | `ADDRESS_NOT_FOUND` | The geocoder found no place for the address (LC-33) |
+| 503 | `GEOCODER_UNAVAILABLE` | No geocoder key, or the geocoder is unreachable, times out, or refuses the request (key, quota or rate limit) (LC-33) |
 | 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (LC-36) |
 | 400 | `INVALID_REQUEST` | A sign-in body is not JSON, misses a field or has an unknown one (LC-36) |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | A sign-in body is not sent as `application/json` (LC-36) |
@@ -914,6 +919,17 @@ The map draws each layer from vector tiles (issue #83). A browser fetches only t
 - **Built from:** the zones loaded at startup. A request never starts satellite processing. Built tiles are kept in memory, and the response has `Cache-Control: private, max-age=300`.
 - **Errors:** `LAYER_NOT_FOUND` and `INVALID_TILE` (12.7).
 
+### 12.10 `POST /api/v1/geocode`
+
+Address search (LC-33, [#70](https://github.com/AlexFar10/LandCheck/issues/70)), with the provider from D-14.
+
+- **Request:** `{"q": "Strada Principală 12, Pechea"}` as JSON. It is a POST so that the address travels in the body: an access log records the URL, never the body. `GET` answers `405`.
+- **Response:** `{"lng": 27.77, "lat": 45.62, "label": "...", "in_pilot": true}`. `label` is the address as the geocoder understood it. `in_pilot` is true when the point is inside the coverage of at least one layer.
+- **Provider:** OpenCage, called by the API with `no_record=1`, `countrycode=ro` and `limit=5`, a 5 s timeout, and the key from `LANDCHECK_GEOCODER_KEY`. The browser never sees the key. Of up to 5 matches, the API returns the first one inside the data, else the best match with in_pilot false.
+- **Privacy:** Land Check does not log or store the address. The API logs only the HTTP status or error type of a failed geocoder call, never the query or the request URL, which holds the query and the key.
+- **The app:** a point inside the pilot is selected like a click on the map, and the evidence panel says it describes the area around the point, not one property. Outside the pilot, not found and geocoder failure each have their own message, and none implies safety.
+- **Errors:** `INVALID_ADDRESS`, `ADDRESS_NOT_FOUND`, `GEOCODER_UNAVAILABLE` and `DATASET_UNAVAILABLE` (12.7).
+
 ---
 
 ## 13. Non-functional requirements
@@ -925,7 +941,7 @@ The map draws each layer from vector tiles (issue #83). A browser fetches only t
 | Availability | The demo runs without live EOCube, CDSE or CEMS access. Address search may need network access, and the rest of the app works without it. Email and password sign-in works offline. Only "Continue with Google" needs Google |
 | Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details. The invite seed, session secret and Google client secret stay in `.env`. Passwords are stored only as salted bcrypt hashes, and the session cookie follows Section 12.8 |
 | Input safety | Validate all parameters. Accept no user-supplied file paths or URLs |
-| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. If D-14 selects an external geocoder, the UI says the address is sent to it. With sign-in on, the accounts file keeps each account's email, name, password hash or Google ID, invite number and sign-in times, and nothing else. It is never committed |
+| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. The address is sent to OpenCage (D-14) with `no_record=1`, so OpenCage does not store it either, and the UI says so. With sign-in on, the accounts file keeps each account's email, name, password hash or Google ID, invite number and sign-in times, and nothing else. It is never committed |
 | Accessibility | Keyboard-usable controls, visible focus, and no meaning conveyed by color alone |
 | Attribution | Required source credits remain visible |
 | Observability | Structured logs with request path, status and duration, without secrets |
@@ -1209,9 +1225,9 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 #### LC-33 Add address search
 **GitHub:** [#70](https://github.com/AlexFar10/LandCheck/issues/70) · **Owner:** Bianca · **Reviewer:** Emilia · **Priority:** P1 · **Depends on:** LC-16, LC-32, D-14
 
-- [ ] An address resolves to a point and opens the containing cell's evidence
-- [ ] The panel says "this area" and makes no claim about the exact property
-- [ ] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
+- [x] An address resolves to a point and opens the containing cell's evidence
+- [x] The panel says "this area" and makes no claim about the exact property
+- [x] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
 
 #### LC-34 Export a cell's evidence as PDF
 **GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20, LC-35, LC-37
@@ -1473,7 +1489,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Asked INHGA and ANAR on December 1 ([#37](https://github.com/AlexFar10/LandCheck/issues/37)): whether CC BY 4.0 covers the WMS maps, whether the app may show them with credit, including in demos to insurers, whether derived data may be published in this public repository, whether the F10, F100 and F1000 extents can be downloaded as vector or raster, and which credit wording to use. The answer is due within 30 days, plus up to 15 more, so after the demo; #37 is out of the milestones. Do not store derived data or block the MVP before that | Alex (from Raul, December 3) | Nov 28 | Open, waiting for the answer |
 | D-10 | EGMS pilot area | Use Galați city for C3 based on the November 24 Ortho review. Verify the export and coverage before release | Stefana | Nov 24 | **Decided** |
 | D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
-| D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
+| D-14 | Geocoder for address search | [OpenCage Geocoding API](https://opencagedata.com/api), called only by the API with `no_record=1`, so OpenCage does not store the query text ([GDPR page](https://opencagedata.com/gdpr); without it they keep logs for six months). Servers in the EU (Germany and Finland). The [terms](https://opencagedata.com/terms) do not restrict commercial use; results follow OpenStreetMap's ODbL. The key stays in `.env` (`LANDCHECK_GEOCODER_KEY`). Credit: "Address search by OpenCage, using data © OpenStreetMap contributors (ODbL)". The [free trial](https://opencagedata.com/pricing) (2,500 requests a day, 1 a second) is meant for testing: accepted for the demo and pitch demos, which test a prototype. Real users need a paid plan. Nominatim was rejected: its policy requires caching results, says nothing about query logging and asks not to send personal data. Fully offline geocoding is out of scope; the app keeps working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | Dec 5 | **Decided** for the demo. Paid plan before real users |
 | D-15 | Frontend components and design | shadcn/ui on Tailwind CSS and Radix UI, following the December 2 Claude Design design (Section 10.5) ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Raul | Dec 2 | **Decided** |
 | D-16 | Sign-in | The demo runs with sign-in on. Accounts in SQLite on a volume, with a password (salted bcrypt hash) or Google. Creating an account needs a single-use invite code derived from a seed in `.env` that the team shares, for Google too (Section 12.8). Changed December 3 from a Google allowlist with no user database | Raul | Dec 3 | **Decided** |
 | D-17 | Earth Engine for the team Sentinel-1 flood map | Alex processed `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)) in the Earth Engine code editor on a free, non-commercial account (Alex's answer, December 4). The Sentinel-1 data is Copernicus data, free and open for any use; only the processing platform has the non-commercial terms. Accepted for the demo, which sells nothing. The October 2016 attempt in [#86](https://github.com/AlexFar10/LandCheck/issues/86) may use the same account. The context DEM `datasets/pilot-pechea/context/pechea_dem_relief.tif` (Copernicus DEM GLO-30, used by `flood_context.py`) was also exported from Earth Engine, in Step 4 of `docs/GUIDE_DOWNLOAD_PECHEA_DATA.md`. Before any commercial use, such as a pilot with an insurer, reprocess the flood layer with the same scenes and thresholds on CDSE openEO, as #81 did for land use, and take the DEM from EOCube `copernicus-dem-30` (Section 7), or get a commercial Earth Engine licence | Alex | Dec 4 | **Decided** for the demo. Reprocessing open, after the demo |

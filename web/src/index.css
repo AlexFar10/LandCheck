@@ -61,6 +61,18 @@ body { margin: 0; }
 .panel { padding: 16px; overflow-y: auto; }
 .layers-panel { border-right: 1px solid #ddd; }
 .evidence-panel { border-left: 1px solid #ddd; }
+/* Address search above the evidence panel (issue #70). The panel scrolls, the search stays. */
+.side-column { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid #ddd; }
+.side-column .evidence-panel { flex: 1; min-height: 0; border-left: 0; }
+.search { padding: 16px 16px 8px; border-bottom: 1px solid #ddd; }
+.search label { display: block; font-weight: 600; margin-bottom: 4px; }
+.search-row { display: flex; gap: 6px; }
+.search-row input { flex: 1; min-width: 0; padding: 4px 6px; font: inherit; }
+.search-message { margin: 6px 0 0; font-size: 0.9rem; }
+.search-message:empty { display: none; }
+.search-outside, .search-not_found, .search-unavailable, .search-too_short { color: #b45309; }
+.search-privacy { margin: 6px 0 0; color: #555; font-size: 0.8rem; }
+.area-note { margin: 0 0 8px; padding: 6px 8px; border-left: 3px solid #334155; background: #f1f5f9; font-size: 0.9rem; }
 .panel h2 { margin: 0 0 8px; font-size: 1.1rem; }
 .panel h1 { margin: 0 0 4px; font-size: 1.4rem; }
 .lede, .meta { color: #555; margin: 0 0 12px; font-size: 0.9rem; }
@@ -134,5 +146,5 @@ body { margin: 0; }
 .methodology dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .app { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto auto; height: auto; }
-  .layers-panel, .evidence-panel { border: 0; border-top: 1px solid #ddd; }
+  .layers-panel, .evidence-panel, .side-column { border: 0; border-top: 1px solid #ddd; }
 }

@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Comma-separated browser origins allowed to call the API. Empty in production, where the
     # web app is served from the same origin. Local dev uses the Vite proxy, so no CORS either.
     cors_origins: str = ""
+    # OpenCage API key for address search (PRD decision D-14). Secret: only in .env, never with
+    # a VITE_ prefix. Empty means address search answers GEOCODER_UNAVAILABLE and nothing else changes.
+    geocoder_key: SecretStr = SecretStr("")
 
     @property
     def resolved_dataset_dir(self) -> Path:

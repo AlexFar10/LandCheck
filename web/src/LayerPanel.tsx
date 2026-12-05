@@ -10,7 +10,7 @@ import { AreaSwatch } from '@/components/Swatch'
 import { cn } from '@/lib/utils'
 import { MODULES, moduleTitle } from './evidence'
 import { displayValue } from './format'
-import { legendItems, outlineDashes } from './legendStyle'
+import { isGridLayer, legendItems, outlineDashes } from './legendStyle'
 import type { Health, Layer } from './types'
 
 interface Props {
@@ -149,8 +149,11 @@ function LayerCard({
           {layer.title}
         </label>
         {swatch && (
-          <span title="Outline on the map" className="mt-0.5">
-            <AreaSwatch color={swatch.color} dash={dash} />
+          <span
+            title={isGridLayer(layer) ? 'Fill on the map' : 'Outline on the map'}
+            className="mt-0.5"
+          >
+            <AreaSwatch color={swatch.color} dash={dash} grid={isGridLayer(layer)} />
           </span>
         )}
       </div>

@@ -20,6 +20,7 @@ const base: Omit<Layer, 'id' | 'title' | 'default_visible'> = {
   dataset_version: 'v1',
   sample: false,
   tiles: { url: '/api/v1/tiles/x/{z}/{x}/{y}.mvt', source_layer: 'x', minzoom: 8, maxzoom: 14 },
+  grid_id: null,
 }
 
 const delineation: Layer = {
@@ -116,5 +117,47 @@ describe('Legend', () => {
     const text = screen.getByRole('group').textContent ?? ''
     expect(text).not.toMatch(/low risk/i)
     expect(text.replace(COVERAGE_LEGEND, '')).not.toMatch(/safe/i)
+  })
+
+  it('shows a not_observed entry faint and without an outline, as the map draws it', () => {
+    const s1: Layer = {
+      ...base,
+      id: 's1',
+      title: 'Flood extent, Land Check Sentinel-1',
+      default_visible: true,
+      legend: [
+        { label: 'Water mapped in the cell', color: '#0e7490', coverage_status: 'observed' },
+        { label: 'In the scene, no water mapped', color: '#64748b', coverage_status: 'not_observed' },
+      ],
+    }
+    render(<Legend layers={[s1]} visible={{ s1: true }} />)
+    const legend = screen.getByRole('group')
+    expect(within(legend).getByText('Water mapped in the cell')).toBeInTheDocument()
+    expect(within(legend).getByText('In the scene, no water mapped')).toBeInTheDocument()
+    const [water, noWater] = document.querySelectorAll('.legend rect')
+    expect(water.getAttribute('stroke')).toBe('#0e7490')
+    expect(noWater.getAttribute('stroke')).toBe('none')
+    expect(Number(noWater.getAttribute('fill-opacity'))).toBeLessThan(
+      Number(water.getAttribute('fill-opacity')),
+    )
+  })
+
+  it('shows grid layer entries as fills without an outline, as the map draws the cells', () => {
+    const cells: Layer = {
+      ...base,
+      id: 'cells',
+      title: 'Land use, 2018',
+      default_visible: true,
+      grid_id: 'galati-utm35n-200m-v1',
+      legend: [{ label: 'Arable land', color: '#ca8a04' }],
+    }
+    render(<Legend layers={[cells, delineation]} visible={{ cells: true, del: true }} />)
+    const [cell, polygon] = document.querySelectorAll('.legend rect')
+    expect(cell.getAttribute('stroke')).toBe('none')
+    expect(Number(cell.getAttribute('fill-opacity'))).toBeGreaterThan(
+      Number(polygon.getAttribute('fill-opacity')),
+    )
+    // The CEMS polygons keep their outline.
+    expect(polygon.getAttribute('stroke')).toBe(delineation.legend[0].color)
   })
 })

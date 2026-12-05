@@ -76,6 +76,7 @@ const realLayer = {
     minzoom: 8,
     maxzoom: 14,
   },
+  grid_id: null,
 }
 
 const zoneProperties = {

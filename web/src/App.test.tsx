@@ -66,6 +66,7 @@ const layersBody = {
         minzoom: 8,
         maxzoom: 14,
       },
+      grid_id: null,
     },
   ],
 }

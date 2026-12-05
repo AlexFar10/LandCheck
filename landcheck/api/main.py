@@ -40,6 +40,7 @@ SERVED_LAYER_FIELDS = {
     "meaning",
     "limitations",
     "legend",
+    "grid_id",
 }
 WEB_DIST = REPO_ROOT / "web" / "dist"
 # Responses from 1 KB up are gzipped when the client accepts it. Level 4 shrinks one land use

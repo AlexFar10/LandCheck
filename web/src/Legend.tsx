@@ -3,7 +3,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { SourceTag } from '@/components/SourceTag'
 import { AreaSwatch, BoundarySwatch } from '@/components/Swatch'
 import { COVERAGE_LEGEND } from './copy'
-import { legendItems, outlineDashes } from './legendStyle'
+import { isGridLayer, legendItems, outlineDashes } from './legendStyle'
 import type { Layer } from './types'
 
 interface Props {
@@ -14,7 +14,8 @@ interface Props {
 }
 
 /** Names every colour and line on the map, for the layers that are switched on (FR-04).
- * Each entry has a text label and each layer its own outline, so nothing relies on colour alone. */
+ * Each entry has a text label, and each polygon layer its own outline, so nothing relies on colour
+ * alone. Grid layers are drawn as fills without outlines, which also sets them apart. */
 export function Legend({ layers, visible, unclassified = {} }: Props) {
   if (layers.length === 0) return null
   const dashes = outlineDashes(layers)
@@ -47,7 +48,12 @@ export function Legend({ layers, visible, unclassified = {} }: Props) {
                 <ul className="flex flex-col gap-1">
                   {legendItems(layer, unclassified[layer.id]).map((item) => (
                     <li key={item.label} className="flex items-center gap-2">
-                      <AreaSwatch color={item.color} dash={dashes[layer.id]} />
+                      <AreaSwatch
+                        color={item.color}
+                        dash={dashes[layer.id]}
+                        faint={item.coverage_status === 'not_observed'}
+                        grid={isGridLayer(layer)}
+                      />
                       <span>{item.label}</span>
                     </li>
                   ))}

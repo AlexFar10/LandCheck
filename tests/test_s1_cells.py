@@ -221,6 +221,16 @@ def test_an_existing_version_is_never_overwritten(tmp_path):
         s1_cells.build(mask, report, out, code_commit="abc", created_at=CREATED)
 
 
+def test_the_legend_colours_cells_by_coverage_status(dataset):
+    """The cells have no source class, so each status has its own legend entry (#76)."""
+    manifest = json.loads((dataset / "manifest.json").read_text("utf-8"))
+    (layer,) = manifest["layers"]
+    statuses = [entry.get("coverage_status") for entry in layer["legend"]]
+    assert statuses == ["observed", "not_observed"]
+    cells = zones(dataset).values()
+    assert all(cell["properties"]["classification"] is None for cell in cells)
+
+
 SCENES_2016 = {
     "before": "S1A_IW_GRDH_1SDV_20161002T042113_20161002T042138_013306_015354_534D",
     "event": "S1A_IW_GRDH_1SDV_20161014T042113_20161014T042138_013481_0158DA_20CE",

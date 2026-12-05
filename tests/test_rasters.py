@@ -73,9 +73,11 @@ def tif(
         return memfile.read()
 
 
-def layer(raster: bytes | None, raster_meta=RASTER_META, grid_id="galati-utm35n-200m-v1"):
+def layer(
+    raster: bytes | None, raster_meta=RASTER_META, grid_id="galati-utm35n-200m-v1", sample=True
+):
     grid = load_grid()
-    info = LayerInfo(LAYER, "land_use", "2024-08-31", "Test source", SOURCE_URL, "t-0", "r1", True)
+    info = LayerInfo(LAYER, "land_use", "2024-08-31", "Test source", SOURCE_URL, "t-0", "r1", sample)
     results = [
         CellResult("E560000_N5050000", "observed", 1.0, classification=LEGEND[0]["label"]),
         CellResult("E560200_N5050000", "observed", 1.0, classification=LEGEND[1]["label"]),
@@ -247,3 +249,23 @@ def test_loader_rejects_a_raster_on_a_source_polygon_layer(root):
     edit_manifest(root, lambda entry: entry.update(grid_id=None))
     with pytest.raises(DatasetError, match="only grid layers"):
         load_dataset(root)
+
+
+def test_merge_copies_a_layer_raster(tmp_path):
+    from landcheck.api.config import REPO_ROOT
+    from landcheck.ingest import merge_datasets as md
+
+    source = tmp_path / "test-rasters" / "r1"
+    write_dataset(source, {**MANIFEST, "sample": False}, [layer(tif(), sample=False)])
+    out = tmp_path / "pilot-pechea" / "v9"
+    md.merge([REPO_ROOT / "datasets" / "pilot-pechea" / "v1", source], out, code_commit="test")
+
+    merged = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    entry = next(e for e in merged["layers"] if e["layer_id"] == LAYER)
+    original = json.loads((source / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
+    assert entry["raster"] == original["raster"]
+    assert (out / "rasters" / f"{LAYER}.tif").read_bytes() == (
+        source / "rasters" / f"{LAYER}.tif"
+    ).read_bytes()
+    assert sorted(p.name for p in (out / "rasters").iterdir()) == [f"{LAYER}.tif"]
+    load_dataset(out)

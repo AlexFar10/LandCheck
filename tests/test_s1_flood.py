@@ -260,3 +260,18 @@ def test_the_dry_scene_must_be_before_the_event(tmp_path):
                "event_date": "2030-01-04"}
     with pytest.raises(s1.S1FloodError, match="before"):
         s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out", swapped)
+
+
+@pytest.mark.parametrize("role", ["before", "event"])
+def test_an_unreadable_scene_id_stops_the_run(tmp_path, role):
+    d = scenes(tmp_path)
+    bad = {**OTHER_EVENT, "scenes": {**OTHER_EVENT["scenes"], role: "S1A_IW_GRDH_typo"}}
+    with pytest.raises(s1.S1FloodError, match="cannot read the acquisition date"):
+        s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "out", bad)
+
+
+def test_the_cems_note_is_only_in_the_2024_report(tmp_path):
+    d = scenes(tmp_path)
+    r24 = s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "o24")
+    r30 = s1.run(d / "b.tif", d / "e.tif", d / "j.tif", tmp_path / "o30", OTHER_EVENT)
+    assert "CEMS" in r24["note"] and "CEMS" not in r30["note"]

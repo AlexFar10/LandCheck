@@ -55,6 +55,8 @@ METHOD_VERSION = "s1-flood-0.1"
 # event passes its own settings (--settings), so its report never carries these values.
 EXPORT_SETTINGS_2024_09: dict[str, Any] = {
     "event_date": "2024-09-14",
+    "reference_note": "A match with CEMS First Estimate is not independent: it is also made from "
+                      "this Sentinel-1 scene.",
     "platform": "Google Earth Engine, code editor",
     "collection": "COPERNICUS/S1_GRD",
     "band": "VV",
@@ -104,12 +106,14 @@ def check_settings(settings: dict[str, Any]) -> dict[str, Any]:
     days = {}
     for role, sid in scenes.items():
         m = _SCENE_DATE.match(str(sid))
-        if m:
-            days[role] = m.group(1)
-    if "event" in days and days["event"] != str(settings["event_date"]).replace("-", ""):
+        if not m:
+            raise S1FloodError(f"cannot read the acquisition date from the {role} scene ID {sid!r}: "
+                               "the dates are checked, so an unreadable ID stops the run")
+        days[role] = m.group(1)
+    if days["event"] != str(settings["event_date"]).replace("-", ""):
         raise S1FloodError(f"event scene {scenes['event']} was acquired on {days['event']}, "
                            f"but event_date is {settings['event_date']}")
-    if len(days) == 2 and days["before"] >= days["event"]:
+    if days["before"] >= days["event"]:
         raise S1FloodError("the 'before' scene must be acquired before the event scene")
     return settings
 
@@ -357,8 +361,7 @@ def run(before_path: Path, event_path: Path, jrc_path: Path, out_dir: Path,
     land = event_f[valid]
     report = {
         "method_version": METHOD_VERSION, "validated": False,
-        "note": "No threshold is validated. A match with CEMS First Estimate is not independent: "
-                "it is also made from this Sentinel-1 scene.",
+        "note": "No threshold is validated. " + str(settings.get("reference_note", "")),
         "event_date": event_date,
         "export_settings": settings,
         "parameters": {**p.__dict__, "config_file": "config/thresholds.yaml"},

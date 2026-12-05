@@ -1,0 +1,107 @@
+{
+  "dataset": "datasets/pilot-pechea/v2",
+  "layer_id": "ground_egms_ortho_vertical_2020_2025",
+  "seed": 20261205,
+  "A_internal": {
+    "zones": 2289,
+    "manifest_feature_count": 2289,
+    "cells_with_points": 2839,
+    "cells_below_min_points": 550,
+    "manifest_cells_below_min_points": 550,
+    "cells_file_sha256_ok": true,
+    "mismatches": [],
+    "all_observed": true,
+    "classification_all_null": true,
+    "pass": true
+  },
+  "B_second_source": {
+    "cells_in_both": 123,
+    "cells_compared_complete": 123,
+    "cells_cut_by_extract_edge": 0,
+    "max_abs_difference_mm_yr": 0.0,
+    "tolerance_mm_yr": 0.05,
+    "mismatches": [],
+    "sample": [
+      {
+        "cell": "E573400_N5039400",
+        "points": 2,
+        "layer_mm_yr": -3.05,
+        "pechea_extract_mm_yr": -3.05
+      },
+      {
+        "cell": "E573800_N5042200",
+        "points": 4,
+        "layer_mm_yr": -1.15,
+        "pechea_extract_mm_yr": -1.15
+      },
+      {
+        "cell": "E574800_N5050600",
+        "points": 3,
+        "layer_mm_yr": -0.9,
+        "pechea_extract_mm_yr": -0.9
+      },
+      {
+        "cell": "E573400_N5041400",
+        "points": 2,
+        "layer_mm_yr": -1.9,
+        "pechea_extract_mm_yr": -1.9
+      },
+      {
+        "cell": "E574800_N5051200",
+        "points": 2,
+        "layer_mm_yr": -1.3,
+        "pechea_extract_mm_yr": -1.3
+      },
+      {
+        "cell": "E573800_N5041800",
+        "points": 4,
+        "layer_mm_yr": -0.85,
+        "pechea_extract_mm_yr": -0.85
+      },
+      {
+        "cell": "E573800_N5043600",
+        "points": 2,
+        "layer_mm_yr": -2.25,
+        "pechea_extract_mm_yr": -2.25
+      },
+      {
+        "cell": "E574600_N5050000",
+        "points": 3,
+        "layer_mm_yr": -1.8,
+        "pechea_extract_mm_yr": -1.8
+      },
+      {
+        "cell": "E573400_N5045600",
+        "points": 3,
+        "layer_mm_yr": -0.1,
+        "pechea_extract_mm_yr": -0.1
+      },
+      {
+        "cell": "E573400_N5043600",
+        "points": 4,
+        "layer_mm_yr": -0.3,
+        "pechea_extract_mm_yr": -0.3
+      }
+    ],
+    "pass": true
+  },
+  "C_api": {
+    "zones": [
+      "E575000_N5033800",
+      "E579400_N5032000",
+      "E580000_N5030800",
+      "E592600_N5029000",
+      "E580200_N5043800",
+      "E580800_N5033000",
+      "E579000_N5034400",
+      "E573800_N5033200",
+      "E581800_N5047000",
+      "E579800_N5035800"
+    ],
+    "mismatches": [],
+    "pass": true
+  },
+  "D_tile_sha256": "not run (no --raw)",
+  "E_raw_sample": "not run (no --raw)",
+  "pass": true
+}

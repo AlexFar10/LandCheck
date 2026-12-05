@@ -36,3 +36,35 @@ Full values and the sample IDs (seed `20261202`) are in `cems_v1.json`. The visu
 - **Check 7 covers the API, not the UI.** The UI part of check 7 is covered by `web/src/RealLayer.test.tsx` (PR #60), which tests that the map shows API values only.
 - **On `dev` the API serves the sample fixture by default.** The real dataset is served only when `LANDCHECK_DATASET_DIR` points to `datasets/pilot-pechea/v1`. PR #49 changes this.
 - These checks show that the app serves the CEMS data unchanged. They do not show that CEMS itself is accurate.
+
+## Ground stability layer (EGMS, `pilot-pechea/v2`)
+
+Run on December 5, 2026, on `dev`. Layer `ground_egms_ortho_vertical_2020_2025` (Galați city, 2,289 cells).
+
+```bash
+python docs/validation/validate_egms.py --out docs/validation/egms_v2.json
+# optional, with the original EGMS U tiles (not in Git):
+python docs/validation/validate_egms.py --raw data/egms/galati --out docs/validation/egms_v2.json
+```
+
+| Check | Result |
+|---|---|
+| A. Each zone equals the median in the layer's cells file, at least 2 points per zone, counts match the manifest, cells file checksum | Pass (2,289 zones, 550 cells left out with fewer than 2 points) |
+| B. Recomputed from a second extract of the same EGMS points (`datasets/pilot-pechea/ground/`, a different ingest), on the 123 cells where both cover | Pass, 123 of 123 cells, same point count, largest difference 0.00 mm/year |
+| C. API returns the dataset values for 10 random zones | 0 mismatches |
+| D. SHA-256 of the original EGMS tiles | Not run (needs `--raw`) |
+| E. 10 random cells recomputed from the original tiles | Not run (needs `--raw`) |
+
+Sample from check B (seed `20261205`, all in `egms_v2.json`):
+
+| Cell | Points | Layer (mm/year) | Recomputed (mm/year) |
+|---|---|---|---|
+| E573400_N5039400 | 2 | -3.05 | -3.05 |
+| E573800_N5042200 | 4 | -1.15 | -1.15 |
+| E574800_N5050600 | 3 | -0.90 | -0.90 |
+| E573400_N5041400 | 2 | -1.90 | -1.90 |
+| E574800_N5051200 | 2 | -1.30 | -1.30 |
+
+Notes:
+- Check B only covers the western edge of the city, where the Pechea extract overlaps. Both extracts come from the same EGMS tiles, so B shows that the per-cell step is right, not that the tiles are the right ones. Check D does that.
+- These checks show that the app serves the EGMS values unchanged. They do not show that EGMS itself is accurate.

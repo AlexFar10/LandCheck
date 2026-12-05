@@ -12,8 +12,9 @@ Every input is loaded with the API loader first, so a broken input stops the run
 metadata, coverage and features are copied unchanged, except that each zone gets the new
 dataset_version and each layer keeps its own method_version, which was implied by its old
 manifest. Each layer's provenance records the dataset it was copied from, with that manifest's
-SHA-256. Side files in cells/ are copied as they are. The output must not exist yet: published
-versions are immutable.
+SHA-256. Side files in cells/ are copied as they are, and so is each layer's full-resolution raster
+in rasters/ (docs/LAYER_FORMAT.md Section 9), which the writer checks again. The output must not
+exist yet: published versions are immutable.
 """
 
 from __future__ import annotations
@@ -61,10 +62,17 @@ def _layers(root: Path, new_version: str) -> list[LayerFiles]:
         meta = {k: v for k, v in entry.items() if k not in COMPUTED}
         meta["method_version"] = entry.get("method_version") or manifest["method_version"]
         meta["provenance"] = {**(entry.get("provenance") or {}), "copied_from": source}
+        raster = None
+        if "raster" in entry:
+            # load_dataset checked the file against this checksum. The writer computes it again.
+            raster = (root / "rasters" / f"{layer_id}.tif").read_bytes()
+            meta["raster"] = {k: v for k, v in entry["raster"].items() if k != "sha256"}
         features = _read(root / "layers" / f"{layer_id}.geojson")["features"]
         for feature in features:
             feature["properties"]["dataset_version"] = new_version
-        out.append(LayerFiles(meta=meta, coverage=coverage[layer_id], features=features))
+        out.append(
+            LayerFiles(meta=meta, coverage=coverage[layer_id], features=features, raster=raster)
+        )
     return out
 
 

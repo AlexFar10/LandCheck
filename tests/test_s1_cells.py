@@ -66,7 +66,10 @@ def write_inputs(tmp_path: Path, data: np.ndarray | None = None) -> tuple[Path, 
     report = {
         "method_version": S1_METHOD,
         "validated": False,
-        "export_settings": {"scenes": SCENES, "relative_orbit": 109},
+        "export_settings": {
+            "scenes": SCENES, "relative_orbit": 109, "orbit_direction": "descending",
+            "platform": "Google Earth Engine, code editor", "event_date": "2024-09-14",
+        },
         "parameters": {"water_vv_db": -18.0, "change_db": -3.0},
         "inputs": {
             k: {"file": f"{k}.tif", "sha256": "a" * 64}
@@ -216,3 +219,48 @@ def test_an_existing_version_is_never_overwritten(tmp_path):
     mask, report = tmp_path / "mask.tif", tmp_path / "report.json"
     with pytest.raises(s1_cells.S1CellsError, match="not empty"):
         s1_cells.build(mask, report, out, code_commit="abc", created_at=CREATED)
+
+
+SCENES_2016 = {
+    "before": "S1A_IW_GRDH_1SDV_20161002T042113_20161002T042138_013306_015354_534D",
+    "event": "S1A_IW_GRDH_1SDV_20161014T042113_20161014T042138_013481_0158DA_20CE",
+}
+
+
+def run_2016(tmp_path: Path, mutate=None) -> Path:
+    mask, report = write_inputs(tmp_path)
+    rep = json.loads(report.read_text("utf-8"))
+    rep["export_settings"] |= {"scenes": SCENES_2016, "event_date": "2016-10-14", "relative_orbit": 109}
+    rep["sensitivity"] = [{"area_ha": 133.0}, {"area_ha": 408.46}]
+    if mutate:
+        mutate(rep)
+    report.write_text(json.dumps(rep), encoding="utf-8")
+    out = tmp_path / "ds16" / "v1"
+    s1_cells.build(mask, report, out, code_commit="abc123", created_at=CREATED)
+    return out
+
+
+def test_2016_layer_has_its_own_id_text_and_no_2024_claims(tmp_path: Path):
+    out = run_2016(tmp_path)
+    manifest = json.loads((out / "manifest.json").read_text("utf-8"))
+    layer = manifest["layers"][0]
+    assert layer["layer_id"] == "flood_s1_pechea_20161014" and layer["default_visible"] is False
+    assert layer["observation_date"] == "2016-10-14"
+    text = json.dumps(layer)
+    assert "2 October" in text and "October 2016" in text and "orbit 109 descending" in text
+    for wrong in ("CEMS First Estimate", "2 September", "13-14 September"):
+        assert wrong not in text
+    limits = " ".join(layer["limitations"])
+    assert "no reference map" in limits and "1 to 2 days after the flood peak" in limits
+    assert "not validated" in limits and "about 130 to 410 ha" in limits
+
+
+def test_an_event_without_a_description_stops(tmp_path: Path):
+    def other(rep):
+        rep["export_settings"]["event_date"] = "2030-01-10"
+        rep["export_settings"]["scenes"] = {
+            "before": "S1A_IW_GRDH_1SDV_20300104T042113_20300104T042138_000001_000001_AAAA",
+            "event": "S1A_IW_GRDH_1SDV_20300110T042113_20300110T042138_000002_000002_BBBB",
+        }
+    with pytest.raises(s1_cells.S1CellsError, match="no description"):
+        run_2016(tmp_path, other)

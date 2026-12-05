@@ -82,6 +82,7 @@ UNSERVED_LAYER_FIELDS = {
     "area_ha_before_repair",
     "area_ha_after_repair",
     "provenance",
+    "raster",
 }
 HAZARD_TYPES = {"flood_history", "flood_hazard_zone", "ground_stability", "land_use"}
 # LAYER_FORMAT.md Section 4: only these two are stored on a zone.

@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from landcheck.grid import load_grid
+from landcheck.rasters import RasterError, check_raster
+
 
 class DatasetWriteError(ValueError):
     """The dataset cannot be written in the shared format."""
@@ -22,6 +25,9 @@ class LayerFiles:
     meta: dict[str, Any]  # the manifest entry for the layer, without feature_count/output_sha256
     coverage: dict[str, Any]  # GeoJSON geometry, WGS84
     features: list[dict[str, Any]]
+    # Optional full-resolution GeoTIFF of a grid layer (docs/LAYER_FORMAT.md Section 9). Its
+    # manifest entry is meta["raster"], without sha256, which is computed here.
+    raster: bytes | None = None
 
 
 def canonical_json(obj: Any) -> bytes:
@@ -34,7 +40,8 @@ def sha256(data: bytes) -> str:
 
 
 def write_dataset(root: Path, manifest: dict[str, Any], layers: list[LayerFiles]) -> None:
-    """Write manifest.json, coverage.geojson and layers/<layer_id>.geojson into root.
+    """Write manifest.json, coverage.geojson, layers/<layer_id>.geojson and, for layers that
+    have one, rasters/<layer_id>.tif into root.
 
     `manifest` holds the dataset-level fields. Layer entries come from `layers`. Published
     versions are immutable, so root must not exist yet or must be empty."""
@@ -54,9 +61,10 @@ def write_dataset(root: Path, manifest: dict[str, Any], layers: list[LayerFiles]
                 raise DatasetWriteError(f"{layer.meta['layer_id']}: {key} is computed here")
         data = canonical_json({"type": "FeatureCollection", "features": layer.features})
         (root / "layers" / f"{layer.meta['layer_id']}.geojson").write_bytes(data)
-        entries.append(
-            {**layer.meta, "feature_count": len(layer.features), "output_sha256": sha256(data)}
-        )
+        entry = {**layer.meta, "feature_count": len(layer.features), "output_sha256": sha256(data)}
+        if layer.raster is not None or "raster" in layer.meta:
+            entry["raster"] = _write_raster(root, layer)
+        entries.append(entry)
 
     coverage = canonical_json(
         {
@@ -75,3 +83,21 @@ def write_dataset(root: Path, manifest: dict[str, Any], layers: list[LayerFiles]
     (root / "coverage.geojson").write_bytes(coverage)
     full = {**manifest, "coverage_sha256": sha256(coverage), "layers": entries}
     (root / "manifest.json").write_bytes(canonical_json(full))
+
+
+def _write_raster(root: Path, layer: LayerFiles) -> dict[str, Any]:
+    layer_id = layer.meta["layer_id"]
+    meta = layer.meta.get("raster")
+    if meta is None or layer.raster is None:
+        raise DatasetWriteError(f"{layer_id}: a raster needs both its bytes and meta['raster']")
+    if "sha256" in meta:
+        raise DatasetWriteError(f"{layer_id}: the raster sha256 is computed here")
+    if not layer.meta.get("grid_id"):
+        raise DatasetWriteError(f"{layer_id}: only grid layers have a raster")
+    try:
+        check_raster(layer.raster, meta, load_grid(layer.meta["grid_id"]))
+    except RasterError as exc:
+        raise DatasetWriteError(f"{layer_id}: {exc}") from exc
+    (root / "rasters").mkdir(exist_ok=True)
+    (root / "rasters" / f"{layer_id}.tif").write_bytes(layer.raster)
+    return {**meta, "sha256": sha256(layer.raster)}

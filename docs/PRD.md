@@ -163,7 +163,7 @@ The project does **not** set a model-accuracy target. No model is required, and 
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
 | C3 | Ground movement from EGMS in Galați city. **Now must-have M14** | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
 | C4 | Land-use history for Pechea | **Go, decided December 4** ([#28](https://github.com/AlexFar10/LandCheck/issues/28)): [#81](https://github.com/AlexFar10/LandCheck/pull/81) meets the conditions below and Alexandru approved it. The layers reach the app through [#88](https://github.com/AlexFar10/LandCheck/issues/88). It goes into the demo only as a per-cell layer for Pechea with summer NDVI 2018–2025 in three vegetation classes (little or no vegetation, sparse or moderate, dense), checked against ESA WorldCover 2021, with its limits documented and passing the loader and contract tests. Otherwise the app shows "Not assessed" (decided December 2) |
-| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Built: the method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)) and the layer is merged as dataset `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)). It ships in `pilot-pechea` v2 ([#67](https://github.com/AlexFar10/LandCheck/pull/67)) as a comparison layer, off by default, with unvalidated thresholds. CEMS stays the default flood layer |
+| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Built: the method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)) and the layer is merged as dataset `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)). It ships in `pilot-pechea` v2 ([#67](https://github.com/AlexFar10/LandCheck/pull/67)) as a comparison layer, off by default, with unvalidated thresholds. CEMS stays the default flood layer. It was processed on a non-commercial Earth Engine account (D-17) |
 
 M14 and C4 are computed per grid cell. Every layer stays a separate evidence layer. None feeds a combined score.
 
@@ -172,7 +172,7 @@ M14 and C4 are computed per grid cell. Every layer stays a separate evidence lay
 The November 25 meeting added two capabilities. The December 2 meeting made both **P1**.
 
 - **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. Bianca proposes the geocoder (D-14). Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
-- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3.
+- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3. On December 4 Raul added that the map image shows each layer at full resolution, not as 200 m cells, and that an export may take up to 20 s (LC-34, LC-37).
 
 Raul added two more on December 2 (D-15, D-16), both **P1**. D-16 was changed on December 3:
 
@@ -343,10 +343,11 @@ datasets/
     └── v1/
         ├── manifest.json
         ├── coverage.geojson
-        └── layers/
-            ├── flood_emsr758_aoi03_fep_v1.geojson
-            ├── flood_emsr758_aoi03_del_v1.geojson
-            └── flood_emsr758_aoi03_monit01_v1.geojson
+        ├── layers/
+        │   ├── flood_emsr758_aoi03_fep_v1.geojson
+        │   ├── flood_emsr758_aoi03_del_v1.geojson
+        │   └── flood_emsr758_aoi03_monit01_v1.geojson
+        └── rasters/          optional: full-resolution grid layers for the PDF (LC-37)
 ```
 
 Published dataset versions are immutable. Any data change creates a new version directory.
@@ -1216,10 +1217,14 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 - [ ] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
 
 #### LC-34 Export a cell's evidence as PDF
-**GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20
+**GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20, LC-35, LC-37
 
 - [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer
 - [ ] Missing values print as "Not available"
+- [ ] The map image shows each visible layer at full resolution, with no 200 m cells or cell outlines: CEMS polygons as published, and a grid layer's raster (LC-37) where it has one. It is rendered at print resolution
+- [ ] A grid layer without a raster is drawn as its cells without outlines, and the PDF says "Shown as 200 m cells" under the map. It is never left out
+- [ ] Under the map, each layer's resolution and source are stated. The evidence section keeps the selected cell's values from the API, so the raster adds no numbers
+- [ ] The export only draws precomputed files and never processes a scene (AGENTS.md rule 8). It may take up to 20 s, the app shows that it is being prepared, and a failure gives no partial PDF
 
 #### LC-18 Replace all fixture reads
 **Owner:** Emilia · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-16
@@ -1327,6 +1332,17 @@ As an agency, we want only our analysts to open the app, with their own accounts
 - [ ] `.env.example` lists the new variables with safe example values
 - [ ] The Coolify app has a volume at `/data` and the sign-in variables, set outside the repository
 - [ ] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository
+
+#### LC-37 Store full-resolution rasters for the PDF map
+**GitHub:** [#89](https://github.com/AlexFar10/LandCheck/issues/89) · **Owner:** Raul · **Reviewer:** Ceca · **Priority:** P1 · **Depends on:** LC-32
+
+As the PDF export (LC-34), I need the full-resolution data of a grid layer, so the exported map shows the source pixels instead of 200 m cells.
+
+- [ ] `docs/LAYER_FORMAT.md` Section 9 defines `rasters/<layer_id>.tif`: one uint8 band, a class code per pixel, the grid's CRS, the source's resolution, and its SHA-256 in the manifest
+- [ ] Each pixel class names a legend entry, so the PDF takes its colour from the legend and computes nothing
+- [ ] `write_dataset` checks the header and pixels. `load_dataset` checks the file set, the checksum and the metadata
+- [ ] The API keeps serving cells and doesn't serve the raster. LC-34 decides how the export reads it
+- [ ] Producing the rasters is part of the layers' own work: land use in #88, the Sentinel-1 flood map in #86
 
 ### M6: Release freeze (Dec 10)
 
@@ -1463,6 +1479,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
 | D-15 | Frontend components and design | shadcn/ui on Tailwind CSS and Radix UI, following the December 2 Claude Design design (Section 10.5) ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Raul | Dec 2 | **Decided** |
 | D-16 | Sign-in | The demo runs with sign-in on. Accounts in SQLite on a volume, with a password (salted bcrypt hash) or Google. Creating an account needs a single-use invite code derived from a seed in `.env` that the team shares, for Google too (Section 12.8). Changed December 3 from a Google allowlist with no user database | Raul | Dec 3 | **Decided** |
+| D-17 | Earth Engine for the team Sentinel-1 flood map | Alex processed `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)) in the Earth Engine code editor on a free, non-commercial account (Alex's answer, December 4). The Sentinel-1 data is Copernicus data, free and open for any use; only the processing platform has the non-commercial terms. Accepted for the demo, which sells nothing. The October 2016 attempt in [#86](https://github.com/AlexFar10/LandCheck/issues/86) may use the same account. The context DEM `datasets/pilot-pechea/context/pechea_dem_relief.tif` (Copernicus DEM GLO-30, used by `flood_context.py`) was also exported from Earth Engine, in Step 4 of `docs/GUIDE_DOWNLOAD_PECHEA_DATA.md`. Before any commercial use, such as a pilot with an insurer, reprocess the flood layer with the same scenes and thresholds on CDSE openEO, as #81 did for land use, and take the DEM from EOCube `copernicus-dem-30` (Section 7), or get a commercial Earth Engine licence | Alex | Dec 4 | **Decided** for the demo. Reprocessing open, after the demo |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 

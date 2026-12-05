@@ -22,8 +22,10 @@ If this document and the code disagree, the code is what runs. Fix whichever is 
 datasets/<dataset_id>/<dataset_version>/
 ├── manifest.json        dataset and layer metadata, provenance, checksums
 ├── coverage.geojson     one feature per layer: where that layer's source looked
-└── layers/
-    └── <layer_id>.geojson   one FeatureCollection of zones per layer
+├── layers/
+│   └── <layer_id>.geojson   one FeatureCollection of zones per layer
+└── rasters/                 optional
+    └── <layer_id>.tif       full-resolution class raster of a grid layer (Section 9)
 ```
 
 A layer may add a per-cell table that the zone schema cannot hold, as `cells/<layer_id>.csv`, with its SHA-256 under `provenance` (`cells_file`, `cells_file_sha256`). The API does not read it.
@@ -68,6 +70,7 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 | Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers. Served by `GET /api/v1/layers`, so the map can draw grid cells without outlines |
 | Integrity | `feature_count` | int | Checked against the file |
 | | `output_sha256` | hex SHA-256 | Of `layers/<layer_id>.geojson`, checked on load |
+| | `raster` | object or null | The layer's full-resolution raster, grid layers only (Section 9). Not served |
 | Provenance (PRD 7.4, not served) | `acquired_at_as_published` | string or null | Acquisition time as the source publishes it |
 | | `source_package`, `source_package_sha256` | string or null | The pinned download |
 | | `source_layer` | string or null | For example `observedEventA` |
@@ -205,7 +208,43 @@ The module owners confirm these. Thresholds go in `config/thresholds.yaml`, and 
 - a layer file's feature count differs from `feature_count`;
 - a zone breaks a rule in Section 3;
 - a grid layer names an unknown grid, or a zone's ID is not `{layer_id}-{cell_id}` for a valid cell in the extent, or its geometry is not that cell's polygon.
+- `rasters/` doesn't hold exactly one `<layer_id>.tif` per layer with a `raster` entry, a raster doesn't match its SHA-256 or isn't a TIFF, or its entry breaks a rule in Section 9.
 
 Grid zones are checked in bulk: every cell's polygon is computed in one projection call and compared vertex by vertex, in order, within 1e-6 degrees. A grid zone's geometry must therefore be a `Polygon` with one ring of five numeric `(lon, lat)` points, counter-clockwise like the grid writes it. Each distinct set of zone properties in a layer is validated once and shared (issue #82).
 
 The same rules run in CI through `tests/test_dataset.py` on synthetic data, and through `tests/test_api.py` on the bundled sample fixture.
+
+## 9. Full-resolution rasters
+
+A grid layer's cells are what the app shows and what the evidence quotes. A grid layer may also carry its source at full resolution, for the map in the PDF export (PRD LC-34, LC-37). CEMS and other source polygon layers are already at full resolution, so they never have a raster.
+
+**The file:** `rasters/<layer_id>.tif`, a GeoTIFF with:
+
+- one `uint8` band, nodata `0`;
+- the layer grid's CRS (`EPSG:32635` for `galati-utm35n-200m-v1`), so pixels and cells line up;
+- the source's own pixel size, finer than the cell: 20 m for summer NDVI, 10 m for the Sentinel-1 water mask. No resampling to a finer size (it adds no information);
+- no rotation, and inside the grid extent;
+- a class code per pixel. A raster never stores a measurement to be coloured: map colours name classes, never values.
+
+Use DEFLATE compression. A Cloud-Optimized GeoTIFF is welcome but not required.
+
+**The manifest entry**, `raster` on the layer:
+
+```json
+"raster": {
+  "sha256": "<SHA-256 of rasters/<layer_id>.tif>",
+  "crs": "EPSG:32635",
+  "resolution_m": 20,
+  "method": "Summer NDVI per 20 m pixel, classed with the cell thresholds, thresholds 0.4",
+  "classes": [
+    {"value": 1, "label": "Little or no green vegetation in summer", "legend_label": "Little or no green vegetation in summer"},
+    {"value": 3, "label": "Dense green vegetation in summer", "legend_label": "Dense green vegetation in summer"}
+  ]
+}
+```
+
+- `classes` lists each pixel value from 1 to 255 once. `label` is what a pixel shows, for the PDF legend. `legend_label` names an entry of the layer's `legend`, and the pixel takes that entry's colour, so a raster adds no colours.
+- `method` says how a pixel got its class, with the thresholds' config version where they apply. The classes come from the same method as the cells. A pixel class is never a risk class (AGENTS.md rule 3).
+- The raster is computed by the ingest that builds the layer, never on request (AGENTS.md rule 8).
+
+**Who checks what:** `write_dataset` takes the bytes as `LayerFiles.raster`. It checks the header and pixels with rasterio (`landcheck/rasters.py`) and writes the SHA-256. `load_dataset` runs without rasterio, so it checks the file set, the checksum, the TIFF signature and the manifest entry (Section 8). `merge_datasets` copies a layer's raster with its entry, and the writer checks it again. The API doesn't serve rasters: zone queries and `/api/v1/layers` stay on cells. How the PDF export reads a raster is decided in #71.

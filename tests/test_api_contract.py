@@ -68,12 +68,12 @@ LAYER_FIELDS = {
     "dataset_version",
     "sample",
     "tiles",
+    "grid_id",
     "raster",
 }
 # Manifest fields that are integrity or provenance records and must not be served.
 UNSERVED_LAYER_FIELDS = {
     "layer_id",
-    "grid_id",
     "output_sha256",
     "acquired_at_as_published",
     "source_package",
@@ -367,7 +367,9 @@ def test_layer_field_types(layers):
         assert all(isinstance(item, str) and item for item in layer["limitations"])
         assert isinstance(layer["legend"], list)
         for entry in layer["legend"]:
-            assert set(entry) == {"label", "color"}
+            # coverage_status is optional: docs/LAYER_FORMAT.md, "Legend".
+            assert set(entry) in ({"label", "color"}, {"label", "color", "coverage_status"})
+            assert entry.get("coverage_status", "observed") in ("observed", "not_observed")
             assert_non_empty_str(entry["label"])
             assert_non_empty_str(entry["color"])
         assert isinstance(layer["feature_count"], int) and layer["feature_count"] >= 0
@@ -375,11 +377,20 @@ def test_layer_field_types(layers):
         assert_non_empty_str(layer["method_version"])
         assert_non_empty_str(layer["dataset_version"])
         assert isinstance(layer["sample"], bool)
+        assert layer["grid_id"] is None or isinstance(layer["grid_id"], str)
         raster = layer["raster"]
         if raster is not None:  # PRD 12.10
             assert set(raster) == {"url", "resolution_m"}
             assert raster["url"] == f"/api/v1/layers/{layer['id']}/raster.png"
             assert raster["resolution_m"] > 0
+
+
+def test_layers_name_their_grid_and_polygon_layers_none(written_client):
+    """Grid layers serve their grid_id, so the map can draw their cells without outlines."""
+    layers = written_client.get("/api/v1/layers").json()["layers"]
+    served = {layer["id"]: layer["grid_id"] for layer in layers}
+    grid_id = load_grid().grid_id
+    assert served == {POLYGON_LAYER: None, DETECTION_LAYER: grid_id, MEASUREMENT_LAYER: grid_id}
 
 
 def test_layer_ids_are_unique(layers):

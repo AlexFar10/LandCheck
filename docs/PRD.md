@@ -788,6 +788,7 @@ Additional properties: `layer_id` and `dataset_version`.
         "minzoom": 8,
         "maxzoom": 14
       },
+      "grid_id": null,
       "raster": null
     }
   ]
@@ -797,6 +798,8 @@ Additional properties: `layer_id` and `dataset_version`.
 A legend entry names a source class, matched against the zone's `classification`. An entry can also carry `coverage_status` (`observed` or `not_observed`) to colour zones that have no class, as the cells of a detection grid layer such as the Sentinel-1 flood map do. The field is served only on the entries that have it. `docs/LAYER_FORMAT.md` ("Legend") has the rules. Built in #76, not yet in `dev`.
 
 `tiles` says where the map gets the layer's vector tiles (12.9).
+
+`grid_id` names the analysis grid when the layer's zones are its cells (`docs/LAYER_FORMAT.md` Section 6), and is null for layers that keep the source polygons, such as CEMS. The map draws grid cells as a fill without an outline per cell, because at the start zoom 200 m cells would be covered in lines. Only the selected cell gets an outline. Polygon layers keep their outlines. Built in #76.
 
 `raster` is `null` unless the layer carries a full-resolution raster (`docs/LAYER_FORMAT.md` Section 9). Then it is `{"url": "/api/v1/layers/<id>/raster.png", "resolution_m": 10}`: where the PDF export gets the image (12.10) and the source pixel size it states under the map. CEMS layers are polygons at full resolution and always have `null`.
 

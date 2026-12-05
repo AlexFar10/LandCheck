@@ -10,9 +10,12 @@ export interface Health {
   sample: boolean | null
 }
 
+/** docs/LAYER_FORMAT.md, "Legend". Without coverage_status, an entry names a source class.
+ * With it, it colours the zones that have no classification and that status. */
 export interface LegendEntry {
   label: string
   color: string
+  coverage_status?: 'observed' | 'not_observed'
 }
 
 /** Where the PDF map gets a grid layer's full-resolution image (PRD 12.10). */
@@ -50,6 +53,8 @@ export interface Layer {
   dataset_version: string
   sample: boolean
   tiles: TileSource
+  /** The analysis grid the zones are cells of. Null for layers that keep the source polygons. */
+  grid_id: string | null
   /** null: draw the layer's cells. Optional so older fixtures need no change. */
   raster?: RasterSource | null
 }

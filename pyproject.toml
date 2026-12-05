@@ -8,13 +8,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2"]
+# opentelemetry-api 1.46.0 broke get_logger() for FastAPI; 1.46.1 fixed it (#92).
+api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2", "opentelemetry-api!=1.46.0"]
 flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]
 landuse = ["lightgbm", "rasterio"]
 # dev includes api so that `pip install -e ".[dev]" && pytest` also runs the API tests.
-dev = ["landcheck[api]", "pytest", "httpx"]
+# mapbox-vector-tile decodes our tiles in the tests, independently of our encoder.
+dev = ["landcheck[api]", "pytest", "httpx", "mapbox-vector-tile"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

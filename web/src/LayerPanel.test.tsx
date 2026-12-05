@@ -30,6 +30,12 @@ const layer: Layer = {
   method_version: 'fixture-0',
   dataset_version: 'fixture-0',
   sample: true,
+  tiles: {
+    url: '/api/v1/tiles/sample_flood_history_v0/{z}/{x}/{y}.mvt',
+    source_layer: 'sample_flood_history_v0',
+    minzoom: 8,
+    maxzoom: 14,
+  },
 }
 
 // Toggle props for tests that are not about toggling.
@@ -84,6 +90,20 @@ describe('LayerPanel', () => {
     expect(screen.queryByText('Loading layers…')).not.toBeInTheDocument()
   })
 
+  it('says whether each layer is the CEMS reference or our own analysis', () => {
+    const cems = { ...layer, id: 'cems', title: 'CEMS', sample: false, method_version: 'cems-ingest-0.1' }
+    const ours = { ...layer, id: 'ours', title: 'Ours', sample: false, method_version: 'egms-cells-0.1' }
+    render(<LayerPanel health={null} layers={[cems, ours, layer]} error={null} {...noToggle} />)
+    const [cemsItem, oursItem, sampleItem] = screen.getAllByRole('listitem').filter((li) =>
+      li.querySelector('input[type="checkbox"]'),
+    )
+    expect(cemsItem).toHaveTextContent('CEMS reference')
+    expect(oursItem).toHaveTextContent('Land Check analysis')
+    // Sample data is labelled as sample, never as a result of either kind.
+    expect(sampleItem).toHaveTextContent('Sample')
+    expect(sampleItem).not.toHaveTextContent(/CEMS reference|Land Check analysis/)
+  })
+
   it('toggles a layer with its checkbox', () => {
     const onToggle = vi.fn()
     render(
@@ -99,5 +119,45 @@ describe('LayerPanel', () => {
     expect(checkbox).toBeChecked()
     fireEvent.click(checkbox)
     expect(onToggle).toHaveBeenCalledWith(layer.id, false)
+  })
+
+  it('says when a visible layer is still loading its map data', () => {
+    const { rerender } = render(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        loading={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
+    )
+    expect(screen.getByText('Loading map data…')).toBeInTheDocument()
+
+    // Not for a hidden layer, and never alongside a failure.
+    rerender(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{}}
+        loading={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
+    )
+    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
+    rerender(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        loading={{ [layer.id]: true }}
+        failed={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
+    )
+    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
+    expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
   })
 })

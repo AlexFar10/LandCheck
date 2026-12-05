@@ -1,4 +1,5 @@
 import { displayValue } from './format'
+import { isCemsReference } from './legendStyle'
 import type { Health, Layer } from './types'
 
 interface Props {
@@ -7,10 +8,20 @@ interface Props {
   error: string | null
   visible: Record<string, boolean>
   failed?: Record<string, boolean>
+  /** Visible layers whose map tiles are still arriving. */
+  loading?: Record<string, boolean>
   onToggle: (layerId: string, show: boolean) => void
 }
 
-export function LayerPanel({ health, layers, error, visible, failed = {}, onToggle }: Props) {
+export function LayerPanel({
+  health,
+  layers,
+  error,
+  visible,
+  failed = {},
+  loading = {},
+  onToggle,
+}: Props) {
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
   return (
     <aside className="panel layers-panel">
@@ -51,7 +62,19 @@ export function LayerPanel({ health, layers, error, visible, failed = {}, onTogg
                 />
                 <strong>{layer.title}</strong>
               </label>
-              {layer.sample && <span className="badge">Sample</span>}
+              {layer.sample ? (
+                <span className="badge">Sample</span>
+              ) : (
+                <span className="tag">
+                  {isCemsReference(layer) ? 'CEMS reference' : 'Land Check analysis'}
+                </span>
+              )}
+              {visible[layer.id] && loading[layer.id] && !failed[layer.id] && (
+                <p className="layer-loading" role="status">
+                  <span className="spinner" aria-hidden="true" />
+                  Loading map data…
+                </p>
+              )}
               {failed[layer.id] && (
                 <p className="error" role="alert">
                   This layer could not be loaded.

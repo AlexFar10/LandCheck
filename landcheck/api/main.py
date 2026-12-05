@@ -7,19 +7,23 @@ Prod: python -m landcheck.api   (binds 0.0.0.0:${PORT:-3000})
 import logging
 import math
 import os
+import re
 import subprocess
 from importlib.metadata import version as package_version
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
-from landcheck.api.models import Health, Layer, LayersResponse
+from landcheck.api.models import Health, Layer, LayersResponse, TileSource
+from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +42,16 @@ SERVED_LAYER_FIELDS = {
     "legend",
 }
 WEB_DIST = REPO_ROOT / "web" / "dist"
+# Responses from 1 KB up are gzipped when the client accepts it. Level 4 shrinks one land use
+# layer (10.7 MB of JSON) to 0.49 MB in about 60 ms; level 9 saves 0.04 MB more and takes twice
+# as long (issue #82).
+GZIP_MINIMUM_BYTES = 1000
+GZIP_LEVEL = 4
+TILE_URL = "/api/v1/tiles/{layer_id}/{{z}}/{{x}}/{{y}}.mvt"
+TILE_MEDIA_TYPE = "application/vnd.mapbox-vector-tile"
+# Tiles change only with a new deployment, which a browser picks up within this time.
+TILE_CACHE_CONTROL = "private, max-age=300"
+_TILE_NUMBER = re.compile(r"[0-9]{1,8}")
 
 
 def git_commit() -> str:
@@ -90,11 +104,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if dataset.manifest.sample:
             log.warning("Serving SAMPLE fixture data from %s. Not real results.", dataset_dir)
 
+    tiles = TileCache()
     commit = git_commit()
     app_version = package_version("landcheck")
 
     app = FastAPI(title="Land Check API", version=app_version)
     install_error_handlers(app)
+    app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -146,6 +162,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     method_version=manifest.method_version_of(layer.meta),
                     dataset_version=manifest.dataset_version,
                     sample=manifest.sample,
+                    tiles=TileSource(
+                        url=TILE_URL.format(layer_id=quote(layer.meta.layer_id, safe="")),
+                        source_layer=layer.meta.layer_id,
+                        minzoom=MIN_ZOOM,
+                        maxzoom=MAX_ZOOM,
+                    ),
                 )
                 for layer in data.layers.values()
             ]
@@ -155,13 +177,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def zones(
         bbox: Annotated[str | None, Query(description="west,south,east,north in WGS84")] = None,
         layer: Annotated[str | None, Query(description="Optional layer ID")] = None,
-    ) -> dict[str, Any]:
+    ) -> Response:
         data = require_dataset()
         bounds = parse_bbox(bbox)
         if layer is not None and layer not in data.layers:
             raise ApiError(404, "LAYER_NOT_FOUND", "Unknown layer ID.", {"layer": layer[:200]})
         layer_ids = [layer] if layer is not None else list(data.layers)
-        return data.query_zones(bounds, layer_ids)
+        # Written from the stored feature JSON, without building Python objects per zone.
+        return Response(data.query_zones_json(bounds, layer_ids), media_type="application/json")
 
     @app.get("/api/v1/zones/{zone_id}")
     def zone(zone_id: str) -> dict[str, Any]:
@@ -176,6 +199,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "limitations": layer.meta.limitations,
                 "attribution": layer.meta.attribution,
             }
+        )
+
+    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt")
+    def tile(layer_id: str, z: str, x: str, y: str) -> Response:
+        data = require_dataset()
+        layer = data.layers.get(layer_id)
+        if layer is None:
+            raise ApiError(404, "LAYER_NOT_FOUND", "Unknown layer ID.", {"layer": layer_id[:200]})
+        details = {"z": z[:20], "x": x[:20], "y": y[:20]}
+        if not all(_TILE_NUMBER.fullmatch(v) for v in (z, x, y)):
+            raise ApiError(400, "INVALID_TILE", "z, x and y must be whole numbers.", details)
+        try:
+            check_tile(int(z), int(x), int(y))
+        except TileError as exc:
+            raise ApiError(400, "INVALID_TILE", f"{exc}.", details) from None
+        body = tiles.get(layer, int(z), int(x), int(y))
+        return Response(
+            body, media_type=TILE_MEDIA_TYPE, headers={"Cache-Control": TILE_CACHE_CONTROL}
         )
 
     if WEB_DIST.is_dir():

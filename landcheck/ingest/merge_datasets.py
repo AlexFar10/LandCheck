@@ -1,0 +1,139 @@
+"""Merge published datasets into one new dataset version. Issue #65.
+
+The API serves exactly one dataset folder (LANDCHECK_DATASET_DIR). Each ingest writes its own
+dataset, so this command copies their layers into a new version that the container can serve,
+for example the CEMS flood layers from pilot-pechea/v1 plus the EGMS ground layer:
+
+    python -m landcheck.ingest.merge_datasets \
+        --input datasets/pilot-pechea/v1 datasets/galati-ground/v1 \
+        --out datasets/pilot-pechea/v2
+
+Every input is loaded with the API loader first, so a broken input stops the run. Layer
+metadata, coverage and features are copied unchanged, except that each zone gets the new
+dataset_version and each layer keeps its own method_version, which was implied by its old
+manifest. Each layer's provenance records the dataset it was copied from, with that manifest's
+SHA-256. Side files in cells/ are copied as they are. The output must not exist yet: published
+versions are immutable.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from landcheck.api.dataset import load_dataset
+from landcheck.dataset_files import DatasetWriteError, LayerFiles, write_dataset
+from landcheck.ingest.egms_cells import git_commit
+
+COMPUTED = ("feature_count", "output_sha256")
+
+
+class MergeError(ValueError):
+    """The inputs cannot be merged into one dataset."""
+
+
+def _read(path: Path) -> Any:
+    return json.loads(path.read_bytes().decode("utf-8"))
+
+
+def _layers(root: Path, new_version: str) -> list[LayerFiles]:
+    load_dataset(root)  # raises if the input is not a valid dataset
+    manifest_bytes = (root / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
+    coverage = {
+        f["properties"]["layer_id"]: f["geometry"]
+        for f in _read(root / "coverage.geojson")["features"]
+    }
+    source = {
+        "dataset_id": manifest["dataset_id"],
+        "dataset_version": manifest["dataset_version"],
+        "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+    }
+    out = []
+    for entry in manifest["layers"]:
+        layer_id = entry["layer_id"]
+        meta = {k: v for k, v in entry.items() if k not in COMPUTED}
+        meta["method_version"] = entry.get("method_version") or manifest["method_version"]
+        meta["provenance"] = {**(entry.get("provenance") or {}), "copied_from": source}
+        features = _read(root / "layers" / f"{layer_id}.geojson")["features"]
+        for feature in features:
+            feature["properties"]["dataset_version"] = new_version
+        out.append(LayerFiles(meta=meta, coverage=coverage[layer_id], features=features))
+    return out
+
+
+def merge(
+    inputs: list[Path],
+    out: Path,
+    *,
+    created_at: datetime | None = None,
+    code_commit: str | None = None,
+) -> list[str]:
+    """Write the merged dataset to out and return its layer ids."""
+    if len(inputs) < 2:
+        raise MergeError("give at least two input datasets")
+    if out.exists():
+        raise MergeError(f"{out} already exists. Write a new dataset version instead.")
+    manifests = [_read(root / "manifest.json") for root in inputs]
+    if any(m["sample"] for m in manifests):
+        raise MergeError("sample datasets cannot be merged into a real one")
+    crs = {m["pilot_crs_metric"] for m in manifests}
+    if len(crs) != 1:
+        raise MergeError(f"inputs use different metric CRSs: {sorted(crs)}")
+
+    layers = [layer for root in inputs for layer in _layers(root, out.name)]
+    ids = [layer.meta["layer_id"] for layer in layers]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes:
+        raise MergeError(f"layer ids appear in more than one input: {dupes}")
+    sidecars = [p for root in inputs for p in sorted((root / "cells").glob("*"))]
+    names = [p.name for p in sidecars]
+    if len(set(names)) != len(names):
+        raise MergeError("two inputs have a cells/ file with the same name")
+
+    manifest = {
+        "dataset_id": out.parent.name,
+        "dataset_version": out.name,
+        "method_version": manifests[0]["method_version"],
+        "sample": False,
+        "created_at": (created_at or datetime.now(timezone.utc)).isoformat(timespec="seconds"),
+        "code_commit": code_commit or git_commit(),
+        "pilot_crs_metric": crs.pop(),
+    }
+    try:
+        write_dataset(out, manifest, layers)
+        for path in sidecars:
+            (out / "cells").mkdir(exist_ok=True)
+            shutil.copyfile(path, out / "cells" / path.name)
+        load_dataset(out)  # the API must accept what we wrote
+    except Exception:
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+    return ids
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--input", nargs="+", type=Path, required=True, help="dataset folders")
+    p.add_argument("--out", type=Path, required=True, help="new folder, e.g. datasets/x/v2")
+    p.add_argument("--code-commit", help="override the git commit recorded in the manifest")
+    args = p.parse_args(argv)
+    try:
+        ids = merge(args.input, args.out, code_commit=args.code_commit)
+    except (MergeError, DatasetWriteError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"wrote {args.out} with {len(ids)} layers:")
+    for layer_id in ids:
+        print(f"  {layer_id}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,27 +1,33 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import type { Zone } from './types'
+import type { Layer } from './types'
 
-// MapLibre needs WebGL, which jsdom lacks. This stand-in shows one button per zone
-// of every visible layer, so a test can see which zones reach the map and click them.
+const { zoneId } = vi.hoisted(() => ({ zoneId: 'flood_emsr758_aoi03_del_v1-0048cef5196b' }))
+
+// MapLibre needs WebGL, which jsdom lacks. This stand-in lists the tile URL of every visible
+// layer, as the real map would request it, and offers to click the real zone in that layer.
 vi.mock('./MapView', () => ({
   MapView: ({
-    zones,
+    layers,
     visible,
     onSelect,
   }: {
-    zones: Record<string, Zone[]>
+    layers: Layer[]
     visible: Record<string, boolean>
-    onSelect: (zoneId: string | null) => void
+    onSelect: (zoneId: string, layerId: string) => void
   }) => (
     <div data-testid="map">
-      {Object.entries(zones)
-        .filter(([layerId]) => visible[layerId])
-        .flatMap(([, layerZones]) => layerZones)
-        .map((zone) => (
-          <button key={String(zone.id)} type="button" onClick={() => onSelect(String(zone.id))}>
-            {`Select ${zone.id}`}
+      {layers
+        .filter((layer) => visible[layer.id])
+        .map((layer) => (
+          <button
+            key={layer.id}
+            type="button"
+            data-tiles={layer.tiles.url}
+            onClick={() => onSelect(zoneId, layer.tiles.source_layer)}
+          >
+            {`Select ${zoneId}`}
           </button>
         ))}
     </div>
@@ -64,9 +70,13 @@ const realLayer = {
   method_version: 'cems-ingest-0.1',
   dataset_version: 'v1',
   sample: false,
+  tiles: {
+    url: '/api/v1/tiles/flood_emsr758_aoi03_del_v1/{z}/{x}/{y}.mvt',
+    source_layer: 'flood_emsr758_aoi03_del_v1',
+    minzoom: 8,
+    maxzoom: 14,
+  },
 }
-
-const zoneId = 'flood_emsr758_aoi03_del_v1-0048cef5196b'
 
 const zoneProperties = {
   layer_id: realLayer.id,
@@ -138,20 +148,19 @@ describe('first real flood layer (#32)', () => {
     serveRealData()
     render(<App />)
 
-    expect(await screen.findByText(realLayer.title)).toBeInTheDocument()
+    expect(await screen.findByRole('checkbox', { name: realLayer.title })).toBeInTheDocument()
     expect(screen.queryByText(/SAMPLE DATA/)).not.toBeInTheDocument()
     expect(screen.queryByText('Sample')).not.toBeInTheDocument()
   })
 
-  it('asks for the zones inside the layer coverage around Pechea and draws them', async () => {
+  it('draws the layer from its vector tiles and downloads no zones up front', async () => {
     const fetchMock = serveRealData()
     render(<App />)
 
-    expect(await screen.findByRole('button', { name: `Select ${zoneId}` })).toBeInTheDocument()
-    const zonesUrl = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/api/v1/zones?'))
-    const params = new URL(zonesUrl!, 'http://localhost').searchParams
-    expect(params.get('layer')).toBe(realLayer.id)
-    expect(params.get('bbox')).toBe('27.615888,45.460724,27.867043,45.738409')
+    const zone = await screen.findByRole('button', { name: `Select ${zoneId}` })
+    expect(zone).toHaveAttribute('data-tiles', realLayer.tiles.url)
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.some((url) => url.includes('/api/v1/zones'))).toBe(false)
   })
 
   it('shows the real source and date when a polygon is clicked', async () => {
@@ -183,8 +192,8 @@ describe('screen values come only from the API (#33)', () => {
     serveRealData()
     render(<App />)
 
-    const title = await screen.findByText(realLayer.title)
-    const item = title.closest('li')!
+    const checkbox = await screen.findByRole('checkbox', { name: realLayer.title })
+    const item = checkbox.closest('li')!
     expect(within(item).getByText(realLayer.observation_date)).toBeInTheDocument()
     expect(within(item).getByText(realLayer.sensor)).toBeInTheDocument()
     expect(within(item).getByText(String(realLayer.feature_count))).toBeInTheDocument()

@@ -22,7 +22,8 @@ from fastapi.staticfiles import StaticFiles
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
-from landcheck.api.models import Health, Layer, LayersResponse, TileSource
+from landcheck.api.models import Health, Layer, LayersResponse, RasterSource, TileSource
+from landcheck.api.raster_render import RasterRenderer, RenderError
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
 
 log = logging.getLogger(__name__)
@@ -53,6 +54,12 @@ TILE_MEDIA_TYPE = "application/vnd.mapbox-vector-tile"
 # Tiles change only with a new deployment, which a browser picks up within this time.
 TILE_CACHE_CONTROL = "private, max-age=300"
 _TILE_NUMBER = re.compile(r"[0-9]{1,8}")
+RASTER_URL = "/api/v1/layers/{layer_id}/raster.png"
+RASTER_TILE_URL = "/api/v1/tiles/{layer_id}/{{z}}/{{x}}/{{y}}.png"
+# A raster image changes only with a new deployment, like a tile.
+RASTER_CACHE_CONTROL = TILE_CACHE_CONTROL
+_SIZE = re.compile(r"[0-9]{1,5}")
+_RENDER_STATUS = {"LAYER_NOT_FOUND": 404, "NO_RASTER": 404}
 
 
 def git_commit() -> str:
@@ -106,6 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.warning("Serving SAMPLE fixture data from %s. Not real results.", dataset_dir)
 
     tiles = TileCache()
+    rasters = RasterRenderer(dataset_dir, dataset) if dataset is not None else None
     commit = git_commit()
     app_version = package_version("landcheck")
 
@@ -169,6 +177,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         minzoom=MIN_ZOOM,
                         maxzoom=MAX_ZOOM,
                     ),
+                    raster=(
+                        RasterSource(
+                            url=RASTER_URL.format(layer_id=quote(layer.meta.layer_id, safe="")),
+                            resolution_m=layer.meta.raster.resolution_m,
+                            tiles=RASTER_TILE_URL.format(
+                                layer_id=quote(layer.meta.layer_id, safe="")
+                            ),
+                        )
+                        if layer.meta.raster is not None
+                        else None
+                    ),
                 )
                 for layer in data.layers.values()
             ]
@@ -218,6 +237,61 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         body = tiles.get(layer, int(z), int(x), int(y))
         return Response(
             body, media_type=TILE_MEDIA_TYPE, headers={"Cache-Control": TILE_CACHE_CONTROL}
+        )
+
+    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png")
+    def raster_tile(layer_id: str, z: str, x: str, y: str) -> Response:
+        """One Web Mercator tile of the layer's raster, for the live map (PRD 12.11)."""
+        require_dataset()
+        assert rasters is not None  # set whenever the dataset loaded
+        details = {"z": z[:20], "x": x[:20], "y": y[:20]}
+        if layer_id not in rasters.dataset.layers:
+            raise ApiError(404, "LAYER_NOT_FOUND", "Unknown layer ID.", {"layer": layer_id[:200]})
+        if not all(_TILE_NUMBER.fullmatch(v) for v in (z, x, y)):
+            raise ApiError(400, "INVALID_TILE", "z, x and y must be whole numbers.", details)
+        try:
+            check_tile(int(z), int(x), int(y))
+        except TileError as exc:
+            raise ApiError(400, "INVALID_TILE", f"{exc}.", details) from None
+        try:
+            body = rasters.tile(layer_id, int(z), int(x), int(y))
+        except RenderError as exc:
+            status = _RENDER_STATUS.get(exc.code, 400)
+            raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
+        return Response(
+            body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
+        )
+
+    @app.get("/api/v1/layers/{layer_id}/raster.png")
+    def raster(
+        layer_id: str,
+        bbox: str | None = None,
+        width: str | None = None,
+        height: str | None = None,
+        opacity: str | None = None,
+    ) -> Response:
+        """The layer's full-resolution raster over bbox, for the PDF map (PRD 12.10)."""
+        require_dataset()
+        assert rasters is not None  # set whenever the dataset loaded
+        bounds = parse_bbox(bbox)
+        details = {"width": (width or "")[:20], "height": (height or "")[:20]}
+        if not (width and height and _SIZE.fullmatch(width) and _SIZE.fullmatch(height)):
+            raise ApiError(400, "INVALID_SIZE", "width and height must be whole numbers.", details)
+        alpha = 1.0
+        if opacity is not None:
+            try:
+                alpha = float(opacity)
+            except ValueError:
+                raise ApiError(
+                    400, "INVALID_OPACITY", "opacity must be a number.", {"opacity": opacity[:20]}
+                ) from None
+        try:
+            body = rasters.render(layer_id, bounds, int(width), int(height), alpha)
+        except RenderError as exc:
+            status = _RENDER_STATUS.get(exc.code, 400)
+            raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
+        return Response(
+            body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
         )
 
     if WEB_DIST.is_dir():

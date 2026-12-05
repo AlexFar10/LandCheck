@@ -101,9 +101,27 @@ function colorByClassOrStatus(entries: LegendEntry[], byStatus: LegendEntry[]): 
   ] as unknown as ExpressionSpecification
 }
 
+/** Whether the map draws the layer from its full-resolution raster instead of its cells. */
+export function drawsRaster(layer: Layer): boolean {
+  return isGridLayer(layer) && layer.raster != null
+}
+
+/** Opacity of a layer's raster tiles. The tiles draw not_observed classes at a third of it, so
+ * they match the cells (landcheck/api/raster_render.py, NOT_OBSERVED_ALPHA_SHARE). */
+export const RASTER_OPACITY = GRID_FILL_OPACITY
+
+/** The legend's note for a layer drawn from its raster: the map shows its source pixels, and a
+ * click still selects the cell the evidence quotes. */
+export function rasterNote(layer: Layer): string | null {
+  if (!drawsRaster(layer) || !layer.raster) return null
+  return `Drawn from the ${layer.raster.resolution_m} m source pixels. A click selects the grid cell.`
+}
+
 /** Fill opacity of a layer's zones: faint where the source looked and found nothing, and a
- * little stronger for grid cells, which have no outline. */
-export function zoneOpacity(layer: Layer): ExpressionSpecification {
+ * little stronger for grid cells, which have no outline. A layer drawn from its raster keeps its
+ * cells invisible, so a click still selects the cell and the evidence quotes it. */
+export function zoneOpacity(layer: Layer): number | ExpressionSpecification {
+  if (drawsRaster(layer)) return 0
   return [
     'case',
     ['==', ['get', 'coverage_status'], 'not_observed'],

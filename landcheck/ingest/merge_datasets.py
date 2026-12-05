@@ -12,9 +12,19 @@ Every input is loaded with the API loader first, so a broken input stops the run
 metadata, coverage and features are copied unchanged, except that each zone gets the new
 dataset_version and each layer keeps its own method_version, which was implied by its old
 manifest. Each layer's provenance records the dataset it was copied from, with that manifest's
-SHA-256. Side files in cells/ are copied as they are, and so is each layer's full-resolution raster
-in rasters/ (docs/LAYER_FORMAT.md Section 9), which the writer checks again. The output must not
-exist yet: published versions are immutable.
+SHA-256. A layer that was itself copied keeps that earlier record inside the new one, so its
+lineage goes back to the dataset that built it. Side files in cells/ are copied as they are, and
+so is each layer's full-resolution raster in rasters/ (docs/LAYER_FORMAT.md Section 9), which the
+writer checks again. The output must not exist yet: published versions are immutable.
+
+`--replace LAYER_ID` takes a layer that several inputs have from the last of them, and leaves
+out the earlier copies with their cells/ side files. Use it when a later input has a newer
+version of the layer, for example the Sentinel-1 flood layer with its raster:
+
+    python -m landcheck.ingest.merge_datasets \
+        --input datasets/pilot-pechea/v2 datasets/pechea-s1-flood/v2 \
+        --replace flood_s1_pechea_20240914 \
+        --out datasets/pilot-pechea/v3
 """
 
 from __future__ import annotations
@@ -61,7 +71,13 @@ def _layers(root: Path, new_version: str) -> list[LayerFiles]:
         layer_id = entry["layer_id"]
         meta = {k: v for k, v in entry.items() if k not in COMPUTED}
         meta["method_version"] = entry.get("method_version") or manifest["method_version"]
-        meta["provenance"] = {**(entry.get("provenance") or {}), "copied_from": source}
+        provenance = entry.get("provenance") or {}
+        copied = (
+            {**source, "copied_from": provenance["copied_from"]}
+            if "copied_from" in provenance
+            else source
+        )
+        meta["provenance"] = {**provenance, "copied_from": copied}
         raster = None
         if "raster" in entry:
             # load_dataset checked the file against this checksum. The writer computes it again.
@@ -82,8 +98,11 @@ def merge(
     *,
     created_at: datetime | None = None,
     code_commit: str | None = None,
+    replace: list[str] | None = None,
 ) -> list[str]:
-    """Write the merged dataset to out and return its layer ids."""
+    """Write the merged dataset to out and return its layer ids. A layer in replace comes from
+    the last input that has it, and its earlier copies are left out with their cells/ files."""
+    replace = set(replace or [])
     if len(inputs) < 2:
         raise MergeError("give at least two input datasets")
     if out.exists():
@@ -95,12 +114,34 @@ def merge(
     if len(crs) != 1:
         raise MergeError(f"inputs use different metric CRSs: {sorted(crs)}")
 
-    layers = [layer for root in inputs for layer in _layers(root, out.name)]
+    per_input = [_layers(root, out.name) for root in inputs]
+    # For each replaced layer, the inputs whose copy is left out: all but the last that has it.
+    dropped: dict[str, set[int]] = {}
+    for layer_id in sorted(replace):
+        having = [
+            i for i, ls in enumerate(per_input) if any(x.meta["layer_id"] == layer_id for x in ls)
+        ]
+        if len(having) < 2:
+            raise MergeError(
+                f"{layer_id} is in {len(having)} input(s); --replace needs at least two"
+            )
+        dropped[layer_id] = set(having[:-1])
+    layers = [
+        layer
+        for i, ls in enumerate(per_input)
+        for layer in ls
+        if i not in dropped.get(layer.meta["layer_id"], ())
+    ]
     ids = [layer.meta["layer_id"] for layer in layers]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
         raise MergeError(f"layer ids appear in more than one input: {dupes}")
-    sidecars = [p for root in inputs for p in sorted((root / "cells").glob("*"))]
+    sidecars = [
+        p
+        for i, root in enumerate(inputs)
+        for p in sorted((root / "cells").glob("*"))
+        if i not in dropped.get(p.name.split(".", 1)[0], ())
+    ]
     names = [p.name for p in sidecars]
     if len(set(names)) != len(names):
         raise MergeError("two inputs have a cells/ file with the same name")
@@ -131,9 +172,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--input", nargs="+", type=Path, required=True, help="dataset folders")
     p.add_argument("--out", type=Path, required=True, help="new folder, e.g. datasets/x/v2")
     p.add_argument("--code-commit", help="override the git commit recorded in the manifest")
+    p.add_argument(
+        "--replace",
+        nargs="+",
+        default=[],
+        metavar="LAYER_ID",
+        help="layers to take from the last input that has them",
+    )
     args = p.parse_args(argv)
     try:
-        ids = merge(args.input, args.out, code_commit=args.code_commit)
+        ids = merge(args.input, args.out, code_commit=args.code_commit, replace=args.replace)
     except (MergeError, DatasetWriteError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

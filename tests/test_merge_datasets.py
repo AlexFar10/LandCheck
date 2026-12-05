@@ -48,7 +48,10 @@ def test_merge_keeps_every_layer_and_the_api_loads_it(ground, tmp_path):
         assert (copied["dataset_id"], copied["dataset_version"]) == ("pilot-pechea", "v1")
         assert len(copied["manifest_sha256"]) == 64
     ground_meta = merged.layers[GROUND].meta
-    assert merged.manifest.method_version_of(ground_meta) == load_dataset(ground).manifest.method_version
+    assert (
+        merged.manifest.method_version_of(ground_meta)
+        == load_dataset(ground).manifest.method_version
+    )
     assert all(z.properties.dataset_version == "v2" for z, _ in merged.zones.values())
     assert (out / "cells" / f"{GROUND}.csv").read_bytes() == (
         ground / "cells" / f"{GROUND}.csv"
@@ -75,6 +78,48 @@ def test_duplicate_layer_ids_are_refused(tmp_path):
     with pytest.raises(md.MergeError, match="more than one input"):
         md.merge([PILOT_V1, copy], tmp_path / "x" / "v2")
     assert not (tmp_path / "x" / "v2").exists()
+
+
+def test_a_replaced_layer_comes_from_the_last_input_that_has_it(ground, tmp_path):
+    # v2 has the ground layer and its cells/ file. A later input has a newer copy of it.
+    v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")
+    out = tmp_path / "datasets" / "pilot-pechea" / "v3"
+    ids = md.merge([v2, ground], out, created_at=WHEN, code_commit="test", replace=[GROUND])
+    assert ids == [*load_dataset(PILOT_V1).layers, GROUND]
+    copied = load_dataset(out).layers[GROUND].meta.provenance["copied_from"]
+    assert (copied["dataset_id"], copied["dataset_version"]) == ("galati-ground", "v1")
+    # One cells/ file, from the input the layer came from.
+    assert (out / "cells" / f"{GROUND}.csv").read_bytes() == (
+        ground / "cells" / f"{GROUND}.csv"
+    ).read_bytes()
+
+
+def test_without_replace_the_same_layer_twice_is_still_refused(ground, tmp_path):
+    v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")
+    with pytest.raises(md.MergeError, match="more than one input"):
+        md.merge([v2, ground], tmp_path / "x" / "v3")
+
+
+def test_replacing_a_layer_only_one_input_has_stops_the_run(ground, tmp_path):
+    with pytest.raises(md.MergeError, match="is in 1 input"):
+        md.merge([PILOT_V1, ground], tmp_path / "x" / "v2", replace=[GROUND])
+    with pytest.raises(md.MergeError, match="is in 0 input"):
+        md.merge([PILOT_V1, ground], tmp_path / "x" / "v2", replace=["nope"])
+    assert not (tmp_path / "x" / "v2").exists()
+
+
+def test_a_copied_layer_keeps_where_it_was_copied_from_before(ground, tmp_path):
+    v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")
+    out = tmp_path / "datasets" / "pilot-pechea" / "v3"
+    md.merge([v2, ground], out, created_at=WHEN, code_commit="test", replace=[GROUND])
+    copied = load_dataset(out).layers["flood_emsr758_aoi03_del_v1"].meta.provenance["copied_from"]
+    assert (copied["dataset_id"], copied["dataset_version"]) == ("pilot-pechea", "v2")
+    earlier = copied["copied_from"]
+    assert (earlier["dataset_id"], earlier["dataset_version"]) == ("pilot-pechea", "v1")
+    assert "copied_from" not in earlier
 
 
 def test_a_broken_input_stops_the_run(ground, tmp_path):
@@ -121,7 +166,9 @@ def test_pilot_v2_ground_layer_records_the_thresholds_it_was_built_with():
     # The ground layer was built with config/thresholds.yaml version "0.4" (#78). "0.3" names a
     # different file (#81), so the recorded version must stay "0.4" for traceability.
     manifest = json.loads(
-        (REPO_ROOT / "datasets" / "pilot-pechea" / "v2" / "manifest.json").read_text(encoding="utf-8")
+        (REPO_ROOT / "datasets" / "pilot-pechea" / "v2" / "manifest.json").read_text(
+            encoding="utf-8"
+        )
     )
     ground = next(layer for layer in manifest["layers"] if layer["layer_id"] == GROUND)
     assert ground["provenance"]["thresholds_version"] == "0.4"

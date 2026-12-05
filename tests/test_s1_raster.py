@@ -66,8 +66,14 @@ def test_the_new_version_has_the_raster_and_the_same_cells(source, tmp_path):
     assert "unvalidated" in meta.raster.method.lower()
     assert meta.provenance["raster_from_mask"]["mask_sha256"] == meta.provenance["mask_sha256"]
     assert meta.feature_count == v1.layers[LAYER].meta.feature_count
-    old = {k: (z.properties.coverage_status, z.properties.measurement) for k, (z, _) in v1.zones.items()}
-    new = {k: (z.properties.coverage_status, z.properties.measurement) for k, (z, _) in v2.zones.items()}
+    old = {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v1.zones.items()
+    }
+    new = {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v2.zones.items()
+    }
     assert new == old
     assert all(z.properties.dataset_version == "v2" for z, _ in v2.zones.values())
     raster = (out / "rasters" / f"{LAYER}.tif").read_bytes()
@@ -137,17 +143,25 @@ def test_committed_v2_keeps_v1_cells_and_adds_the_raster():
     assert new.provenance["raster_from_mask"]["mask_sha256"] == old.provenance["mask_sha256"]
     for field in ("title", "meaning", "limitations", "legend", "attribution", "observation_date"):
         assert getattr(new, field) == getattr(old, field)
-    assert {k: (z.properties.coverage_status, z.properties.measurement) for k, (z, _) in v2.zones.items()} == {
-        k: (z.properties.coverage_status, z.properties.measurement) for k, (z, _) in v1.zones.items()
+    assert {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v2.zones.items()
+    } == {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v1.zones.items()
     }
     data = pixels((V2 / "rasters" / f"{LAYER}.tif").read_bytes())
     pixel_ha = new.raster.resolution_m**2 / 10_000
-    assert round(int((data == s1_raster.WATER).sum()) * pixel_ha, 2) == old.provenance["mask_water_ha"]
+    assert (
+        round(int((data == s1_raster.WATER).sum()) * pixel_ha, 2) == old.provenance["mask_water_ha"]
+    )
     assert int((data == 0).sum()) == old.provenance["mask_nodata_pixels"]
 
 
 def test_committed_v2_raster_gives_the_published_cells():
     meta = json.loads((V2 / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
-    features = json.loads((V2 / "layers" / f"{LAYER}.geojson").read_text(encoding="utf-8"))["features"]
+    features = json.loads((V2 / "layers" / f"{LAYER}.geojson").read_text(encoding="utf-8"))[
+        "features"
+    ]
     raster = (V2 / "rasters" / f"{LAYER}.tif").read_bytes()
     assert s1_raster._cells_of(raster, meta["grid_id"]) == s1_raster._published_cells(features)

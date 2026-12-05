@@ -143,12 +143,15 @@ def build(
     mask_sha = hashlib.sha256(mask).hexdigest()
     layers = _layers(dataset, out.name)
     matches = [
-        layer for layer in layers if (layer.meta.get("provenance") or {}).get("mask_sha256") == mask_sha
+        layer
+        for layer in layers
+        if (layer.meta.get("provenance") or {}).get("mask_sha256") == mask_sha
     ]
     if len(matches) != 1:
         raise S1RasterError(
-            f"{Path(mask_path).name} (sha256 {mask_sha[:12]}…) is the mask of {len(matches)} layers "
-            "in the dataset, expected exactly one. Use the mask the layer was built from."
+            f"{Path(mask_path).name} (sha256 {mask_sha[:12]}…) is the mask of "
+            f"{len(matches)} layers in the dataset, expected exactly one. Use the mask the layer "
+            "was built from."
         )
     layer = matches[0]
     layer_id = layer.meta["layer_id"]
@@ -158,7 +161,9 @@ def build(
     raster = class_raster(mask)
     rebuilt, published = _cells_of(raster, layer.meta["grid_id"]), _published_cells(layer.features)
     if rebuilt != published:
-        differ = sorted(k for k in set(rebuilt) | set(published) if rebuilt.get(k) != published.get(k))
+        differ = sorted(
+            k for k in set(rebuilt) | set(published) if rebuilt.get(k) != published.get(k)
+        )
         raise S1RasterError(
             f"the raster gives other cells than {layer_id} publishes ({len(differ)} differ, "
             f"for example {differ[:3]})"

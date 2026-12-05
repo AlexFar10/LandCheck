@@ -20,6 +20,8 @@ venv/
 data/
 *.tif
 *.tiff
+# Full-resolution rasters of published layers are versioned data (docs/LAYER_FORMAT.md Section 9)
+!datasets/*/*/rasters/*.tif
 *.nc
 *.zarr
 

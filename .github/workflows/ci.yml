@@ -164,3 +164,63 @@ jobs:
               *) echo "::error::A required CI job did not pass."; exit 1 ;;
             esac
           done
+
+  # Moves main to the exact dev commit that passed here and on the VPS. Coolify runs the
+  # lint and tests while it builds staging, so staging reports a commit only if they passed.
+  # Fast-forward only. Set the repository variable PROMOTE_PAUSED to true
+  # to stop it, for example during the release freeze.
+  promote-main:
+    name: Promote dev to main
+    needs: ci-passed
+    if: >-
+      ${{ !cancelled()
+      && github.event_name == 'push'
+      && github.ref == 'refs/heads/dev'
+      && needs.ci-passed.result == 'success'
+      && vars.PROMOTE_PAUSED != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Wait for the VPS to build, test and start this commit
+        id: vps
+        env:
+          STAGING_HEALTH_URL: ${{ secrets.STAGING_HEALTH_URL }}
+        run: |
+          if [ -z "$STAGING_HEALTH_URL" ]; then
+            echo "::error::Set the STAGING_HEALTH_URL secret."
+            exit 1
+          fi
+          for _ in $(seq 1 "${ATTEMPTS:-120}"); do
+            if [ "$(git ls-remote origin refs/heads/dev | cut -f1)" != "$GITHUB_SHA" ]; then
+              echo "dev has a newer commit. Its own run will promote it."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            commit="$(curl -fsS -m 10 "$STAGING_HEALTH_URL" 2>/dev/null | jq -r '.git_commit // empty' 2>/dev/null || true)"
+            if [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "The VPS built, tested and started $GITHUB_SHA."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep "${WAIT:-15}"
+          done
+          echo "::error::Staging did not report $GITHUB_SHA. Check the Coolify staging deployment log."
+          exit 1
+      - name: Fast-forward main to the tested commit
+        if: steps.vps.outputs.ready == 'true'
+        run: |
+          git fetch origin main
+          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "main already contains $GITHUB_SHA."
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor FETCH_HEAD "$GITHUB_SHA"; then
+            echo "::error::main has commits that dev does not. Merge main into dev first."
+            exit 1
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/main"

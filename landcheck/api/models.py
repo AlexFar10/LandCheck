@@ -174,6 +174,15 @@ class Health(BaseModel):
     sample: bool | None
 
 
+class TileSource(BaseModel):
+    """Where the map gets a layer's vector tiles (PRD 12.9)."""
+
+    url: str  # template with {z}, {x} and {y}
+    source_layer: str
+    minzoom: int
+    maxzoom: int
+
+
 class Layer(BaseModel):
     """Section 12.4 layer object, plus sample."""
 
@@ -194,6 +203,7 @@ class Layer(BaseModel):
     method_version: str
     dataset_version: str
     sample: bool
+    tiles: TileSource
 
 
 class LayersResponse(BaseModel):

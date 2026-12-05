@@ -132,7 +132,10 @@ GET /health
 GET /api/v1/layers
 GET /api/v1/zones?bbox=west,south,east,north
 GET /api/v1/zones/{id}
+GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt
 ```
+
+The map draws zones from the vector tiles (PRD 12.9), which carry only `zone_id`, `coverage_status`, `classification` and `measurement`. The full evidence always comes from `/api/v1/zones/{id}`.
 
 Zone fields: `id`, `geometry`, `hazard_type`, `classification`, `measurement`, `unit`, `observation_date`, `source_name`, `source_url`, `coverage_status`, `method_version`. `classification`, `measurement` and `unit` are nullable. Render null as "Not available," never as `0`.
 

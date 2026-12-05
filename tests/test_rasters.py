@@ -143,7 +143,7 @@ def test_the_api_keeps_serving_cells_and_links_the_raster(root):
     client = TestClient(create_app(Settings(dataset_dir=root, cors_origins="")))
     [served] = client.get("/api/v1/layers").json()["layers"]
     # The cells stay the evidence. The raster is only drawn (test_raster_render.py).
-    assert set(served["raster"]) == {"url", "resolution_m"}
+    assert set(served["raster"]) == {"url", "resolution_m", "tiles"}
     params = {"layer": LAYER, "bbox": "27.70,45.50,27.90,45.70"}
     zones = client.get("/api/v1/zones", params=params).json()["features"]
     assert len(zones) == 2

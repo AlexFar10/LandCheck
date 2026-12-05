@@ -331,7 +331,9 @@ def test_large_tiles_are_gzipped(client, dataset):
         (f"/api/v1/tiles/{CELLS}/12/-1/0.mvt", 400, "INVALID_TILE"),
         (f"/api/v1/tiles/{CELLS}/12/a/0.mvt", 400, "INVALID_TILE"),
         (f"/api/v1/tiles/{CELLS}/12/1.5/0.mvt", 400, "INVALID_TILE"),
-        (f"/api/v1/tiles/{CELLS}/12/0/0.png", 404, "NOT_FOUND"),
+        # .png tiles exist for layers with a raster (PRD 12.11). This layer has none.
+        (f"/api/v1/tiles/{CELLS}/12/0/0.png", 404, "NO_RASTER"),
+        (f"/api/v1/tiles/{CELLS}/12/0/0.jpg", 404, "NOT_FOUND"),
     ],
 )
 def test_tile_errors_use_the_standard_object(client, path, status, code):

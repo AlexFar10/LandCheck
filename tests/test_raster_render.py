@@ -4,6 +4,7 @@ Images are decoded with GDAL's PNG driver, not with our encoder, and pixels are 
 the source raster by projecting each image pixel's centre back to the grid's CRS.
 """
 
+import math
 import time
 import warnings
 
@@ -120,6 +121,17 @@ def test_opacity_sets_the_alpha_of_classes_only(renderer):
     assert set(np.unique(image[..., 3])) == {0, 128}
 
 
+def test_a_class_for_not_observed_places_is_drawn_faintly(tmp_path):
+    files = layer(SOURCE)
+    files.meta["legend"] = [LEGEND[0], {**LEGEND[1], "coverage_status": "not_observed"}]
+    path = tmp_path / "r1"
+    write_dataset(path, MANIFEST, [files])
+    image = decode(RasterRenderer(path, load_dataset(path)).render(LAYER, BBOX, 300, 220))
+    want = expected_classes(BBOX, 300, 220)
+    assert (image[want == 1, 3] == 255).mean() > 0.99
+    assert (image[want == 2, 3] == 85).mean() > 0.99  # a third, as the map's 0.15 against 0.45
+
+
 def test_the_same_request_gives_the_same_bytes(renderer):
     assert renderer.render(LAYER, BBOX, 300, 220) == renderer.render(LAYER, BBOX, 300, 220)
 
@@ -158,6 +170,7 @@ def test_layers_say_where_the_raster_is(client):
     assert served["raster"] == {
         "url": f"/api/v1/layers/{LAYER}/raster.png",
         "resolution_m": 20.0,
+        "tiles": f"/api/v1/tiles/{LAYER}/{{z}}/{{x}}/{{y}}.png",
     }
 
 
@@ -253,3 +266,83 @@ def test_the_s1_flood_raster_draws_at_full_size_in_seconds():
     share_image = water.sum() / drawn.sum()
     share_source = (source == 1).sum() / (source != 0).sum()
     assert abs(share_image - share_source) < 0.002
+
+
+# Raster tiles for the live map (PRD 12.11).
+
+
+def tile_of(lon: float, lat: float, z: int) -> tuple[int, int]:
+    n = 2**z
+    x = int((lon + 180) / 360 * n)
+    y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+    return x, y
+
+
+def test_a_tile_is_the_image_of_its_own_bounds(renderer):
+    z = 14
+    x, y = tile_of((WEST + EAST) / 2, (SOUTH + NORTH) / 2, z)
+    bounds = raster_render.mercator_tile_bounds(z, x, y)
+    bbox = transform_bounds("EPSG:3857", "EPSG:4326", *bounds)
+    image = decode(renderer.tile(LAYER, z, x, y))
+    assert image.shape == (256, 256, 4)
+    want = expected_classes(bbox, 256, 256)
+    got = np.zeros(want.shape, dtype=np.uint8)
+    for value, color in COLORS.items():
+        got[(image[..., :3] == color).all(axis=-1) & (image[..., 3] == 255)] = value
+    assert (got == want).mean() > 0.995
+    assert {1, 2} <= set(np.unique(got))
+
+
+def test_neighbouring_tiles_meet_without_a_gap():
+    west, south, east, north = raster_render.mercator_tile_bounds(14, 9000, 5000)
+    right = raster_render.mercator_tile_bounds(14, 9001, 5000)
+    below = raster_render.mercator_tile_bounds(14, 9000, 5001)
+    assert right[0] == east and below[3] == south
+    assert math.isclose(east - west, north - south, rel_tol=1e-12)
+    assert raster_render.mercator_tile_bounds(0, 0, 0) == pytest.approx(
+        (-raster_render.MERCATOR_HALF, -raster_render.MERCATOR_HALF)
+        + (raster_render.MERCATOR_HALF, raster_render.MERCATOR_HALF)
+    )
+
+
+def test_a_tile_away_from_the_raster_is_transparent_and_cached(renderer):
+    x, y = tile_of(21.25, 45.75, 12)
+    body = renderer.tile(LAYER, 12, x, y)
+    assert (decode(body)[..., 3] == 0).all()
+    assert renderer.tile(LAYER, 12, x, y) is body
+
+
+def test_the_tile_route_serves_the_tile(client, renderer):
+    x, y = tile_of((WEST + EAST) / 2, (SOUTH + NORTH) / 2, 14)
+    response = client.get(f"/api/v1/tiles/{LAYER}/14/{x}/{y}.png")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["cache-control"] == "private, max-age=300"
+    assert response.content == renderer.tile(LAYER, 14, x, y)
+
+
+@pytest.mark.parametrize(
+    "path, status, code",
+    [
+        ("nope/14/1/1.png", 404, "LAYER_NOT_FOUND"),
+        (f"{LAYER}/7/1/1.png", 400, "INVALID_TILE"),
+        (f"{LAYER}/15/1/1.png", 400, "INVALID_TILE"),
+        (f"{LAYER}/14/16384/1.png", 400, "INVALID_TILE"),
+        (f"{LAYER}/14/a/1.png", 400, "INVALID_TILE"),
+    ],
+)
+def test_the_tile_route_refuses_bad_tiles(client, path, status, code):
+    response = client.get(f"/api/v1/tiles/{path}")
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+
+
+def test_a_layer_without_a_raster_has_no_raster_tiles(tmp_path):
+    path = tmp_path / "r1"
+    write_dataset(path, MANIFEST, [layer(None, raster_meta=None)])
+    client = TestClient(create_app(Settings(dataset_dir=path, cors_origins="")))
+    response = client.get(f"/api/v1/tiles/{LAYER}/14/9000/5000.png")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NO_RASTER"
+    # Its vector tiles still work.
+    assert client.get(f"/api/v1/tiles/{LAYER}/14/9000/5000.mvt").status_code == 200

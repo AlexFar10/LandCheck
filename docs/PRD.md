@@ -711,6 +711,7 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
 | `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` | One layer's zones as a Mapbox Vector Tile, for drawing the map (12.9) |
 | `GET` | `/api/v1/layers/{layer_id}/raster.png?bbox=W,S,E,N&width=&height=[&opacity=]` | A grid layer's full-resolution raster as an image, for the PDF map (12.10) |
+| `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png` | A grid layer's full-resolution raster as map tiles, for the live map (12.11) |
 
 Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 
@@ -801,7 +802,7 @@ A legend entry names a source class, matched against the zone's `classification`
 
 `grid_id` names the analysis grid when the layer's zones are its cells (`docs/LAYER_FORMAT.md` Section 6), and is null for layers that keep the source polygons, such as CEMS. The map draws grid cells as a fill without an outline per cell, because at the start zoom 200 m cells would be covered in lines. Only the selected cell gets an outline. Polygon layers keep their outlines. Built in #76.
 
-`raster` is `null` unless the layer carries a full-resolution raster (`docs/LAYER_FORMAT.md` Section 9). Then it is `{"url": "/api/v1/layers/<id>/raster.png", "resolution_m": 10}`: where the PDF export gets the image (12.10) and the source pixel size it states under the map. CEMS layers are polygons at full resolution and always have `null`.
+`raster` is `null` unless the layer carries a full-resolution raster (`docs/LAYER_FORMAT.md` Section 9). Then it is `{"url": "/api/v1/layers/<id>/raster.png", "resolution_m": 10, "tiles": "/api/v1/tiles/<id>/{z}/{x}/{y}.png"}`: where the PDF export gets the image (12.10), the source pixel size stated under the map, and the raster tiles the live map draws instead of the cells (12.11). CEMS layers are polygons at full resolution and always have `null`.
 
 ### 12.5 `GET /api/v1/zones`
 
@@ -935,6 +936,20 @@ The PDF map draws a grid layer from its full-resolution raster instead of its 20
 - **Built from:** the raster file loaded and checked at startup. A request only resamples it and never processes a scene (AGENTS.md rule 8). The same request always returns the same bytes, with `Cache-Control: private, max-age=300`.
 - **Speed:** measured on a development machine on December 5 with the Sentinel-1 flood raster (`pechea-s1-flood/v2`, 6.2 million 10 m pixels): 0.1 s at 1024 px, 0.25 s at 2048 px and 0.9 s at 4096 px.
 - **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER`, `INVALID_BBOX`, `INVALID_SIZE` and `INVALID_OPACITY` (12.7).
+
+### 12.11 `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.png`
+
+The live map draws a grid layer that has a raster from its source pixels instead of its 200 m cells (issue #98). Decided by Raul on December 5: the cells looked like graph paper with outlines (#76 removed those) and like large squares without them.
+
+- **Format:** 256 x 256 px RGBA PNG Web Mercator tiles, drawn by the same renderer as 12.10, with nearest-neighbour resampling. Each class takes its legend entry's colour. A class whose legend entry has `coverage_status: not_observed` gets a third of the alpha, as the map draws those cells faintly. Nodata and the area outside the raster are transparent.
+- **Zooms:** 8 to 14, as the vector tiles (12.9). Above 14 the map enlarges the zoom 14 tiles without smoothing.
+- **The map:**
+  - The raster tiles are drawn at the opacity of grid cells.
+  - The layer's cells stay on the map, invisible, so a click selects a cell. The evidence panel quotes the cell from 12.6 and the selected cell keeps its outline.
+  - The legend says the layer is drawn from its source pixels and a click selects the grid cell.
+  - Grid layers without a raster keep their cells.
+- **Built from:** the precomputed raster. Built tiles are kept in memory, with `Cache-Control: private, max-age=300`. A request never processes a scene.
+- **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER` and `INVALID_TILE` (12.7).
 
 ---
 

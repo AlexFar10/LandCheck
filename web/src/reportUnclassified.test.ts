@@ -33,6 +33,7 @@ function layer(id: string, labels: string[]): Layer {
     dataset_version: 'v2',
     sample: false,
     tiles: { url: `/api/v1/tiles/${id}/{z}/{x}/{y}.mvt`, source_layer: id, minzoom: 8, maxzoom: 14 },
+    grid_id: null,
   }
 }
 
@@ -65,6 +66,16 @@ describe('reportUnclassified', () => {
     const map = fakeMap({ ground: [{ classification: 'Something else' }] })
     reportUnclassified(map, [ground], { ground: true }, {}, onChange)
     expect(onChange).toHaveBeenCalledWith('ground', true)
+  })
+
+  it('follows coverage_status entries for zones without a class', () => {
+    const water = { label: 'Water mapped in the cell', color: '#0e7490', coverage_status: 'observed' as const }
+    const s1 = { ...layer('s1', []), legend: [water] }
+    const onChange = vi.fn()
+    reportUnclassified(fakeMap({ s1: [{ coverage_status: 'observed' }] }), [s1], { s1: true }, {}, onChange)
+    expect(onChange).not.toHaveBeenCalled()
+    reportUnclassified(fakeMap({ s1: [{ coverage_status: 'not_observed' }] }), [s1], { s1: true }, {}, onChange)
+    expect(onChange).toHaveBeenCalledWith('s1', true)
   })
 
   it('skips hidden layers and layers drawn in one colour', () => {

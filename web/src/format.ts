@@ -11,3 +11,10 @@ export function escapeHtml(text: string): string {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 }
+
+/** A clicked place as degrees with hemispheres, e.g. 45.5050° N, 27.6550° E. */
+export function formatPlace({ lng, lat }: { lng: number; lat: number }): string {
+  const ns = lat >= 0 ? 'N' : 'S'
+  const ew = lng >= 0 ? 'E' : 'W'
+  return `${Math.abs(lat).toFixed(4)}° ${ns}, ${Math.abs(lng).toFixed(4)}° ${ew}`
+}

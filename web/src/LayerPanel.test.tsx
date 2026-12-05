@@ -36,6 +36,7 @@ const layer: Layer = {
     minzoom: 8,
     maxzoom: 14,
   },
+  grid_id: null,
 }
 
 // Toggle props for tests that are not about toggling.
@@ -95,7 +96,7 @@ describe('LayerPanel', () => {
     const ours = { ...layer, id: 'ours', title: 'Ours', sample: false, method_version: 'egms-cells-0.1' }
     render(<LayerPanel health={null} layers={[cems, ours, layer]} error={null} {...noToggle} />)
     const [cemsItem, oursItem, sampleItem] = screen.getAllByRole('listitem').filter((li) =>
-      li.querySelector('input[type="checkbox"]'),
+      li.querySelector('[role="checkbox"]'),
     )
     expect(cemsItem).toHaveTextContent('CEMS reference')
     expect(oursItem).toHaveTextContent('Land Check analysis')
@@ -119,6 +120,27 @@ describe('LayerPanel', () => {
     expect(checkbox).toBeChecked()
     fireEvent.click(checkbox)
     expect(onToggle).toHaveBeenCalledWith(layer.id, false)
+  })
+
+  it('groups layers by module and says which modules are not assessed', () => {
+    render(<LayerPanel health={null} layers={[layer]} error={null} {...noToggle} />)
+    expect(screen.getByRole('heading', { name: 'Flood' })).toBeInTheDocument()
+    for (const module of ['Ground stability', 'Land use']) {
+      const row = screen.getByRole('heading', { name: module }).parentElement!
+      expect(row).toHaveTextContent('Not assessed')
+    }
+  })
+
+  it('opens the meaning and limitations of default layers and lets the others be opened', () => {
+    const hidden = { ...layer, id: 'hidden', title: 'Hidden layer', default_visible: false, meaning: 'Hidden meaning.' }
+    render(<LayerPanel health={null} layers={[layer, hidden]} error={null} {...noToggle} />)
+    const [open, closed] = screen.getAllByRole('button', { name: 'Meaning and limitations' })
+    expect(open).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(layer.meaning)).toBeVisible()
+    expect(closed).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Hidden meaning.')).not.toBeVisible()
+    fireEvent.click(closed)
+    expect(screen.getByText('Hidden meaning.')).toBeVisible()
   })
 
   it('says when a visible layer is still loading its map data', () => {
@@ -159,5 +181,16 @@ describe('LayerPanel', () => {
     )
     expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
     expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
+  })
+
+  it('shows a grid layer swatch as a fill without an outline, and a polygon layer with one', () => {
+    const cells: Layer = { ...layer, id: 'cells', title: 'Cells', grid_id: 'galati-utm35n-200m-v1' }
+    render(<LayerPanel health={health} layers={[layer, cells]} error={null} {...noToggle} />)
+    expect(screen.getByTitle('Fill on the map').querySelector('rect')?.getAttribute('stroke')).toBe(
+      'none',
+    )
+    expect(
+      screen.getByTitle('Outline on the map').querySelector('rect')?.getAttribute('stroke'),
+    ).not.toBe('none')
   })
 })

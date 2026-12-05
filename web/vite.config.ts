@@ -1,4 +1,6 @@
 /// <reference types="vitest/config" />
+import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 
@@ -11,8 +13,10 @@ export default defineConfig(({ mode }) => {
   // production, where FastAPI serves the built app) and no CORS setup is needed.
   const apiTarget = `http://127.0.0.1:${env.PORT || '3000'}`
   return {
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
     envDir,
+    // "@/..." points at src/, as shadcn/ui components expect (components.json).
+    resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     // MapLibre's worker is an ES module (see src/maplibre-worker.ts).
     worker: { format: 'es' },
     server: {

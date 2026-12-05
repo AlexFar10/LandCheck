@@ -221,3 +221,24 @@ def test_committed_v3_is_v2_without_the_pixels_of_cells_that_have_no_zone():
     changed = pixels(raster_v2) != pixels(raster_v3)
     assert int((pixels(raster_v2)[changed] == s1_raster.WATER).sum()) == 56
     assert s1_raster._cells_of(raster_v3, new.grid_id) == s1_raster._published_cells(features)
+
+
+def test_classes_name_the_legend_entries_by_coverage_status_or_legacy_label():
+    marked = [
+        {"label": "Water mapped in the cell", "color": "#0e7490", "coverage_status": "observed"},
+        {"label": "No water", "color": "#64748b", "coverage_status": "not_observed"},
+    ]
+    legacy = [
+        {"label": "Share of the cell mapped as water (%)", "color": "#0e7490"},
+        {"label": "In the scene, no water mapped", "color": "#e5e7eb"},
+    ]
+    assert [c["legend_label"] for c in s1_raster.raster_classes(marked)] == [
+        "Water mapped in the cell",
+        "No water",
+    ]
+    assert [c["legend_label"] for c in s1_raster.raster_classes(legacy)] == [
+        "Share of the cell mapped as water (%)",
+        "In the scene, no water mapped",
+    ]
+    with pytest.raises(s1_raster.S1RasterError, match="no single entry for not_observed"):
+        s1_raster.raster_classes(marked[:1])

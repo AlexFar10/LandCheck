@@ -6,12 +6,13 @@ import {
   legendItems,
   outlineDashes,
 } from './legendStyle'
-import type { Layer, Zone } from './types'
+import type { Layer } from './types'
 
 interface Props {
   layers: Layer[]
   visible: Record<string, boolean>
-  zones: Record<string, Zone[]>
+  /** Layers the map has drawn at least one unclassified zone of (isUnclassified). */
+  unclassified?: Record<string, boolean>
 }
 
 // The map draws dashes in line widths. The swatches use the same line width, so the same pattern.
@@ -54,7 +55,7 @@ function BoundarySwatch() {
 
 /** Names every colour and line on the map, for the layers that are switched on (FR-04).
  * Each entry has a text label and each layer its own outline, so nothing relies on colour alone. */
-export function Legend({ layers, visible, zones }: Props) {
+export function Legend({ layers, visible, unclassified = {} }: Props) {
   if (layers.length === 0) return null
   const dashes = outlineDashes(layers)
   const shown = layers.filter((layer) => visible[layer.id])
@@ -69,7 +70,7 @@ export function Legend({ layers, visible, zones }: Props) {
             <li key={layer.id}>
               <span className="legend-layer">{layer.title}</span>
               <ul className="legend-list">
-                {legendItems(layer, zones[layer.id]).map((item) => (
+                {legendItems(layer, unclassified[layer.id]).map((item) => (
                   <li key={item.label} className="legend-item">
                     <AreaSwatch color={item.color} dash={dashes[layer.id]} />
                     <span>{item.label}</span>

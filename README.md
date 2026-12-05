@@ -20,7 +20,7 @@ The repository has two parts:
 | `landcheck/` | Satellite-data package: core and hazard modules (see below) |
 | `config/` | Versioned thresholds (`thresholds.yaml`, placeholders for now) |
 | `tests/` | Pytest suite for `landcheck/` |
-| `landcheck/api/` | FastAPI app: `GET /health`, `/api/v1/layers`, `/api/v1/zones`, `/api/v1/zones/{id}` |
+| `landcheck/api/` | FastAPI app: `GET /health`, `/api/v1/layers`, `/api/v1/zones`, `/api/v1/zones/{id}`, `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` |
 | `web/` | React + Vite + MapLibre map |
 | `docs/` | PRD, addendum, research and setup guides |
 

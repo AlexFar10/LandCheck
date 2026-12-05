@@ -163,7 +163,7 @@ The project does **not** set a model-accuracy target. No model is required, and 
 | C2 | Official ANAR flood-hazard zones | Usable data and reuse terms obtained |
 | C3 | Ground movement from EGMS in Galați city. **Now must-have M14** | The core flood path works, the Ortho export is pinned, and point coverage and quality are documented. **Met on December 2** ([#64](https://github.com/AlexFar10/LandCheck/pull/64)): the export is pinned (Section 5.1), the layer records point counts and quality per cell, and the check point matches the EGMS Explorer. Serving it in the app is [#65](https://github.com/AlexFar10/LandCheck/issues/65) |
 | C4 | Land-use history for Pechea | **Go, decided December 4** ([#28](https://github.com/AlexFar10/LandCheck/issues/28)): [#81](https://github.com/AlexFar10/LandCheck/pull/81) meets the conditions below and Alexandru approved it. The layers reach the app through [#88](https://github.com/AlexFar10/LandCheck/issues/88). It goes into the demo only as a per-cell layer for Pechea with summer NDVI 2018–2025 in three vegetation classes (little or no vegetation, sparse or moderate, dense), checked against ESA WorldCover 2021, with its limits documented and passing the loader and contract tests. Otherwise the app shows "Not assessed" (decided December 2) |
-| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Built: the method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)) and the layer is merged as dataset `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)). It ships in `pilot-pechea` v2 ([#67](https://github.com/AlexFar10/LandCheck/pull/67)) as a comparison layer, off by default, with unvalidated thresholds. CEMS stays the default flood layer |
+| C5 | Team Sentinel-1 flood map, compared with CEMS (**P2**, confirmed December 2) | Built: the method is merged ([#43](https://github.com/AlexFar10/LandCheck/pull/43)) and the layer is merged as dataset `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)). It ships in `pilot-pechea` v2 ([#67](https://github.com/AlexFar10/LandCheck/pull/67)) as a comparison layer, off by default, with unvalidated thresholds. CEMS stays the default flood layer. It was processed on a non-commercial Earth Engine account (D-17) |
 
 M14 and C4 are computed per grid cell. Every layer stays a separate evidence layer. None feeds a combined score.
 
@@ -708,6 +708,7 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/layers` | Available layers and metadata |
 | `GET` | `/api/v1/zones?bbox=W,S,E,N[&layer=ID]` | Features in a bounding box |
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
+| `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` | One layer's zones as a Mapbox Vector Tile, for drawing the map (12.9) |
 
 Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 
@@ -778,13 +779,21 @@ Additional properties: `layer_id` and `dataset_version`.
       "feature_count": 131,
       "coverage": { "type": "MultiPolygon", "coordinates": [] },
       "method_version": "cems-ingest-0.1",
-      "dataset_version": "v1"
+      "dataset_version": "v1",
+      "tiles": {
+        "url": "/api/v1/tiles/flood_emsr758_aoi03_del_v1/{z}/{x}/{y}.mvt",
+        "source_layer": "flood_emsr758_aoi03_del_v1",
+        "minzoom": 8,
+        "maxzoom": 14
+      }
     }
   ]
 }
 ```
 
 A legend entry names a source class, matched against the zone's `classification`. An entry can also carry `coverage_status` (`observed` or `not_observed`) to colour zones that have no class, as the cells of a detection grid layer such as the Sentinel-1 flood map do. The field is served only on the entries that have it. `docs/LAYER_FORMAT.md` ("Legend") has the rules. Built in #76, not yet in `dev`.
+
+`tiles` says where the map gets the layer's vector tiles (12.9).
 
 ### 12.5 `GET /api/v1/zones`
 
@@ -852,6 +861,7 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | HTTP | Code | When |
 |---|---|---|
 | 400 | `INVALID_BBOX` | Wrong format, order or range |
+| 400 | `INVALID_TILE` | `z`, `x` or `y` is not a whole number, `z` is outside the served zooms, or `x` or `y` is outside `0` to `2^z - 1` |
 | 404 | `LAYER_NOT_FOUND` | Unknown layer ID |
 | 404 | `ZONE_NOT_FOUND` | Unknown zone ID |
 | 404 | `NOT_FOUND` | Unknown path |
@@ -887,6 +897,21 @@ Built in #73 (`landcheck/api/auth.py`, `landcheck/api/accounts.py`), not yet in 
 - The app refuses to start if a sign-in variable from Section 11.5 is missing or invalid, and names the variable, never its value.
 - Sign-in needs the app and the API on one origin, as in production or through the Vite dev proxy.
 - With `LANDCHECK_AUTH=off`, nothing changes from Sections 12.1 to 12.7, and `/auth/*` and `/api/v1/me` return 404.
+
+### 12.9 `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt`
+
+The map draws each layer from vector tiles (issue #83). A browser fetches only the tiles on screen at the current zoom, instead of every zone of the layer.
+
+- **Format:** Mapbox Vector Tile 2.1, `Content-Type: application/vnd.mapbox-vector-tile`, Web Mercator tiles of 4096 units with a 64-unit buffer. Gzip as in 12.1.
+- **Zooms:** 8 to 14, the `minzoom` and `maxzoom` in 12.4. Below 8, a 200 m cell is smaller than a few tile units. Above 14, the map enlarges the zoom 14 tiles.
+- **Content:** one tile layer, named after `layer_id`. Each zone that shares an area with the tile or its buffer is one feature, clipped to the buffer, with these properties:
+  - `zone_id`: the zone ID for `GET /api/v1/zones/{id}`;
+  - `coverage_status`: as in 12.2;
+  - `classification` and `measurement`: as in 12.2, left out when null, because a tile cannot hold null. A missing value is shown as "Not available", never as `0`.
+- **Evidence:** the tile is for drawing and picking. The source, date, method, meaning and limitations of a zone come from `GET /api/v1/zones/{id}`.
+- **Empty tile:** a tile with no zone is `200` with an empty body. Whether a place is covered comes from the layer `coverage` and the `coverage` status in 12.5, not from an empty tile.
+- **Built from:** the zones loaded at startup. A request never starts satellite processing. Built tiles are kept in memory, and the response has `Cache-Control: private, max-age=300`.
+- **Errors:** `LAYER_NOT_FOUND` and `INVALID_TILE` (12.7).
 
 ---
 
@@ -1435,6 +1460,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
 | D-15 | Frontend components and design | shadcn/ui on Tailwind CSS and Radix UI, following the December 2 Claude Design design (Section 10.5) ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Raul | Dec 2 | **Decided** |
 | D-16 | Sign-in | The demo runs with sign-in on. Accounts in SQLite on a volume, with a password (salted bcrypt hash) or Google. Creating an account needs a single-use invite code derived from a seed in `.env` that the team shares, for Google too (Section 12.8). Changed December 3 from a Google allowlist with no user database | Raul | Dec 3 | **Decided** |
+| D-17 | Earth Engine for the team Sentinel-1 flood map | Alex processed `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)) in the Earth Engine code editor on a free, non-commercial account (Alex's answer, December 4). The Sentinel-1 data is Copernicus data, free and open for any use; only the processing platform has the non-commercial terms. Accepted for the demo, which sells nothing. The October 2016 attempt in [#86](https://github.com/AlexFar10/LandCheck/issues/86) may use the same account. The context DEM `datasets/pilot-pechea/context/pechea_dem_relief.tif` (Copernicus DEM GLO-30, used by `flood_context.py`) was also exported from Earth Engine, in Step 4 of `docs/GUIDE_DOWNLOAD_PECHEA_DATA.md`. Before any commercial use, such as a pilot with an insurer, reprocess the flood layer with the same scenes and thresholds on CDSE openEO, as #81 did for land use, and take the DEM from EOCube `copernicus-dem-30` (Section 7), or get a commercial Earth Engine licence | Alex | Dec 4 | **Decided** for the demo. Reprocessing open, after the demo |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 

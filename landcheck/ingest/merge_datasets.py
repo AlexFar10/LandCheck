@@ -17,12 +17,13 @@ lineage goes back to the dataset that built it. Side files in cells/ are copied 
 so is each layer's full-resolution raster in rasters/ (docs/LAYER_FORMAT.md Section 9), which the
 writer checks again. The output must not exist yet: published versions are immutable.
 
-`--exclude LAYER_ID` leaves a layer out, with its cells/ side files. Use it when a newer version
-of the layer comes from another input, for example the Sentinel-1 flood layer with its raster:
+`--replace LAYER_ID` takes a layer that several inputs have from the last of them, and leaves
+out the earlier copies with their cells/ side files. Use it when a later input has a newer
+version of the layer, for example the Sentinel-1 flood layer with its raster:
 
     python -m landcheck.ingest.merge_datasets \
         --input datasets/pilot-pechea/v2 datasets/pechea-s1-flood/v2 \
-        --exclude flood_s1_pechea_20240914 \
+        --replace flood_s1_pechea_20240914 \
         --out datasets/pilot-pechea/v3
 """
 
@@ -97,11 +98,11 @@ def merge(
     *,
     created_at: datetime | None = None,
     code_commit: str | None = None,
-    exclude: list[str] | None = None,
+    replace: list[str] | None = None,
 ) -> list[str]:
-    """Write the merged dataset to out and return its layer ids. Layers in exclude are left
-    out, with their cells/ side files."""
-    exclude = list(exclude or [])
+    """Write the merged dataset to out and return its layer ids. A layer in replace comes from
+    the last input that has it, and its earlier copies are left out with their cells/ files."""
+    replace = set(replace or [])
     if len(inputs) < 2:
         raise MergeError("give at least two input datasets")
     if out.exists():
@@ -113,20 +114,33 @@ def merge(
     if len(crs) != 1:
         raise MergeError(f"inputs use different metric CRSs: {sorted(crs)}")
 
-    layers = [layer for root in inputs for layer in _layers(root, out.name)]
-    missing = sorted(set(exclude) - {layer.meta["layer_id"] for layer in layers})
-    if missing:
-        raise MergeError(f"excluded layers are in no input: {missing}")
-    layers = [layer for layer in layers if layer.meta["layer_id"] not in exclude]
+    per_input = [_layers(root, out.name) for root in inputs]
+    # For each replaced layer, the inputs whose copy is left out: all but the last that has it.
+    dropped: dict[str, set[int]] = {}
+    for layer_id in sorted(replace):
+        having = [
+            i for i, ls in enumerate(per_input) if any(x.meta["layer_id"] == layer_id for x in ls)
+        ]
+        if len(having) < 2:
+            raise MergeError(
+                f"{layer_id} is in {len(having)} input(s); --replace needs at least two"
+            )
+        dropped[layer_id] = set(having[:-1])
+    layers = [
+        layer
+        for i, ls in enumerate(per_input)
+        for layer in ls
+        if i not in dropped.get(layer.meta["layer_id"], ())
+    ]
     ids = [layer.meta["layer_id"] for layer in layers]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
         raise MergeError(f"layer ids appear in more than one input: {dupes}")
     sidecars = [
         p
-        for root in inputs
+        for i, root in enumerate(inputs)
         for p in sorted((root / "cells").glob("*"))
-        if p.name.split(".", 1)[0] not in exclude
+        if i not in dropped.get(p.name.split(".", 1)[0], ())
     ]
     names = [p.name for p in sidecars]
     if len(set(names)) != len(names):
@@ -159,11 +173,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, required=True, help="new folder, e.g. datasets/x/v2")
     p.add_argument("--code-commit", help="override the git commit recorded in the manifest")
     p.add_argument(
-        "--exclude", nargs="+", default=[], metavar="LAYER_ID", help="layers to leave out"
+        "--replace",
+        nargs="+",
+        default=[],
+        metavar="LAYER_ID",
+        help="layers to take from the last input that has them",
     )
     args = p.parse_args(argv)
     try:
-        ids = merge(args.input, args.out, code_commit=args.code_commit, exclude=args.exclude)
+        ids = merge(args.input, args.out, code_commit=args.code_commit, replace=args.replace)
     except (MergeError, DatasetWriteError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

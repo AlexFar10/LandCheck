@@ -9,7 +9,11 @@ dependencies = [
 
 [project.optional-dependencies]
 # httpx, pyjwt, itsdangerous and bcrypt are for sign-in (landcheck/api/auth.py, accounts.py).
-api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2", "httpx", "pyjwt[crypto]>=2.8", "itsdangerous", "bcrypt>=4.1"]
+# opentelemetry-api 1.46.0 broke get_logger() for FastAPI; 1.46.1 fixed it (#92).
+api = [
+  "fastapi", "uvicorn[standard]", "pydantic-settings>=2", "opentelemetry-api!=1.46.0",
+  "httpx", "pyjwt[crypto]>=2.8", "itsdangerous", "bcrypt>=4.1",
+]
 flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]

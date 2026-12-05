@@ -117,7 +117,7 @@ Runtime environment variables:
 | Variable | Value |
 |---|---|
 | `PORT` | `3000` |
-| `LANDCHECK_DATASET_DIR` | Leave unset. The image sets it to the packaged pilot dataset, `/app/datasets/pilot-pechea/v1`. |
+| `LANDCHECK_DATASET_DIR` | Leave unset. The image sets it to the packaged pilot dataset, `/app/datasets/pilot-pechea/v3`. |
 
 The demo must run from the packaged dataset. Coolify's runtime `SOURCE_COMMIT` supplies the commit reported by `/health`. Use the Dockerfile `HEALTHCHECK` and leave the build target empty so the final stage and its CI dependency both run.
 

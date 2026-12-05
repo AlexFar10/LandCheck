@@ -165,7 +165,7 @@ If the API is not running, the side panel shows "Cannot reach the Land Check API
 
 To call the API directly instead of through the proxy, set both `VITE_API_URL=http://127.0.0.1:3000` and `LANDCHECK_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173` in `.env`, then restart both apps.
 
-`/health` reports `"dataset_id": "sample-fixture"` and `"sample": true`. That is invented sample data from `landcheck/api/fixtures/sample/`. To serve the pilot dataset, set `LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v1` in `.env` and run the API from the repo root. `/health` then reports `"dataset_id": "pilot-pechea"` and `"sample": false`.
+`/health` reports `"dataset_id": "sample-fixture"` and `"sample": true`. That is invented sample data from `landcheck/api/fixtures/sample/`. To serve the pilot dataset, set `LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v3` in `.env` and run the API from the repo root. `/health` then reports `"dataset_id": "pilot-pechea"` and `"sample": false`.
 
 `python -m landcheck.api` starts the API the way production does: on `0.0.0.0` and port `PORT` (default 3000). Use it only in a container, not on the shared server.
 

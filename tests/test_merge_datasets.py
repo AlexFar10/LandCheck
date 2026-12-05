@@ -95,6 +95,23 @@ def test_a_replaced_layer_comes_from_the_last_input_that_has_it(ground, tmp_path
     ).read_bytes()
 
 
+def test_only_the_replaced_layers_own_cells_file_is_left_out(ground, tmp_path):
+    # The replaced copy's table is exactly cells/<layer_id>.csv. Another file that only starts
+    # with the layer id is not that table, so it is not dropped with it.
+    v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
+    md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")
+    (v2 / "cells" / f"{GROUND}.notes.csv").write_text("note\n")
+    out = tmp_path / "datasets" / "pilot-pechea" / "v3"
+    md.merge([v2, ground], out, created_at=WHEN, code_commit="test", replace=[GROUND])
+    assert sorted(p.name for p in (out / "cells").iterdir()) == [
+        f"{GROUND}.csv",
+        f"{GROUND}.notes.csv",
+    ]
+    assert (out / "cells" / f"{GROUND}.csv").read_bytes() == (
+        ground / "cells" / f"{GROUND}.csv"
+    ).read_bytes()
+
+
 def test_without_replace_the_same_layer_twice_is_still_refused(ground, tmp_path):
     v2 = tmp_path / "datasets" / "pilot-pechea" / "v2"
     md.merge([PILOT_V1, ground], v2, created_at=WHEN, code_commit="test")

@@ -136,11 +136,14 @@ def merge(
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
         raise MergeError(f"layer ids appear in more than one input: {dupes}")
+    # A layer's per-cell table is exactly cells/<layer_id>.csv (LAYER_FORMAT Section 1). It is
+    # left out of the inputs whose copy of the layer is.
+    dropped_files = {(i, f"{lid}.csv") for lid, idx in dropped.items() for i in idx}
     sidecars = [
         p
         for i, root in enumerate(inputs)
         for p in sorted((root / "cells").glob("*"))
-        if i not in dropped.get(p.name.split(".", 1)[0], ())
+        if (i, p.name) not in dropped_files
     ]
     names = [p.name for p in sidecars]
     if len(set(names)) != len(names):

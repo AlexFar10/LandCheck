@@ -13,8 +13,11 @@ Checks without any download (run from the repository root):
 
 With --raw (the original EGMS_L3_*_U_2020_2025_1.csv tiles from egms.land.copernicus.eu):
   D. The SHA-256 of each tile equals the one recorded in the layer provenance.
-  E. For 10 random zones, the point count, median, min and max are recomputed from the
-     original tiles, with this script's own reader, and must match exactly (to 0.01 mm/year).
+  E. For 10 random zones plus the demo cell E580800_N5031800, the point count, median, min
+     and max are recomputed from the original tiles, with this script's own reader, and must
+     match exactly (to 0.01 mm/year). The demo point 40WKPSGf2W must have the velocity and
+     cell recorded in the layer provenance. The tiles can be the .csv files or the .zip
+     downloads; the SHA-256 is that of the .csv, as recorded at ingest.
 
     python docs/validation/validate_egms.py --out docs/validation/egms_v2.json
     python docs/validation/validate_egms.py --raw data/egms/galati --out docs/validation/egms_v2.json
@@ -30,6 +33,8 @@ import json
 import os
 import random
 import sys
+import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +46,9 @@ LAYER = "ground_egms_ortho_vertical_2020_2025"
 PECHEA_CSV = Path("datasets/pilot-pechea/ground/egms_ortho_pechea_2020_2025.csv")
 SEED = 20261205
 SAMPLE = 10
+# Quoted in docs/DEMO_WALKTHROUGH.md step 8 and PRD Section 7: always checked with --raw.
+DEMO_CELLS = ("E580800_N5031800",)
+DEMO_PID = "40WKPSGf2W"  # the fast-sinking point in that cell, -17.4 mm/year
 CELL = 200
 ROUNDING_TOL = 0.05 + 1e-9  # the Pechea extract has 0.1 mm/year velocities
 EXACT_TOL = 0.005 + 1e-9  # the layer rounds medians to 0.01 mm/year
@@ -53,6 +61,24 @@ def sha256(p: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def find_tile(folder: Path, csv_name: str) -> Path | None:
+    """The tile as the unpacked .csv, or as the .zip download that holds it."""
+    for p in (folder / csv_name, folder / (Path(csv_name).stem + ".zip")):
+        if p.exists():
+            return p
+    return None
+
+
+@contextmanager
+def open_tile(path: Path, csv_name: str):
+    if path.suffix == ".zip":
+        with zipfile.ZipFile(path) as zf, zf.open(csv_name) as f:
+            yield f
+    else:
+        with path.open("rb") as f:
+            yield f
 
 
 def cell_ids(easting: np.ndarray, northing: np.ndarray) -> list[str]:
@@ -199,21 +225,31 @@ def main() -> int:
 
     # D and E. Original tiles
     if args.raw:
-        expected = {i["file"]: i["file_sha256"] for i in prov["inputs"]}
-        d = {}
-        frames = []
-        for name, want in expected.items():
-            p = args.raw / name
-            got = sha256(p) if p.exists() else None
-            d[name] = {"expected": want, "actual": got, "pass": got == want}
-            if p.exists():
-                frames.append(
-                    pd.read_csv(
-                        p,
-                        usecols=["pid", "easting", "northing", "mean_velocity"],
-                        dtype={"pid": str},
+        d, frames = {}, []
+        for inp in prov["inputs"]:
+            name, want = inp["file"], inp["file_sha256"]
+            src = find_tile(args.raw, name)
+            got = None
+            if src is not None:
+                h = hashlib.sha256()
+                with open_tile(src, name) as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        h.update(chunk)
+                got = h.hexdigest()
+                with open_tile(src, name) as f:
+                    frames.append(
+                        pd.read_csv(
+                            f,
+                            usecols=["pid", "easting", "northing", "mean_velocity"],
+                            dtype={"pid": str},
+                        )
                     )
-                )
+            d[name] = {
+                "found": str(src.name) if src else None,
+                "expected": want,
+                "actual": got,
+                "pass": got == want,
+            }
         report["D_tile_sha256"] = d
         ok &= all(v["pass"] for v in d.values())
         if frames:
@@ -221,12 +257,35 @@ def main() -> int:
             raw["cell_id"] = cell_ids(
                 raw["easting"].to_numpy(float), raw["northing"].to_numpy(float)
             )
+            pid_rows = raw[raw["pid"] == DEMO_PID]
+            want_pid = prov.get("pid_check", {})
+            pid = {
+                "pid": DEMO_PID,
+                "found": len(pid_rows) == 1,
+                "cell_raw": pid_rows["cell_id"].iloc[0] if len(pid_rows) else None,
+                "mean_velocity_raw": float(pid_rows["mean_velocity"].iloc[0])
+                if len(pid_rows)
+                else None,
+                "cell_recorded": want_pid.get("cell_id"),
+                "mean_velocity_recorded": want_pid.get("mean_velocity_mm_yr"),
+            }
+            pid["pass"] = (
+                pid["found"]
+                and pid["cell_raw"] == pid["cell_recorded"]
+                and abs(pid["mean_velocity_raw"] - pid["mean_velocity_recorded"])
+                <= EXACT_TOL
+            )
+            report["E_demo_point"] = pid
+            ok &= pid["pass"]
             raw = raw[raw["cell_id"].isin(set(cells.index))]
             rstats = per_cell(raw, "mean_velocity")
+            picks = random.Random(SEED + 2).sample(sorted(layer), SAMPLE)
+            picks += [c for c in DEMO_CELLS if c not in picks]
             e_rows, e_bad = [], []
-            for c in random.Random(SEED + 2).sample(sorted(layer), SAMPLE):
+            for c in picks:
                 row = {
                     "cell": c,
+                    "demo": c in DEMO_CELLS,
                     "points_layer": int(cells.at[c, "points"]),
                     "points_raw": int(rstats.at[c, "points"])
                     if c in rstats.index
@@ -257,6 +316,7 @@ def main() -> int:
             ok &= not e_bad
     else:
         report["D_tile_sha256"] = report["E_raw_sample"] = "not run (no --raw)"
+        report["E_demo_point"] = "not run (no --raw)"
 
     report["pass"] = bool(ok)
     args.out.parent.mkdir(parents=True, exist_ok=True)

@@ -103,5 +103,6 @@
   },
   "D_tile_sha256": "not run (no --raw)",
   "E_raw_sample": "not run (no --raw)",
+  "E_demo_point": "not run (no --raw)",
   "pass": true
 }

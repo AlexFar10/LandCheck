@@ -181,3 +181,43 @@ def test_committed_v2_raster_gives_the_published_cells():
     ]
     raster = (V2 / "rasters" / f"{LAYER}.tif").read_bytes()
     assert s1_raster._cells_of(raster, meta["grid_id"]) == s1_raster._published_cells(features)
+
+
+V3 = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v3"
+
+
+def test_committed_v3_is_v2_without_the_pixels_of_cells_that_have_no_zone():
+    from landcheck.grid import load_grid
+    from landcheck.rasters import check_raster, mask_cells_without_zone
+
+    v2, v3 = load_dataset(V2), load_dataset(V3)
+    old, new = v2.layers[LAYER].meta, v3.layers[LAYER].meta
+    # The same cells, legend and texts. Only the raster and its provenance change.
+    for field in ("title", "meaning", "limitations", "legend", "attribution", "observation_date"):
+        assert getattr(new, field) == getattr(old, field)
+    assert {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v3.zones.items()
+    } == {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v2.zones.items()
+    }
+    features = json.loads((V3 / "layers" / f"{LAYER}.geojson").read_text(encoding="utf-8"))[
+        "features"
+    ]
+    zone_cells = set(s1_raster._published_cells(features))
+    grid = load_grid(new.grid_id)
+    raster_v2 = (V2 / "rasters" / f"{LAYER}.tif").read_bytes()
+    raster_v3 = (V3 / "rasters" / f"{LAYER}.tif").read_bytes()
+    # v3's pixels are exactly v2's with the cells without a zone blanked.
+    assert (pixels(raster_v3) == pixels(mask_cells_without_zone(raster_v2, grid, zone_cells))).all()
+    meta = json.loads((V3 / "manifest.json").read_text(encoding="utf-8"))["layers"][0]["raster"]
+    check_raster(raster_v3, meta, grid, zone_cells)
+    # v2 broke the rule in 243 cells on the edges of the scene and the raster: 56 water pixels in
+    # two of them, and pale "no water mapped" pixels in the rest (issue #105).
+    with pytest.raises(ValueError, match="in 243 cells without a zone"):
+        meta_v2 = json.loads((V2 / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
+        check_raster(raster_v2, meta_v2["raster"], grid, zone_cells)
+    changed = pixels(raster_v2) != pixels(raster_v3)
+    assert int((pixels(raster_v2)[changed] == s1_raster.WATER).sum()) == 56
+    assert s1_raster._cells_of(raster_v3, new.grid_id) == s1_raster._published_cells(features)

@@ -71,6 +71,8 @@ function layer(id: string, overrides: Record<string, unknown> = {}) {
   }
 }
 const GRID = 'galati-utm35n-200m-v1'
+const SWITCHED_OFF =
+  "Not included: this module's layers were switched off for this report. This does not mean the area is safe."
 const allLayers = () => [
   layer(CEMS, { method_version: 'cems-ingest-0.1' }),
   layer(S1, {
@@ -170,15 +172,16 @@ afterEach(() => {
 
 const exportButton = () => screen.findByRole('button', { name: 'Export PDF' })
 
-async function startExport(select = 'Select zone') {
+async function startExport(select = 'Select zone', switchOff: string[] = []) {
   render(<App />)
   await screen.findByRole('checkbox', { name: 'Layer cems' })
+  for (const id of switchOff) fireEvent.click(screen.getByRole('checkbox', { name: `Layer ${id}` }))
   fireEvent.click(screen.getByRole('button', { name: select }))
   fireEvent.click(await exportButton())
 }
 
-async function exportReport(select?: string) {
-  await startExport(select)
+async function exportReport(select?: string, switchOff?: string[]) {
+  await startExport(select, switchOff)
   await waitFor(() => expect(print).toHaveBeenCalledOnce())
   return screen.getByRole('article', { name: 'Evidence report' })
 }
@@ -253,6 +256,30 @@ describe('the report', () => {
     expect(region('Layer s1')).toHaveTextContent('MeasurementNot available')
     expect(region('Land use')).toHaveTextContent('This layer has not been assessed here.')
     expect(report).not.toHaveTextContent(/low risk|is safe\b(?<!does not mean the area is safe)/i)
+  })
+
+  it('says when all layers of a module were switched off', async () => {
+    serve()
+    const report = await exportReport('Select zone', [GROUND])
+    const ground = within(report).getByRole('region', { name: 'Ground stability' })
+    // The whole card: no status badge and no values.
+    expect(ground.textContent).toBe(`Ground stability${SWITCHED_OFF}`)
+    expect(report).not.toHaveTextContent('Layer ground')
+    expect(report).not.toHaveTextContent('Citation ground')
+    // Flood still has evidence, and Land use has no layer at all.
+    expect(within(report).getAllByText(SWITCHED_OFF)).toHaveLength(1)
+    expect(within(report).getByRole('region', { name: 'Land use' })).toHaveTextContent('Not assessed')
+  })
+
+  it('does not call a module switched off while one of its layers is on', async () => {
+    serve()
+    // The flood layers s1 and "hidden" are off, cems is on. Ground stability is on.
+    const report = await exportReport('Select zone', [S1])
+    expect(report).not.toHaveTextContent('switched off')
+    expect(within(report).getByRole('region', { name: 'Layer cems' })).toBeInTheDocument()
+    expect(within(report).getByRole('region', { name: 'Layer ground' })).toHaveTextContent(
+      'Measurement0 mm/year',
+    )
   })
 
   it('says there is no data outside the coverage', async () => {

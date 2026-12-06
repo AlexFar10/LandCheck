@@ -185,6 +185,7 @@ describe('Legend', () => {
         url: '/api/v1/layers/s1/raster.png',
         resolution_m: 10,
         tiles: '/api/v1/tiles/s1/{z}/{x}/{y}.png',
+        classes: [{ label: 'Water mapped', legend_label: 'Water mapped in the cell' }],
       },
     }
     render(panel([s1, delineation], { s1: true, del: true }, { s1: true }))

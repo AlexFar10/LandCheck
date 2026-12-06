@@ -8,7 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ExternalLink } from '@/components/ExternalLink'
 import { SourceTag } from '@/components/SourceTag'
 import { cn } from '@/lib/utils'
-import { MODULES, moduleTitle } from './evidence'
+import { groupByModule } from './evidence'
 import { displayValue } from './format'
 import { CoverageLegend, LayerLegend } from './Legend'
 import { outlineDashes } from './legendStyle'
@@ -291,17 +291,4 @@ function LayerCard({
       </li>
     </Collapsible>
   )
-}
-
-/** The three modules in a fixed order, then any other hazard type the API serves. */
-function groupByModule(layers: Layer[]): { title: string; layers: Layer[] }[] {
-  const titles = MODULES.map((module) => module.title)
-  for (const layer of layers) {
-    const title = moduleTitle(layer.hazard_type)
-    if (!titles.includes(title)) titles.push(title)
-  }
-  return titles.map((title) => ({
-    title,
-    layers: layers.filter((layer) => moduleTitle(layer.hazard_type) === title),
-  }))
 }

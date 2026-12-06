@@ -38,15 +38,13 @@ interface RequestOptions {
   method?: 'GET' | 'POST'
   body?: string
   headers?: Record<string, string>
+  signal?: AbortSignal
 }
 
-async function getJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request(path: string, options: RequestOptions): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...options,
-      headers: { Accept: 'application/json', ...options.headers },
-    })
+    response = await fetch(`${API_BASE}${path}`, options)
   } catch {
     // Network failure, refused connection or CORS rejection.
     throw unreachable(0)
@@ -69,32 +67,52 @@ async function getJson<T>(path: string, options: RequestOptions = {}): Promise<T
       `Request to ${path} failed (${response.status}).`,
     )
   }
-  return (await response.json()) as T
+  return response
+}
+
+async function getJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const headers = { Accept: 'application/json', ...options.headers }
+  return (await (await request(path, { ...options, headers })).json()) as T
 }
 
 export const getHealth = () => getJson<Health>('/health')
 export const getLayers = () => getJson<LayersResponse>('/api/v1/layers')
 export type BBox = [west: number, south: number, east: number, north: number]
 
-export const getZones = (bbox: BBox, layerId?: string) => {
+export const getZones = (bbox: BBox, layerId?: string, signal?: AbortSignal) => {
   const params = new URLSearchParams({ bbox: bbox.join(',') })
   if (layerId) params.set('layer', layerId)
-  return getJson<ZonesResponse>(`/api/v1/zones?${params}`)
+  return getJson<ZonesResponse>(`/api/v1/zones?${params}`, { signal })
 }
 
-export const getZone = (id: string) =>
-  getJson<ZoneDetail>(`/api/v1/zones/${encodeURIComponent(id)}`)
+export const getZone = (id: string, signal?: AbortSignal) =>
+  getJson<ZoneDetail>(`/api/v1/zones/${encodeURIComponent(id)}`, { signal })
+
+/** A layer's full-resolution raster over bbox, as a PNG in Web Mercator (PRD 12.10). */
+export async function getRasterImage(
+  url: string,
+  bbox: BBox,
+  size: { width: number; height: number },
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const params = new URLSearchParams({
+    bbox: bbox.join(','),
+    width: String(size.width),
+    height: String(size.height),
+  })
+  const headers = { Accept: 'image/png' }
+  return (await request(`${url}?${params}`, { headers, signal })).blob()
+}
 
 // The API takes a bbox with an area, so a point becomes a box of about 0.2 m.
 const POINT_HALF_DEG = 1e-6
 
-export const getZonesAt = (lng: number, lat: number) =>
-  getZones([
-    lng - POINT_HALF_DEG,
-    lat - POINT_HALF_DEG,
-    lng + POINT_HALF_DEG,
-    lat + POINT_HALF_DEG,
-  ])
+export const getZonesAt = (lng: number, lat: number, signal?: AbortSignal) =>
+  getZones(
+    [lng - POINT_HALF_DEG, lat - POINT_HALF_DEG, lng + POINT_HALF_DEG, lat + POINT_HALF_DEG],
+    undefined,
+    signal,
+  )
 
 // POST, so the address travels in the body and never appears in a URL or an access log (#70).
 export const geocode = (q: string) =>

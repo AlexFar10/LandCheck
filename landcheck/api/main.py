@@ -33,6 +33,7 @@ from landcheck.api.models import (
     Layer,
     LayersResponse,
     RasterSource,
+    RasterSourceClass,
     TileSource,
 )
 from landcheck.api.raster_render import RasterRenderer, RenderError
@@ -282,6 +283,10 @@ def create_app(
                             tiles=RASTER_TILE_URL.format(
                                 layer_id=quote(layer.meta.layer_id, safe="")
                             ),
+                            classes=[
+                                RasterSourceClass(label=c.label, legend_label=c.legend_label)
+                                for c in layer.meta.raster.classes
+                            ],
                         )
                         if layer.meta.raster is not None
                         else None

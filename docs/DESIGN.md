@@ -61,6 +61,11 @@ It is styled like a quiet sidebar menu:
 - **Visible:** classification, measurement ("Not available" for null, never 0), sensor, source, what it means, and limitations.
 - **One click away:** "Citation and technical details" holds the citation with its copy button, the zone ID, and the method and dataset version.
 - **A clicked place without a zone:** one card per visible layer, with its status badge and sentence. Its date, source and method sit behind "Details". A module with no layer gets a dashed "Not assessed" card.
+- **Export PDF.** An outline button in the panel's header, shown while a place's evidence is loaded and a layer is on. A dialog says the PDF is being prepared, or that it failed.
+
+## PDF export
+
+The printed report (`ExportReport.tsx`, "Print" in `web/src/index.css`) uses the panel's own components, so wording and badges stay the same. Nothing is behind a click, links print their address, and sample data is labelled. A change to the evidence panel also changes the report, so check both.
 
 ## Motion
 

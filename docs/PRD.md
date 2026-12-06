@@ -171,7 +171,7 @@ M14 and C4 are computed per grid cell. Every layer stays a separate evidence lay
 
 The November 25 meeting added two capabilities. The December 2 meeting made both **P1**.
 
-- **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. Bianca proposes the geocoder (D-14). Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
+- **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. The geocoder is OpenCage, on its free trial for the demo and a paid plan after it (D-14), with the limits in Section 12.12. Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
 - **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3. On December 4 Raul added that the map image shows each layer at full resolution, not as 200 m cells (LC-34, LC-37). On December 5 he confirmed it as a demo requirement and allowed an export up to 60 s. The API draws the raster images (12.10).
 
 Raul added two more on December 2 (D-15, D-16), both **P1**. D-16 was changed on December 3:
@@ -890,6 +890,7 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 401 | `INVALID_CREDENTIALS` | Wrong email or password, with the same answer for both (LC-36) |
 | 409 | `ACCOUNT_EXISTS` | The email already has an account (LC-36) |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed logins or invite codes. `Retry-After` says when to try again (LC-36) |
+| 429 | `TOO_MANY_REQUESTS` | A costly route's limit is full, per client or overall. `details.limit` names the limit, and `Retry-After` says when to try again (12.12) |
 
 ### 12.8 Sign-in
 
@@ -938,7 +939,7 @@ The PDF map draws a grid layer from its full-resolution raster instead of its 20
 - **Built from:** the raster file loaded and checked at startup. A request only resamples it and never processes a scene (AGENTS.md rule 8). On one deployment, the same request returns the same bytes, with `Cache-Control: private, max-age=300`. Another zlib build may compress the same pixels to other bytes.
 - **Load:** at most two images are drawn at once. A third request waits up to 10 s for one to finish, then gets `RENDER_BUSY` (503). A 4096 px image takes about 90 MB while it is drawn: 17 MB of classes, 67 MB of PNG rows and 4 MB of colours at a time (218 MB before the review on #97).
 - **Speed:** measured on a development machine on December 5 with the Sentinel-1 flood raster (`pechea-s1-flood/v2`, 6.2 million 10 m pixels): 0.1 s at 1024 px, 0.25 s at 2048 px and 0.9 s at 4096 px.
-- **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER`, `INVALID_BBOX`, `INVALID_SIZE`, `INVALID_OPACITY` and `RENDER_BUSY` (12.7). A broken legend colour cannot reach a request: the loader refuses the dataset at startup.
+- **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER`, `INVALID_BBOX`, `INVALID_SIZE`, `INVALID_OPACITY`, `RENDER_BUSY` and `TOO_MANY_REQUESTS` (12.7, limits in 12.12). A broken legend colour cannot reach a request: the loader refuses the dataset at startup.
 
 ### 12.11 `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.png`
 
@@ -952,7 +953,25 @@ The live map draws a grid layer that has a raster from its source pixels instead
   - The legend says the layer is drawn from its source pixels and a click selects the grid cell.
   - Grid layers without a raster keep their cells.
 - **Built from:** the precomputed raster. Built tiles are kept in memory, with `Cache-Control: private, max-age=300`. A request never processes a scene.
-- **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER` and `INVALID_TILE` (12.7).
+- **Errors:** `LAYER_NOT_FOUND`, `NO_RASTER`, `INVALID_TILE` and `TOO_MANY_REQUESTS` (12.7, limits in 12.12).
+
+### 12.12 Rate limits
+
+Routes that cost more than a normal request have limits, so one client cannot use up the CPU or the geocoder quota before the demo (issue #108). Cheap routes (`/health`, layers, zones, vector tiles) have none.
+
+| Route | Per client | Overall |
+|---|---|---|
+| `GET /api/v1/layers/{id}/raster.png` (12.10) | 30 a minute | 120 a minute |
+| `GET /api/v1/tiles/{id}/{z}/{x}/{y}.png` (12.11) | 1,200 a minute | 6,000 a minute |
+| `POST /api/v1/geocode` (#106, D-14) | 10 a minute, 200 a day | 1 a second, 2,000 a day |
+
+- **Rule:** sliding windows. A request takes a slot in every window of its route before any work starts, under one lock, so parallel requests cannot all pass. When any window is full it gets 429 `TOO_MANY_REQUESTS` with `Retry-After`, and takes nothing.
+- **Client:** the last `X-Forwarded-For` entry, which the proxy in front of the app adds, or the socket address without the header. A client can add entries before it but cannot choose it. The overall limits hold whoever the client is.
+- **Sign-in first:** with `LANDCHECK_AUTH=on`, a request without a session gets 401 before the limit, so it takes no slot. A signed-in request that then fails validation (400 or 404) has already taken its slot, because the limit runs before the route checks its parameters (Alex's review of #109).
+- **Proxy:** the per-client key assumes one proxy, Coolify's, in front of the app. If another proxy or CDN is added in front of it, the last `X-Forwarded-For` entry becomes that proxy's address and all clients share one per-client window. The overall limits still hold. Such a setup needs the key changed.
+- **Geocoder:** the overall limits stay below the OpenCage free trial, 2,500 requests a day and 1 a second ([pricing](https://opencagedata.com/pricing), checked December 6). A paid plan needs new numbers (D-14).
+- **Memory:** counts are kept in memory by the one API worker (`landcheck/api/limits.py`) and reset on restart. Windows whose requests have all expired are dropped.
+- **Map:** a 429 on a raster tile shows the layer as failed, like any tile error. At these limits one analyst never reaches it.
 
 ---
 
@@ -1483,6 +1502,7 @@ Store the sample IDs and results in `docs/validation/`.
 | CEMS reuse terms restrict the use case | Medium | High | Confirm by Nov 25, keep demo non-commercial if needed | Raul |
 | Optional Sentinel-1 work delays the must-haves | Medium | High | Keep C5 at P2 and start it only after the must-haves | Raul |
 | An address result is read as a property-level finding | Medium | High | Show the containing cell and use "this area" wording | Raul |
+| The OpenCage free-trial quota runs out on demo day | Low | Medium | Overall limits below the trial's (12.12). Without the geocoder, map clicks still work (Section 13) | Raul + Bianca |
 | Sentinel-2 offset defect reaches an optical layer | High if unfixed | High | LC-14 blocks optical work | Stefana + Alexandru |
 | Deployment remains broken | Medium | High | Fix by M1, keep a local and recorded fallback | Raul |
 | Unreviewed merge deploys to production | Medium | High | Protect `main` on Nov 23 | Bianca |
@@ -1513,7 +1533,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-09 | ANAR hazard map access | Official WMS and a CC BY 4.0 dataset found. Asked INHGA and ANAR on December 1 ([#37](https://github.com/AlexFar10/LandCheck/issues/37)): whether CC BY 4.0 covers the WMS maps, whether the app may show them with credit, including in demos to insurers, whether derived data may be published in this public repository, whether the F10, F100 and F1000 extents can be downloaded as vector or raster, and which credit wording to use. The answer is due within 30 days, plus up to 15 more, so after the demo; #37 is out of the milestones. Do not store derived data or block the MVP before that | Alex (from Raul, December 3) | Nov 28 | Open, waiting for the answer |
 | D-10 | EGMS pilot area | Use Galați city for C3 based on the November 24 Ortho review. Verify the export and coverage before release | Stefana | Nov 24 | **Decided** |
 | D-13 | Grid cell size | 200 m, merged in PR #39 (500 m was the meeting example) | Ceca | Nov 27 | **Decided** |
-| D-14 | Geocoder for address search | Bianca proposes a provider whose terms allow this use and that doesn't log addresses. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca | With #70 | Open |
+| D-14 | Geocoder for address search | OpenCage ([#106](https://github.com/AlexFar10/LandCheck/pull/106), proposed by Bianca, who links its [terms](https://opencagedata.com/terms) and [privacy](https://opencagedata.com/gdpr) pages). The app sends `no_record=1`, which asks OpenCage not to log the query. **The public demo uses the free trial** (Raul, December 6), within the limits in 12.12. **Requirement for further development:** a paid OpenCage plan before the app is used beyond the demo, for example by an insurer's analysts, because the free trial is for testing only. Fully offline geocoding is out of scope; the app must keep working when the geocoder is unreachable ([#70](https://github.com/AlexFar10/LandCheck/issues/70)) | Bianca, Raul | Dec 6 | **Decided** for the demo. Paid plan open, after the demo |
 | D-15 | Frontend components and design | shadcn/ui on Tailwind CSS and Radix UI, following the December 2 Claude Design design (Section 10.5) ([#46](https://github.com/AlexFar10/LandCheck/pull/46)) | Raul | Dec 2 | **Decided** |
 | D-16 | Sign-in | The demo runs with sign-in on. Accounts in SQLite on a volume, with a password (salted bcrypt hash) or Google. Creating an account needs a single-use invite code derived from a seed in `.env` that the team shares, for Google too (Section 12.8). Changed December 3 from a Google allowlist with no user database | Raul | Dec 3 | **Decided** |
 | D-17 | Earth Engine for the team Sentinel-1 flood map | Alex processed `pechea-s1-flood` v1 ([#69](https://github.com/AlexFar10/LandCheck/pull/69)) in the Earth Engine code editor on a free, non-commercial account (Alex's answer, December 4). The Sentinel-1 data is Copernicus data, free and open for any use; only the processing platform has the non-commercial terms. Accepted for the demo, which sells nothing. The October 2016 attempt in [#86](https://github.com/AlexFar10/LandCheck/issues/86) may use the same account. The context DEM `datasets/pilot-pechea/context/pechea_dem_relief.tif` (Copernicus DEM GLO-30, used by `flood_context.py`) was also exported from Earth Engine, in Step 4 of `docs/GUIDE_DOWNLOAD_PECHEA_DATA.md`. Before any commercial use, such as a pilot with an insurer, reprocess the flood layer with the same scenes and thresholds on CDSE openEO, as #81 did for land use, and take the DEM from EOCube `copernicus-dem-30` (Section 7), or get a commercial Earth Engine licence | Alex | Dec 4 | **Decided** for the demo. Reprocessing open, after the demo |

@@ -37,6 +37,11 @@ RUN set -e; \
 # Copying the CI marker makes a passing CI stage a dependency of the runtime image.
 FROM python:3.12-slim AS app
 WORKDIR /app
+# The API imports rasterio to draw full-resolution rasters (#96). It needs libexpat at import
+# time, and the slim image does not ship it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=ci /tmp/ci-passed /tmp/ci-passed
 COPY pyproject.toml ./
 COPY landcheck ./landcheck

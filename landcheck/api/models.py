@@ -43,7 +43,8 @@ class LegendEntry(Strict):
     """
 
     label: str
-    color: str
+    # #rrggbb, checked when the dataset loads, so a map or image never meets a bad colour.
+    color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
     coverage_status: StoredCoverageStatus | None = None
 
     @model_serializer(mode="wrap")
@@ -217,6 +218,13 @@ class TileSource(BaseModel):
     maxzoom: int
 
 
+class RasterSource(BaseModel):
+    """Where the PDF export gets a layer's full-resolution image (PRD 12.10, LC-34)."""
+
+    url: str  # takes ?bbox=west,south,east,north&width=&height=
+    resolution_m: float
+
+
 class Layer(BaseModel):
     """Section 12.4 layer object, plus sample."""
 
@@ -241,6 +249,7 @@ class Layer(BaseModel):
     # The analysis grid a grid layer's zones are cells of (docs/LAYER_FORMAT.md Section 6).
     # Null for layers that keep the source polygons. The map draws cells without outlines.
     grid_id: str | None
+    raster: RasterSource | None  # null: the layer has no raster, draw its cells
 
 
 class LayersResponse(BaseModel):

@@ -9,7 +9,14 @@ dependencies = [
 
 [project.optional-dependencies]
 # opentelemetry-api 1.46.0 broke get_logger() for FastAPI; 1.46.1 fixed it (#92).
-api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2", "opentelemetry-api!=1.46.0"]
+# rasterio draws full-resolution rasters for the PDF map (issue #96). Its wheels bundle GDAL.
+api = [
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic-settings>=2",
+    "opentelemetry-api!=1.46.0",
+    "rasterio",
+]
 flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]

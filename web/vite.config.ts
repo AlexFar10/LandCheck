@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': apiTarget,
         '/health': apiTarget,
+        '/auth': apiTarget,
       },
     },
     test: {

@@ -48,7 +48,10 @@ COPY --from=ci /tmp/ci-passed /tmp/ci-passed
 COPY pyproject.toml ./
 COPY landcheck ./landcheck
 COPY config ./config
-RUN pip install --no-cache-dir -e ".[api]" && useradd --create-home app
+RUN pip install --no-cache-dir -e ".[api]" && useradd --create-home app \
+    && mkdir -p /data && chown app:app /data
+# The accounts file (LANDCHECK_ACCOUNTS_DB=/data/accounts.sqlite3) lives here. Mount a volume on
+# /data so accounts survive redeploys. A new volume takes this folder's owner, so the app can write.
 COPY datasets ./datasets
 COPY --from=web /web/dist ./web/dist
 USER app

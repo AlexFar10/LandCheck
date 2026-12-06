@@ -172,7 +172,7 @@ M14 and C4 are computed per grid cell. Every layer stays a separate evidence lay
 The November 25 meeting added two capabilities. The December 2 meeting made both **P1**.
 
 - **Address search** ([#70](https://github.com/AlexFar10/LandCheck/issues/70), Bianca). The user types an address, it is geocoded to a point, and the app opens the evidence panel of the cell that contains it. The panel describes "this area", not the exact property. The geocoder is OpenCage, on its free trial for the demo and a paid plan after it (D-14), with the limits in Section 12.12. Fully offline geocoding is out of scope, so the rest of the app must keep working when the geocoder is unreachable (Section 13).
-- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement, limitations and citation. The export also carries the screening disclaimer and the export date. Decided December 3. On December 4 Raul added that the map image shows each layer at full resolution, not as 200 m cells (LC-34, LC-37). On December 5 he confirmed it as a demo requirement and allowed an export up to 60 s. The API draws the raster images (12.10).
+- **PDF export** ([#71](https://github.com/AlexFar10/LandCheck/issues/71), Ceca). A simple, print-friendly export built on the new UI (Section 10.5). At the top is a map image of the selected place, with the visible layers, their legend and the coordinates or address. Under it is the evidence for each layer: status, date, source, measurement and limitations. The source credits are at the end. The export also carries the screening disclaimer and the export date. Decided December 3. On December 4 Raul added that the map image shows each layer at full resolution, not as 200 m cells (LC-34, LC-37). On December 5 he confirmed it as a demo requirement and allowed an export up to 60 s. The API draws the raster images (12.10).
 
 Raul added two more on December 2 (D-15, D-16), both **P1**. D-16 was changed on December 3:
 
@@ -1291,7 +1291,8 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 #### LC-34 Export a cell's evidence as PDF
 **GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20, LC-35, LC-37
 
-- [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer
+- [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer, which is printed once, at the top
+- [ ] "Data credits" at the end holds each source's citation and the basemap credit. The zone ID, method version and dataset version are not printed: they stay in the app's evidence panel (Ceca, December 6)
 - [ ] Missing values print as "Not available"
 - [ ] Every module is listed. One without layers says "Not assessed". One whose layers are all switched off says "Not included: this module's layers were switched off for this report. This does not mean the area is safe.", without a coverage status ([#117](https://github.com/AlexFar10/LandCheck/issues/117))
 - [ ] The map image shows each visible layer at full resolution, with no 200 m cells or cell outlines: CEMS polygons as published, and a grid layer's raster (LC-37) where it has one, from `GET /api/v1/layers/{id}/raster.png` (12.10). It is rendered at print resolution

@@ -208,15 +208,16 @@ function Loading() {
   );
 }
 
-/** One zone's evidence. The PDF uses it with `expanded`: nothing is behind a click. */
+/** One zone's evidence. The PDF uses it with `printed`, which leaves out the citation and technical
+ * details: the report credits each source once, at its end. */
 export function ZoneEvidence({
   zone,
   layers,
-  expanded = false,
+  printed = false,
 }: {
   zone: ZoneDetail;
   layers: Layer[];
-  expanded?: boolean;
+  printed?: boolean;
 }) {
   const p = zone.properties;
   const layer = layers.find((l) => l.id === p.layer_id);
@@ -275,27 +276,31 @@ export function ZoneEvidence({
         <p className="text-[13px] leading-5">{p.meaning}</p>
       </section>
       <Limitations items={p.limitations} />
-      <Details label="Citation and technical details" expanded={expanded}>
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5 rounded-lg border bg-subtle px-3 py-2.5">
-            <p className="text-xs leading-[18px] text-ink-2">{p.attribution}</p>
-            {!expanded && <CopyButton text={p.attribution} />}
+      {!printed && (
+        <Disclosure label="Citation and technical details">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5 rounded-lg border bg-subtle px-3 py-2.5">
+              <p className="text-xs leading-[18px] text-ink-2">
+                {p.attribution}
+              </p>
+              <CopyButton text={p.attribution} />
+            </div>
+            <dl className={DETAILS}>
+              <dt>Zone</dt>
+              <dd className="font-mono text-xs">{String(zone.id)}</dd>
+              <dt>Method</dt>
+              <dd className="font-mono text-xs">
+                {p.method_version} · dataset {p.dataset_version}
+              </dd>
+            </dl>
           </div>
-          <dl className={DETAILS}>
-            <dt>Zone</dt>
-            <dd className="font-mono text-xs">{String(zone.id)}</dd>
-            <dt>Method</dt>
-            <dd className="font-mono text-xs">
-              {p.method_version} · dataset {p.dataset_version}
-            </dd>
-          </dl>
-        </div>
-      </Details>
+        </Disclosure>
+      )}
     </>
   );
 }
 
-/** A layer's answer for a place where it has no zone, with nothing behind a click. For the PDF. */
+/** A layer's answer for a place where it has no zone, for the PDF. */
 export function LayerWithoutZone({
   layer,
   status,
@@ -336,17 +341,6 @@ export function LayerWithoutZone({
         <p className="text-[13px] leading-5">{layer.meaning}</p>
       </section>
       <Limitations items={layer.limitations} />
-      <Details label="Citation and technical details" expanded>
-        <p className="rounded-lg border bg-subtle px-3 py-2.5 text-xs leading-[18px] text-ink-2">
-          {layer.attribution}
-        </p>
-        <dl className={DETAILS}>
-          <dt>Method</dt>
-          <dd className="font-mono text-xs">
-            {layer.method_version} · dataset {layer.dataset_version}
-          </dd>
-        </dl>
-      </Details>
     </>
   );
 }
@@ -362,25 +356,6 @@ function Limitations({ items }: { items: string[] }) {
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-/** Opens on click in the panel, and is a plain section in the PDF. */
-function Details({
-  label,
-  expanded,
-  children,
-}: {
-  label: string;
-  expanded: boolean;
-  children: ReactNode;
-}) {
-  if (!expanded) return <Disclosure label={label}>{children}</Disclosure>;
-  return (
-    <section className="flex flex-col gap-1.5">
-      <h4 className="text-[13px] font-semibold">{label}</h4>
-      {children}
     </section>
   );
 }

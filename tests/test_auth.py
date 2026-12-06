@@ -253,14 +253,18 @@ def test_every_api_route_needs_a_session(client, path):
 def test_routes_added_later_need_a_session_too(client):
     # Reads the routes from the app, so a new /api/v1 route (such as the raster image of #97)
     # fails here until it takes the signed_in dependency.
-    paths = [
-        route.path for route in client.app.routes if isinstance(route, APIRoute) and route.path.startswith("/api/v1")
+    # Each route is called with its own method, so a POST route such as /api/v1/geocode (#70)
+    # is checked too instead of answering 405 to a GET.
+    routes = [
+        route for route in client.app.routes if isinstance(route, APIRoute) and route.path.startswith("/api/v1")
     ]
-    assert "/api/v1/layers" in paths
-    for path in paths:
-        response = client.get(re.sub(r"{[^}]+}", "x", path))
-        assert response.status_code == 401, path
-        assert response.json()["error"]["code"] == "UNAUTHENTICATED", path
+    assert "/api/v1/layers" in [route.path for route in routes]
+    for route in routes:
+        path = re.sub(r"{[^}]+}", "x", route.path)
+        for method in route.methods:
+            response = client.request(method, path)
+            assert response.status_code == 401, (method, path)
+            assert response.json()["error"]["code"] == "UNAUTHENTICATED", (method, path)
 
 
 def test_health_and_the_sign_in_options_stay_public(client):

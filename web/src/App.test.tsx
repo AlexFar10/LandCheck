@@ -1,395 +1,631 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import { DISCLAIMER } from './copy'
+import { render, screen, fireEvent, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+import {
+  AREA_NOTE,
+  COVERAGE_LEGEND,
+  DISCLAIMER,
+  SEARCH_MESSAGES,
+} from "./copy";
 
 // MapLibre needs WebGL, which jsdom lacks. This stand-in offers a way to select a zone, to
 // click a place without one, and to fail a layer's tiles as the real map reports it.
-vi.mock('./MapView', () => ({
+vi.mock("./MapView", () => ({
   MapView: ({
     onSelect,
     onSelectPoint,
     onLayerError,
     onLayerLoading,
   }: {
-    onSelect: (zoneId: string, layerId: string) => void
-    onSelectPoint: (lng: number, lat: number) => void
-    onLayerError: (layerId: string) => void
-    onLayerLoading: (layerId: string, loading: boolean) => void
+    onSelect: (zoneId: string, layerId: string) => void;
+    onSelectPoint: (lng: number, lat: number) => void;
+    onLayerError: (layerId: string) => void;
+    onLayerLoading: (layerId: string, loading: boolean) => void;
   }) => (
     <div data-testid="map">
       <button
         type="button"
-        onClick={() => onSelect('sample_flood_history_v0-0001', 'sample_flood_history_v0')}
+        onClick={() =>
+          onSelect("sample_flood_history_v0-0001", "sample_flood_history_v0")
+        }
       >
         Select test zone
       </button>
       <button type="button" onClick={() => onSelectPoint(27.8, 45.6)}>
         Click empty map
       </button>
-      <button type="button" onClick={() => onLayerError('sample_flood_history_v0')}>
+      <button
+        type="button"
+        onClick={() => onLayerError("sample_flood_history_v0")}
+      >
         Fail layer tiles
       </button>
-      <button type="button" onClick={() => onLayerLoading('sample_flood_history_v0', true)}>
+      <button
+        type="button"
+        onClick={() => onLayerLoading("sample_flood_history_v0", true)}
+      >
         Start loading tiles
       </button>
-      <button type="button" onClick={() => onLayerLoading('sample_flood_history_v0', false)}>
+      <button
+        type="button"
+        onClick={() => onLayerLoading("sample_flood_history_v0", false)}
+      >
         Finish loading tiles
       </button>
     </div>
   ),
-}))
+}));
 
 const layersBody = {
   layers: [
     {
-      id: 'sample_flood_history_v0',
-      title: 'SAMPLE DATA: flood extent placeholder (not real)',
-      hazard_type: 'flood_history',
+      id: "sample_flood_history_v0",
+      title: "SAMPLE DATA: flood extent placeholder (not real)",
+      hazard_type: "flood_history",
       default_visible: true,
-      observation_date: '2000-01-01',
+      observation_date: "2000-01-01",
       sensor: null,
-      source_name: 'Land Check sample fixture (not real data)',
-      source_url: 'https://example.org/fixture',
-      attribution: 'Sample fixture',
-      meaning: 'Placeholder polygons.',
-      limitations: ['Sample data.'],
+      source_name: "Land Check sample fixture (not real data)",
+      source_url: "https://example.org/fixture",
+      attribution: "Sample fixture",
+      meaning: "Placeholder polygons.",
+      limitations: ["Sample data."],
       legend: [],
       feature_count: 2,
-      coverage: { type: 'Polygon', coordinates: [[[27.72, 45.58], [27.88, 45.58], [27.88, 45.68], [27.72, 45.58]]] },      
-      method_version: 'fixture-0',
-      dataset_version: 'fixture-0',
+      coverage: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [27.72, 45.58],
+            [27.88, 45.58],
+            [27.88, 45.68],
+            [27.72, 45.58],
+          ],
+        ],
+      },
+      method_version: "fixture-0",
+      dataset_version: "fixture-0",
       sample: true,
       tiles: {
-        url: '/api/v1/tiles/sample_flood_history_v0/{z}/{x}/{y}.mvt',
-        source_layer: 'sample_flood_history_v0',
+        url: "/api/v1/tiles/sample_flood_history_v0/{z}/{x}/{y}.mvt",
+        source_layer: "sample_flood_history_v0",
         minzoom: 8,
         maxzoom: 14,
       },
       grid_id: null,
     },
   ],
-}
+};
 
 const zoneBody = {
-  type: 'Feature',
-  id: 'sample_flood_history_v0-0001',
-  geometry: { type: 'Polygon', coordinates: [] },
+  type: "Feature",
+  id: "sample_flood_history_v0-0001",
+  geometry: { type: "Polygon", coordinates: [] },
   properties: {
-    layer_id: 'sample_flood_history_v0',
-    hazard_type: 'flood_history',
+    layer_id: "sample_flood_history_v0",
+    hazard_type: "flood_history",
     classification: null,
     measurement: null,
     unit: null,
-    observation_date: '2000-01-01',
-    source_name: 'Land Check sample fixture (not real data)',
-    source_url: 'https://example.org/fixture',
-    coverage_status: 'observed',
-    method_version: 'fixture-0',
-    dataset_version: 'fixture-0',
+    observation_date: "2000-01-01",
+    source_name: "Land Check sample fixture (not real data)",
+    source_url: "https://example.org/fixture",
+    coverage_status: "observed",
+    method_version: "fixture-0",
+    dataset_version: "fixture-0",
     sample: true,
-    meaning: 'Placeholder polygons.',
-    limitations: ['Sample data.'],
-    attribution: 'Sample fixture',
+    meaning: "Placeholder polygons.",
+    limitations: ["Sample data."],
+    attribution: "Sample fixture",
   },
-}
+};
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status })
+  return new Response(JSON.stringify(body), { status });
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals()
-})
+  vi.unstubAllGlobals();
+});
 
-describe('App', () => {
-  it('loads layers from GET /api/v1/layers and labels them as sample data', async () => {
+describe("App", () => {
+  it("loads layers from GET /api/v1/layers and labels them as sample data", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.endsWith('/api/v1/layers')) return json(layersBody)
-      if (url.includes('/api/v1/zones?')) return json({ type: 'FeatureCollection', coverage: [], features: [] })
-      return json({}, 404)
-    })
-    vi.stubGlobal('fetch', fetchMock)
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers")) return json(layersBody);
+      if (url.includes("/api/v1/zones?"))
+        return json({ type: "FeatureCollection", coverage: [], features: [] });
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
-    render(<App />)
+    render(<App />);
 
     expect(
-      await screen.findByRole('checkbox', { name: layersBody.layers[0].title }),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('SAMPLE DATA')
-    const urls = fetchMock.mock.calls.map(([url]) => String(url))
-    expect(urls).toContain('/api/v1/layers')
+      await screen.findByRole("checkbox", { name: layersBody.layers[0].title }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("SAMPLE DATA");
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls).toContain("/api/v1/layers");
     // The map draws zones from vector tiles, so no zones are downloaded up front (PRD 12.9).
-    expect(urls.some((url) => url.includes('/api/v1/zones'))).toBe(false)
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
+    expect(urls.some((url) => url.includes("/api/v1/zones"))).toBe(false);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 
-  it('shows the legend for the visible layers and updates it with the checkboxes', async () => {
+  it("keeps API and dataset versions out of the header (#110)", async () => {
+    const health = {
+      status: "ok",
+      version: "0.1.0",
+      git_commit: "abc",
+      dataset_id: "pilot-pechea",
+      dataset_version: "v2",
+      sample: false,
+    };
     vi.stubGlobal(
-      'fetch',
+      "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.endsWith('/api/v1/layers')) return json(layersBody)
-        if (url.includes('/api/v1/zones?'))
-          return json({ type: 'FeatureCollection', coverage: [], features: [] })
-        return json({}, 404)
+        const url = String(input);
+        if (url.endsWith("/api/v1/layers")) return json(layersBody);
+        if (url.endsWith("/health")) return json(health);
+        return json({}, 404);
       }),
-    )
-    render(<App />)
-    const title = layersBody.layers[0].title
-    const legend = await screen.findByRole('group')
-    expect(within(legend).getByText(title)).toBeInTheDocument()
+    );
+    render(<App />);
+    await screen.findByRole("checkbox", { name: layersBody.layers[0].title });
+    const header = screen
+      .getByRole("heading", { level: 1, name: "Land Check" })
+      .closest("header")!;
+    expect(header).toHaveTextContent("Land Check");
+    expect(header).not.toHaveTextContent(/API ok|0\.1\.0|pilot-pechea/);
+  });
 
-    fireEvent.click(screen.getByRole('checkbox', { name: title }))
-    expect(within(legend).queryByText(title)).not.toBeInTheDocument()
-    expect(within(legend).getByText('Switch on a layer to see its legend.')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('checkbox', { name: title }))
-    expect(within(legend).getByText(title)).toBeInTheDocument()
-  })
-
-  it('shows a clear error when the API is not reachable', async () => {
+  it("shows the legend for the visible layers and updates it with the checkboxes", async () => {
     vi.stubGlobal(
-      'fetch',
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/v1/layers")) return json(layersBody);
+        if (url.includes("/api/v1/zones?"))
+          return json({
+            type: "FeatureCollection",
+            coverage: [],
+            features: [],
+          });
+        return json({}, 404);
+      }),
+    );
+    render(<App />);
+    const title = layersBody.layers[0].title;
+    // Each switched-on layer shows its legend in its card, and the coverage line under the cards.
+    expect(
+      await screen.findByRole("list", { name: `Legend: ${title}` }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(COVERAGE_LEGEND)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: title }));
+    expect(
+      screen.queryByRole("list", { name: `Legend: ${title}` }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(COVERAGE_LEGEND)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: title }));
+    expect(
+      screen.getByRole("list", { name: `Legend: ${title}` }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a clear error when the API is not reachable", async () => {
+    vi.stubGlobal(
+      "fetch",
       vi.fn(async () => {
-        throw new TypeError('Failed to fetch')
+        throw new TypeError("Failed to fetch");
       }),
-    )
+    );
 
-    render(<App />)
+    render(<App />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByRole("alert")).toHaveTextContent(
       /Cannot reach the Land Check API.*Check that the API is running/,
-    )
-    expect(screen.queryByText('Loading layers…')).not.toBeInTheDocument()
-    expect(screen.getByTestId('map')).toBeInTheDocument()
+    );
+    expect(screen.queryByText("Loading layers…")).not.toBeInTheDocument();
+    expect(screen.getByTestId("map")).toBeInTheDocument();
     // The disclaimer does not depend on the API (FR-21).
-    expect(screen.getByRole('contentinfo')).toHaveTextContent(DISCLAIMER)
-  })
+    expect(screen.getByRole("contentinfo")).toHaveTextContent(DISCLAIMER);
+  });
 
-  it('shows the evidence of a zone selected on the map', async () => {
+  it("shows the evidence of a zone selected on the map", async () => {
     vi.stubGlobal(
-      'fetch',
+      "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.endsWith('/api/v1/layers')) return json(layersBody)
-        if (url.includes('/api/v1/zones?'))
-          return json({ type: 'FeatureCollection', coverage: [], features: [] })
-        if (url.endsWith('/api/v1/zones/sample_flood_history_v0-0001')) return json(zoneBody)
-        return json({}, 404)
+        const url = String(input);
+        if (url.endsWith("/api/v1/layers")) return json(layersBody);
+        if (url.includes("/api/v1/zones?"))
+          return json({
+            type: "FeatureCollection",
+            coverage: [],
+            features: [],
+          });
+        if (url.endsWith("/api/v1/zones/sample_flood_history_v0-0001"))
+          return json(zoneBody);
+        return json({}, 404);
       }),
-    )
+    );
 
-    render(<App />)
-    expect(await screen.findByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
+    render(<App />);
+    expect(
+      await screen.findByText("Select a mapped area to see its evidence."),
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
+    fireEvent.click(screen.getByRole("button", { name: "Select test zone" }));
 
-    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
-  })
+    expect(
+      await screen.findByText("Flooding observed on 2000-01-01."),
+    ).toBeInTheDocument();
+  });
 
-  it('keeps the evidence when the selected zone is clicked again', async () => {
+  it("keeps the evidence when the selected zone is clicked again", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.endsWith('/api/v1/layers')) return json(layersBody)
-      if (url.includes('/api/v1/zones?'))
-        return json({ type: 'FeatureCollection', coverage: [], features: [] })
-      if (url.endsWith('/api/v1/zones/sample_flood_history_v0-0001')) return json(zoneBody)
-      return json({}, 404)
-    })
-    vi.stubGlobal('fetch', fetchMock)
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers")) return json(layersBody);
+      if (url.includes("/api/v1/zones?"))
+        return json({ type: "FeatureCollection", coverage: [], features: [] });
+      if (url.endsWith("/api/v1/zones/sample_flood_history_v0-0001"))
+        return json(zoneBody);
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
-    render(<App />)
-    const zoneButton = await screen.findByRole('button', { name: 'Select test zone' })
+    render(<App />);
+    const zoneButton = await screen.findByRole("button", {
+      name: "Select test zone",
+    });
 
-    fireEvent.click(zoneButton)
-    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+    fireEvent.click(zoneButton);
+    expect(
+      await screen.findByText("Flooding observed on 2000-01-01."),
+    ).toBeInTheDocument();
 
-    fireEvent.click(zoneButton)
+    fireEvent.click(zoneButton);
 
-    expect(screen.getByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
-    expect(screen.queryByText(/Loading evidence/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText("Flooding observed on 2000-01-01."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Loading evidence/)).not.toBeInTheDocument();
     const zoneCalls = fetchMock.mock.calls.filter(([url]) =>
-      String(url).endsWith('/api/v1/zones/sample_flood_history_v0-0001'),
-    )
-    expect(zoneCalls).toHaveLength(1)
-  })
+      String(url).endsWith("/api/v1/zones/sample_flood_history_v0-0001"),
+    );
+    expect(zoneCalls).toHaveLength(1);
+  });
 
-  it('asks for the evidence once however often Try again is clicked', async () => {
-    let fail = true
-    let zoneCalls = 0
+  it("asks for the evidence once however often Try again is clicked", async () => {
+    let fail = true;
+    let zoneCalls = 0;
     vi.stubGlobal(
-      'fetch',
+      "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.endsWith('/api/v1/layers')) return json(layersBody)
-        if (url.includes('/api/v1/zones?'))
-          return json({ type: 'FeatureCollection', coverage: [], features: [] })
-        if (!url.includes('/api/v1/zones/')) return json({}, 404)
-        zoneCalls += 1
-        return fail ? json({}, 500) : json(zoneBody)
+        const url = String(input);
+        if (url.endsWith("/api/v1/layers")) return json(layersBody);
+        if (url.includes("/api/v1/zones?"))
+          return json({
+            type: "FeatureCollection",
+            coverage: [],
+            features: [],
+          });
+        if (!url.includes("/api/v1/zones/")) return json({}, 404);
+        zoneCalls += 1;
+        return fail ? json({}, 500) : json(zoneBody);
       }),
-    )
+    );
 
-    render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Select test zone' }))
-    const retry = await screen.findByRole('button', { name: 'Try again' })
-    expect(zoneCalls).toBe(1)
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Select test zone" }),
+    );
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(zoneCalls).toBe(1);
 
-    fail = false
-    fireEvent.click(retry)
-    fireEvent.click(retry)
+    fail = false;
+    fireEvent.click(retry);
+    fireEvent.click(retry);
 
-    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
-    expect(zoneCalls).toBe(2)
-  })
+    expect(
+      await screen.findByText("Flooding observed on 2000-01-01."),
+    ).toBeInTheDocument();
+    expect(zoneCalls).toBe(2);
+  });
 
-  it('keeps the selection when its layer is switched on again, and clears it when it is hidden', async () => {
+  it("keeps the selection when its layer is switched on again, and clears it when it is hidden", async () => {
     vi.stubGlobal(
-      'fetch',
+      "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input)
-        if (url.endsWith('/api/v1/layers')) return json(layersBody)
-        if (url.includes('/api/v1/zones?'))
-          return json({ type: 'FeatureCollection', coverage: [], features: [zoneBody] })
-        return json(zoneBody)
+        const url = String(input);
+        if (url.endsWith("/api/v1/layers")) return json(layersBody);
+        if (url.includes("/api/v1/zones?"))
+          return json({
+            type: "FeatureCollection",
+            coverage: [],
+            features: [zoneBody],
+          });
+        return json(zoneBody);
       }),
-    )
+    );
 
-    render(<App />)
-    const box = await screen.findByRole('checkbox')
-    expect(box).toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
-    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
+    render(<App />);
+    const box = await screen.findByRole("checkbox");
+    expect(box).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Select test zone" }));
+    expect(
+      await screen.findByText("Flooding observed on 2000-01-01."),
+    ).toBeInTheDocument();
 
-    fireEvent.click(box)
-    expect(box).not.toBeChecked()
-    expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
+    fireEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(
+      screen.getByText("Select a mapped area to see its evidence."),
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
-    expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
-    fireEvent.click(box)
-    expect(box).toBeChecked()
-    expect(screen.getByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
-  })
+    fireEvent.click(screen.getByRole("button", { name: "Select test zone" }));
+    expect(
+      await screen.findByText("Flooding observed on 2000-01-01."),
+    ).toBeInTheDocument();
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+    expect(
+      screen.getByText("Flooding observed on 2000-01-01."),
+    ).toBeInTheDocument();
+  });
 
   // Answers the point request and the zone detail.
   function api(point: unknown) {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input)
-      if (url.endsWith('/api/v1/layers')) return json(layersBody)
-      if (url.includes('/api/v1/zones?')) return point === null ? json({}, 500) : json(point)
-      if (url.includes('/api/v1/zones/')) return json(zoneBody)
-      return json({}, 404)
-    })
-    vi.stubGlobal('fetch', fetchMock)
-    const pointCalls = () => fetchMock.mock.calls.filter(([u]) => /zones\?/.test(String(u)))
-    return { pointCalls }
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers")) return json(layersBody);
+      if (url.includes("/api/v1/zones?"))
+        return point === null ? json({}, 500) : json(point);
+      if (url.includes("/api/v1/zones/")) return json(zoneBody);
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const pointCalls = () =>
+      fetchMock.mock.calls.filter(([u]) => /zones\?/.test(String(u)));
+    return { pointCalls };
   }
   const coverage = (status: string) => ({
-    type: 'FeatureCollection',
-    coverage: [{ layer_id: 'sample_flood_history_v0', status }],
+    type: "FeatureCollection",
+    coverage: [{ layer_id: "sample_flood_history_v0", status }],
     features: [],
-  })
+  });
   const NOT_OBSERVED =
-    'No flooding mapped in this acquisition. This does not mean the area is safe.'
-  const NO_COVERAGE = 'No data for this area. This does not mean the area is safe.'
+    "No flooding mapped in this acquisition. This does not mean the area is safe.";
+  const NO_COVERAGE =
+    "No data for this area. This does not mean the area is safe.";
 
-  it('gives different messages inside and outside coverage (FR-10, FR-11)', async () => {
-    api(coverage('full'))
-    const { unmount } = render(<App />)
-    await screen.findByRole('checkbox')
-    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
-    expect(await screen.findByText(NOT_OBSERVED)).toBeInTheDocument()
-    expect(screen.queryByText(NO_COVERAGE)).not.toBeInTheDocument()
-    unmount()
+  it("gives different messages inside and outside coverage (FR-10, FR-11)", async () => {
+    api(coverage("full"));
+    const { unmount } = render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(await screen.findByText(NOT_OBSERVED)).toBeInTheDocument();
+    expect(screen.queryByText(NO_COVERAGE)).not.toBeInTheDocument();
+    unmount();
 
-    api(coverage('none'))
-    render(<App />)
-    await screen.findByRole('checkbox')
-    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
-    expect(await screen.findByText(NO_COVERAGE)).toBeInTheDocument()
-    expect(screen.queryByText(NOT_OBSERVED)).not.toBeInTheDocument()
-  })
+    api(coverage("none"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(await screen.findByText(NO_COVERAGE)).toBeInTheDocument();
+    expect(screen.queryByText(NOT_OBSERVED)).not.toBeInTheDocument();
+  });
 
-  it('asks once for the same place, says which modules are not assessed, and can be cleared', async () => {
-    const { pointCalls } = api(coverage('full'))
-    render(<App />)
-    await screen.findByRole('checkbox')
-    const empty = screen.getByRole('button', { name: 'Click empty map' })
-    fireEvent.click(empty)
-    await screen.findByText(NOT_OBSERVED)
-    fireEvent.click(empty)
-    expect(screen.getByText(NOT_OBSERVED)).toBeInTheDocument()
-    expect(pointCalls()).toHaveLength(1)
+  it("asks once for the same place, says which modules are not assessed, and can be cleared", async () => {
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const empty = screen.getByRole("button", { name: "Click empty map" });
+    fireEvent.click(empty);
+    await screen.findByText(NOT_OBSERVED);
+    fireEvent.click(empty);
+    expect(screen.getByText(NOT_OBSERVED)).toBeInTheDocument();
+    expect(pointCalls()).toHaveLength(1);
 
-    for (const module of ['Ground stability', 'Land use'])
-      expect(screen.getByRole('region', { name: module })).toHaveTextContent(
-        'This layer has not been assessed here.',
-      )
+    for (const module of ["Ground stability", "Land use"])
+      expect(screen.getByRole("region", { name: module })).toHaveTextContent(
+        "This layer has not been assessed here.",
+      );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
-    expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Clear selection' })).not.toBeInTheDocument()
-  })
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(
+      screen.getByText("Select a mapped area to see its evidence."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Clear selection" }),
+    ).not.toBeInTheDocument();
+  });
 
-  it('reports only visible layers for a clicked place', async () => {
-    api(coverage('full'))
-    render(<App />)
-    const box = await screen.findByRole('checkbox')
-    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
-    await screen.findByText(NOT_OBSERVED)
-    fireEvent.click(box)
-    expect(screen.queryByText(NOT_OBSERVED)).not.toBeInTheDocument()
-    expect(screen.getByText('Switch on a layer to see its evidence here.')).toBeInTheDocument()
-  })
+  it("reports only visible layers for a clicked place", async () => {
+    api(coverage("full"));
+    render(<App />);
+    const box = await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    await screen.findByText(NOT_OBSERVED);
+    fireEvent.click(box);
+    expect(screen.queryByText(NOT_OBSERVED)).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Switch on a layer to see its evidence here."),
+    ).toBeInTheDocument();
+  });
 
-  it('shows the error for a clicked place when the request fails', async () => {
-    api(null)
-    render(<App />)
-    await screen.findByRole('checkbox')
-    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
-    expect(await screen.findByText('Evidence could not be loaded. Try again.')).toBeInTheDocument()
-  })
+  it("shows the error for a clicked place when the request fails", async () => {
+    api(null);
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(
+      await screen.findByText("Evidence could not be loaded. Try again."),
+    ).toBeInTheDocument();
+  });
 
-  it('shows that a layer is loading until the map has its tiles', async () => {
-    api(coverage('full'))
-    render(<App />)
-    await screen.findByRole('checkbox')
-    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Start loading tiles' }))
-    expect(screen.getByText('Loading map data…')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Finish loading tiles' }))
-    expect(screen.queryByText('Loading map data…')).not.toBeInTheDocument()
-  })
+  it("shows that a layer is loading until the map has its tiles", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    expect(screen.queryByText("Loading map data…")).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Start loading tiles" }),
+    );
+    expect(screen.getByText("Loading map data…")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Finish loading tiles" }),
+    );
+    expect(screen.queryByText("Loading map data…")).not.toBeInTheDocument();
+  });
 
-  it('marks a layer whose tiles fail to load as not assessed and keeps the app usable', async () => {
-    api(coverage('full'))
-    render(<App />)
-    await screen.findByRole('checkbox')
-    expect(screen.queryByText('This layer could not be loaded.')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Fail layer tiles' }))
-    expect(await screen.findByText('This layer could not be loaded.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
-    const section = await screen.findByRole('region', { name: layersBody.layers[0].title })
-    expect(section).toHaveTextContent('This layer has not been assessed here.')
-  })
+  it("marks a layer whose tiles fail to load as not assessed and keeps the app usable", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    expect(
+      screen.queryByText("This layer could not be loaded."),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fail layer tiles" }));
+    expect(
+      await screen.findByText("This layer could not be loaded."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    const section = await screen.findByRole("region", {
+      name: layersBody.layers[0].title,
+    });
+    expect(section).toHaveTextContent("This layer has not been assessed here.");
+  });
 
-  it('does not ask to switch on a layer when the layer list could not be loaded', async () => {
+  it("does not ask to switch on a layer when the layer list could not be loaded", async () => {
     vi.stubGlobal(
-      'fetch',
+      "fetch",
       vi.fn(async (input: RequestInfo | URL) =>
-        String(input).includes('/api/v1/zones?')
-          ? json({ type: 'FeatureCollection', coverage: [], features: [] })
+        String(input).includes("/api/v1/zones?")
+          ? json({ type: "FeatureCollection", coverage: [], features: [] })
           : json({}, 500),
       ),
-    )
-    render(<App />)
-    await screen.findByRole('alert')
-    fireEvent.click(screen.getByRole('button', { name: 'Click empty map' }))
-    const flood = await screen.findByRole('region', { name: 'Flood' })
-    expect(flood).toHaveTextContent('This layer has not been assessed here.')
-    expect(screen.queryByText(/Switch on a layer/)).not.toBeInTheDocument()
-  })
-})
+    );
+    render(<App />);
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    const flood = await screen.findByRole("region", { name: "Flood" });
+    expect(flood).toHaveTextContent("This layer has not been assessed here.");
+    expect(screen.queryByText(/Switch on a layer/)).not.toBeInTheDocument();
+  });
+});
+
+describe("address search (#70)", () => {
+  const LABEL = "Strada Principală 12, Pechea, România";
+
+  function api(geocode: () => Response) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers")) return json(layersBody);
+      if (url.endsWith("/api/v1/geocode")) return geocode();
+      if (url.includes("/api/v1/zones?"))
+        return json({
+          type: "FeatureCollection",
+          coverage: [{ layer_id: "sample_flood_history_v0", status: "full" }],
+          features: [],
+        });
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  function searchFor(text: string) {
+    fireEvent.change(screen.getByLabelText("Search an address"), {
+      target: { value: text },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  }
+
+  it("opens the evidence of the area around a found address", async () => {
+    const fetchMock = api(() =>
+      json({ lng: 27.77, lat: 45.62, label: LABEL, in_pilot: true }),
+    );
+    render(<App />);
+    await screen.findByRole("checkbox");
+    searchFor("Strada Principala 12, Pechea");
+
+    const evidence = screen.getByRole("complementary", { name: "Evidence" });
+    expect(
+      await within(evidence).findByText(AREA_NOTE, { exact: false }),
+    ).toHaveTextContent(`Area around ${LABEL}.`);
+    // The point is looked up like a click on the map.
+    const pointUrl = fetchMock.mock.calls
+      .map(([u]) => String(u))
+      .find((u) => u.includes("zones?"));
+    expect(pointUrl).toContain("27.77");
+  });
+
+  it("clears the evidence of an earlier search when a new one finds nothing", async () => {
+    let answer = () =>
+      json({ lng: 27.77, lat: 45.62, label: LABEL, in_pilot: true });
+    api(() => answer());
+    render(<App />);
+    await screen.findByRole("checkbox");
+    searchFor("Strada Principala 12, Pechea");
+    await screen.findByText(AREA_NOTE, { exact: false });
+
+    answer = () =>
+      json({
+        lng: 21.23,
+        lat: 45.75,
+        label: "Timișoara, România",
+        in_pilot: false,
+      });
+    searchFor("Timisoara");
+    await screen.findByText(SEARCH_MESSAGES.outside("Timișoara, România"));
+    expect(
+      screen.queryByText(AREA_NOTE, { exact: false }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Select a mapped area to see its evidence."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps a place clicked on the map when a search finds nothing", async () => {
+    api(() =>
+      json(
+        { error: { code: "ADDRESS_NOT_FOUND", message: "No.", details: {} } },
+        404,
+      ),
+    );
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    await screen.findByText(AREA_NOTE);
+    searchFor("xqzw nowhere");
+    await screen.findByText(SEARCH_MESSAGES.notFound);
+    expect(screen.getByText(AREA_NOTE)).toBeInTheDocument();
+  });
+
+  it("keeps the rest of the app working when the geocoder is down", async () => {
+    api(() =>
+      json(
+        {
+          error: {
+            code: "GEOCODER_UNAVAILABLE",
+            message: "Down.",
+            details: {},
+          },
+        },
+        503,
+      ),
+    );
+    render(<App />);
+    await screen.findByRole("checkbox");
+    searchFor("Strada Principala 12, Pechea");
+    expect(
+      await screen.findByText(SEARCH_MESSAGES.unavailable),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(await screen.findByText(AREA_NOTE)).toBeInTheDocument();
+  });
+});

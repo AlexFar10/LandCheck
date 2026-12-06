@@ -1,0 +1,89 @@
+# Land Check design rules
+
+How the web app looks and moves, and what a change may and may not do. PRD Section 10.5 records the decisions. Section 10.4 holds the accessibility rules, and Section 10.3 the wording of each state. This file is the working guide for anyone changing `web/`.
+
+## The main rule: keep the shadcn design
+
+Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwind CSS and Radix UI. The prototype is in [`design/`](design/README.md).
+
+- **Keep the shadcn components and their style.** Use the components in `web/src/components/ui/` (Button, Badge, Checkbox, Collapsible, Dialog, Alert, Separator, Input, Label, Tabs). Do not replace them with hand-made elements, and do not restyle them into another look.
+- **The content of the panels may change.** What a panel shows, in what order, and what opens on click can change, as long as every state and rule below stays.
+- **No new visual language.** Do not add other page backgrounds, card shadows, colour themes or fonts. New colours need a reason and a PRD 10.5 update.
+
+## Layout
+
+- A 56 px header with the app name and pilot, the address-search slot (#70) and, with sign-in on, the account and "Sign out".
+- Three columns: the layers sidebar (320 px), the map, and the evidence panel (360 px). Below 900 px they stack: map, evidence, layers.
+- A footer with the screening disclaimer and a small "Sources" button that opens the sources and method dialog (FR-22).
+- No API, version or dataset status line in the header. Versions belong to the evidence they describe: each layer's details and each zone's technical details show its method and dataset version (traceability rule).
+
+## Type
+
+- **IBM Plex Sans** for text and **IBM Plex Mono** for dates, IDs and versions. Both ship with the app (`@fontsource`), so the app makes no font requests at runtime.
+- Sizes stay small and quiet: 15 px for panel titles, 13 to 13.5 px for body text, 11 to 12.5 px for labels and details.
+- Section labels are 11 to 11.5 px, semibold, uppercase, with wide letter spacing, in the muted colour (for example "FLOOD" or "LAND USE").
+
+## Colour
+
+The tokens are CSS variables in `web/src/index.css`. The map colours are in `web/src/legendStyle.ts`, because MapLibre needs them as values.
+
+- Slate neutrals: white panels, `--subtle` (#f8fafc) for the layers sidebar and the citation box, and `--muted` (#f1f5f9) for hover.
+- Dark primary (#0f172a) for the filled "Observed" badge, checked checkboxes and focus rings.
+- Purple (#9333ea) only for sample data, and orange (#c2410c) only for Land Check analysis layers.
+- The map colours are listed in PRD 10.5.
+- **Never green.** Green reads as "safe" (PRD 10.4). `designTokens.test.ts` fails on any green token.
+- Text and legend colours meet WCAG AA contrast.
+
+## Badges
+
+- **Coverage status:** Observed is filled dark, Not observed and No data are outlined, and Not assessed is dashed. Each has an icon and a text label, so none relies on colour (`StatusBadge`).
+- **Source tag:** "CEMS reference" is outlined, "Land Check analysis" is orange, and "Sample" is purple (`SourceTag`).
+- Sample data is always labelled. A badge never says "safe" or "low risk".
+
+## Layers sidebar
+
+It is styled like a quiet sidebar menu:
+
+- **Sections.** Each module (Flood, Ground stability, Land use) has an uppercase label with a chevron, and a count on the right ("1 of 4 on" while layers are on).
+  - Folding hides only the layers that are off. A layer on the map keeps its row and legend, so the map's colours stay explained (FR-04).
+  - A module without a layer shows its label and a dashed "Not assessed" badge.
+- **Rows.** Each layer row shows only its checkbox, title and source tag, plus a chevron button that opens its details.
+  - A switched-on layer's row turns white with a thin ring and a small shadow.
+  - A switched-off row is transparent and turns muted on hover.
+- **Legend in the row.** A switched-on layer shows its legend (swatch and label for each colour, FR-04) in its row. The coverage-boundary line is explained once, under the sections, while any layer is on. There is no separate legend box on the map.
+- **Details.** Date, sensor, source link, meaning, limitations, and method with the dataset version. They are closed by default.
+- Loading and failure messages show in the row of the layer they concern.
+
+## Evidence panel
+
+- **One title.** The module label, then the layer title, then the status and source badges, then the summary sentence from PRD 10.3.
+- **Each fact said once.** An observed zone's sentence already gives its date, so the details list does not repeat it. A not-observed zone lists the date.
+- **Visible:** classification, measurement ("Not available" for null, never 0), sensor, source, what it means, and limitations.
+- **One click away:** "Citation and technical details" holds the citation with its copy button, the zone ID, and the method and dataset version.
+- **A clicked place without a zone:** one card per visible layer, with its status badge and sentence. Its date, source and method sit behind "Details". A module with no layer gets a dashed "Not assessed" card.
+
+## Motion
+
+Short and quiet. Nothing moves for long, and nothing moves at all for people who ask for reduced motion (`prefers-reduced-motion`).
+
+| What | How |
+|---|---|
+| A section, a layer's details or a legend opens | Fades in and slides 4 px down, 180 ms (`.reveal`) |
+| A chevron | Turns as its section opens or closes, 200 ms |
+| New evidence in the panel | Fades in, 200 ms (`.fade-in`) |
+| A layer row switched on or hovered | Background and shadow change, 200 ms |
+| The sources dialog | Overlay fades and the dialog grows from 97 %, 180 ms |
+
+The keyframes are in `web/src/index.css`. They animate the separate `translate` and `scale` properties, so they never fight a component's own `transform`.
+
+## States that must never disappear
+
+A design change keeps every one of these (PRD 8 and 10.3):
+
+- The initial, loading, observed, not observed, no coverage, not assessed and error states of the evidence panel.
+- The sample data banner and the dashed purple frame on the map.
+- Layer loading and layer failure.
+- No layers, and the API being unreachable.
+- Sign-in, create account and the Google invite step, with sign-in on.
+- The narrow layout below 900 px.
+- Keyboard use with a visible focus ring on every control.

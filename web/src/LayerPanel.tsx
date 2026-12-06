@@ -90,8 +90,12 @@ export function LayerPanel({
               </Badge>
             </div>
           ) : (
-            <ModuleSection key={title} title={title} count={moduleLayers.length}>
-              {moduleLayers.map((layer) => (
+            <ModuleSection
+              key={title}
+              title={title}
+              layers={moduleLayers}
+              visible={visible}
+              renderLayer={(layer) => (
                 <LayerCard
                   key={layer.id}
                   layer={layer}
@@ -102,8 +106,8 @@ export function LayerPanel({
                   unclassified={unclassified[layer.id] ?? false}
                   onToggle={onToggle}
                 />
-              ))}
-            </ModuleSection>
+              )}
+            />
           ),
         )}
 
@@ -116,18 +120,25 @@ export function LayerPanel({
   )
 }
 
-/** A module's layers under a small label that folds them away, like a sidebar menu section. */
+/** A module's layers under a small label that folds them away, like a sidebar menu section.
+ * Folding hides only the layers that are off: a layer on the map keeps its row and legend, so
+ * the map's colours stay explained (FR-04). */
 function ModuleSection({
   title,
-  count,
-  children,
+  layers,
+  visible,
+  renderLayer,
 }: {
   title: string
-  count: number
-  children: ReactNode
+  layers: Layer[]
+  visible: Record<string, boolean>
+  renderLayer: (layer: Layer) => ReactNode
 }) {
+  const [open, setOpen] = useState(true)
+  const on = layers.filter((layer) => visible[layer.id]).length
+  const shown = open ? layers : layers.filter((layer) => visible[layer.id])
   return (
-    <Collapsible defaultOpen asChild>
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section aria-label={title} className="group/module flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2 px-1">
           <h3 className={MODULE_HEADING}>
@@ -139,10 +150,13 @@ function ModuleSection({
               />
             </CollapsibleTrigger>
           </h3>
-          <span className="text-[11px] text-muted-foreground">{count}</span>
+          <span className="text-[11px] text-muted-foreground">
+            {on > 0 ? `${on} of ${layers.length} on` : layers.length}
+          </span>
         </div>
-        <CollapsibleContent asChild>
-          <ul className="reveal flex flex-col gap-1">{children}</ul>
+        {/* Never hidden as a whole: when folded it still lists the layers that are on. */}
+        <CollapsibleContent forceMount hidden={false} asChild>
+          <ul className="reveal flex flex-col gap-1">{shown.map(renderLayer)}</ul>
         </CollapsibleContent>
       </section>
     </Collapsible>
@@ -241,7 +255,7 @@ function LayerCard({
           </div>
         )}
 
-        {/* Kept in the page while closed, so its text can still be found. */}
+        {/* Kept mounted while closed, so opening it again is instant. */}
         <CollapsibleContent
           forceMount
           hidden={!open}

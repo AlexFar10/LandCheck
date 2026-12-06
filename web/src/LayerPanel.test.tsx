@@ -151,6 +151,24 @@ describe('LayerPanel', () => {
     expect(screen.getByText('Other meaning.')).not.toBeVisible()
   })
 
+  it('keeps a switched-on layer and its legend in a folded section (FR-04)', () => {
+    const other = { ...layer, id: 'other', title: 'Other layer' }
+    render(
+      <LayerPanel
+        health={null}
+        layers={[layer, other]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
+    )
+    expect(screen.getByText('1 of 2 on')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Flood' }))
+    expect(screen.getByRole('checkbox', { name: layer.title })).toBeChecked()
+    expect(screen.getByRole('list', { name: `Legend: ${layer.title}` })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: other.title })).not.toBeInTheDocument()
+  })
+
   it('folds a module section away and opens it again', () => {
     render(<LayerPanel health={null} layers={[layer]} error={null} {...noToggle} />)
     const fold = screen.getByRole('button', { name: 'Flood' })

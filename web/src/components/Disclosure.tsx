@@ -3,8 +3,8 @@ import { ChevronDownIcon } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
 
-/** A labelled section that opens on click. Its content stays in the page while closed, so its
- * text can still be found. It slides open (index.css, "Motion"). */
+/** A labelled section that opens on click. Its content stays mounted, hidden, while closed. It
+ * slides open (index.css, "Motion"). */
 export function Disclosure({
   label,
   defaultOpen = false,

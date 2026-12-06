@@ -44,7 +44,9 @@ The tokens are CSS variables in `web/src/index.css`. The map colours are in `web
 
 It is styled like a quiet sidebar menu:
 
-- **Sections.** Each module (Flood, Ground stability, Land use) has an uppercase label with a chevron that folds its layers away, and a layer count on the right. A module without a layer shows its label and a dashed "Not assessed" badge.
+- **Sections.** Each module (Flood, Ground stability, Land use) has an uppercase label with a chevron, and a count on the right ("1 of 4 on" while layers are on).
+  - Folding hides only the layers that are off. A layer on the map keeps its row and legend, so the map's colours stay explained (FR-04).
+  - A module without a layer shows its label and a dashed "Not assessed" badge.
 - **Rows.** Each layer row shows only its checkbox, title and source tag, plus a chevron button that opens its details.
   - A switched-on layer's row turns white with a thin ring and a small shadow.
   - A switched-off row is transparent and turns muted on hover.

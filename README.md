@@ -15,7 +15,7 @@ says "no data", which never means "safe".
 
 ## What the app shows
 
-The container serves one precomputed dataset, `datasets/pilot-pechea/v2`. A click never starts
+The container serves one precomputed dataset, `datasets/pilot-pechea/v3`. A click never starts
 satellite processing.
 
 | Layer | Source | On at start |
@@ -24,12 +24,11 @@ satellite processing.
 | Flood extent, first estimate (14 Sep 2024) and monitoring 1 (17 Sep 2024) | Copernicus EMS EMSR758 | No |
 | Ground movement, vertical (EGMS 2020-2025), Galați city | EGMS Ortho, median velocity per 200 m cell | No |
 | Flood extent, Land Check Sentinel-1 (14 Sep 2024) | Our own Sentinel-1 processing, unvalidated thresholds, a comparison layer | No |
+| Flood extent, Land Check Sentinel-1 (14 Oct 2016) | The same processing, with no reference map to check it against | No |
+| Summer vegetation (NDVI), one layer per year, 2018 to 2025 | Sentinel-2, mean of the summer median per 200 m cell. Not land use, not risk | No |
 
-Built but not served yet:
-- the October 2016 Sentinel-1 flood layer (`datasets/pechea-s1-flood-2016/v1`);
-- eight summer vegetation (NDVI) layers, 2018 to 2025 (`datasets/pechea-landuse/v1`).
-
-`pilot-pechea` v3 (#88) brings them in.
+The October 2016 layer has no raster yet and still has the legend from before #76, so the map
+shows its cells in grey as "Not classified" (#86, #105).
 
 Each zone carries its source, observation date, coverage status, method version and dataset
 version. The coverage status is one of:
@@ -51,7 +50,7 @@ python3 -m venv --copies .venv && . .venv/bin/activate
 pip install -e ".[dev,ingest,landuse]"   # the API, plus what the full test suite needs (as CI)
 
 # API on http://127.0.0.1:3000, OpenAPI docs at /docs
-LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v2 \
+LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v3 \
   uvicorn landcheck.api.main:app --reload --host 127.0.0.1 --port 3000
 
 # Web app on http://127.0.0.1:5173. It proxies /api and /health to the API.
@@ -102,8 +101,8 @@ Every dataset uses the shared layer format in [docs/LAYER_FORMAT.md](docs/LAYER_
 
 | Folder | Contents |
 |---|---|
-| `datasets/pilot-pechea/v1`, `v2` | The served dataset. v2 = v1's three CEMS layers, the EGMS ground layer and the Sentinel-1 layer |
-| `datasets/pechea-s1-flood/v1`, `v2` | Our September 2024 Sentinel-1 flood layer. v2 adds its 10 m raster |
+| `datasets/pilot-pechea/v1`, `v2`, `v3` | v3 is the served dataset. v2 = v1's three CEMS layers, the EGMS ground layer and the Sentinel-1 layer. v3 = v2 with the Sentinel-1 layer from `pechea-s1-flood/v3`, plus the October 2016 and summer vegetation layers |
+| `datasets/pechea-s1-flood/v1`, `v2`, `v3` | Our September 2024 Sentinel-1 flood layer. v2 adds its 10 m raster. v3 masks the raster and has the #76 legend: use v3 |
 | `datasets/pechea-s1-flood-2016/v1` | Our October 2016 Sentinel-1 flood layer |
 | `datasets/pechea-landuse/v1` | Summer vegetation (NDVI) classes, 2018 to 2025 |
 | `datasets/pilot-pechea/context`, `ground` | Inputs: DEM, JRC water occurrence, rain, the EGMS point extract |

@@ -165,3 +165,24 @@ def test_committed_v2_raster_gives_the_published_cells():
     ]
     raster = (V2 / "rasters" / f"{LAYER}.tif").read_bytes()
     assert s1_raster._cells_of(raster, meta["grid_id"]) == s1_raster._published_cells(features)
+
+
+def test_classes_name_the_legend_entries_by_coverage_status_or_legacy_label():
+    marked = [
+        {"label": "Water mapped in the cell", "color": "#0e7490", "coverage_status": "observed"},
+        {"label": "No water", "color": "#64748b", "coverage_status": "not_observed"},
+    ]
+    legacy = [
+        {"label": "Share of the cell mapped as water (%)", "color": "#0e7490"},
+        {"label": "In the scene, no water mapped", "color": "#e5e7eb"},
+    ]
+    assert [c["legend_label"] for c in s1_raster.raster_classes(marked)] == [
+        "Water mapped in the cell",
+        "No water",
+    ]
+    assert [c["legend_label"] for c in s1_raster.raster_classes(legacy)] == [
+        "Share of the cell mapped as water (%)",
+        "In the scene, no water mapped",
+    ]
+    with pytest.raises(s1_raster.S1RasterError, match="no single entry for not_observed"):
+        s1_raster.raster_classes(marked[:1])

@@ -1,150 +1,93 @@
+@import 'tailwindcss';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+/* Design tokens from the December 2 design (PRD 10.5). The map colours stay in legendStyle.ts,
+ * because MapLibre needs them as values. Never add green: it would read as "safe" (PRD 10.4). */
 :root {
-  font-family: system-ui, sans-serif;
-  color: #1d1d1f;
-  background: #fff;
+  --app-bg: #f4f5f7;
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --primary: #0f172a;
+  --primary-foreground: #ffffff;
+  --muted: #f1f5f9;
+  --subtle: #f8fafc;
+  --muted-foreground: #475569;
+  --ink-2: #334155;
+  --border: #e2e8f0;
+  --border-soft: #eef2f6;
+  --input: #cbd5e1;
+  --ring: #0f172a;
+  --link: #1e40af;
+  --danger: #991b1b;
+  --danger-soft: #fef2f2;
+  --danger-border: #fca5a5;
+  --sample: #9333ea;
+  --sample-soft: #f3e8ff;
+  --sample-ink: #581c87;
+  --analysis: #c2410c;
+  --analysis-soft: #fff7ed;
+  --analysis-ink: #9a3412;
 }
-body { margin: 0; }
-.app { display: grid; grid-template-columns: 340px 1fr 360px; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; }
-.map-area { position: relative; min-width: 0; min-height: 0; }
-.map { height: 100%; width: 100%; }
-/* Beside the zoom buttons. The scale is top right and the attribution can fill the bottom. */
-.legend {
-  position: absolute;
-  top: 10px;
-  left: 50px;
-  z-index: 2;
-  max-width: min(300px, calc(100% - 120px));
-  max-height: calc(100% - 60px);
-  overflow-y: auto;
-  background: #fff;
-  border: 1px solid #888;
-  border-radius: 6px;
-  padding: 6px 10px;
-  font-size: 0.85rem;
+
+@theme inline {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --color-app-bg: var(--app-bg);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-ink-2: var(--ink-2);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-link: var(--link);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-sample: var(--sample);
+  --color-sample-soft: var(--sample-soft);
+  --color-sample-ink: var(--sample-ink);
+  --color-analysis: var(--analysis);
+  --color-analysis-soft: var(--analysis-soft);
+  --color-analysis-ink: var(--analysis-ink);
 }
-.legend summary { font-weight: 600; cursor: pointer; }
-.legend p { margin: 6px 0 0; }
-.legend-list { list-style: none; padding: 0; margin: 6px 0 0; }
-.legend-list .legend-list { margin: 2px 0 6px; }
-.legend-layer { font-weight: 600; }
-.legend-item { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
-.swatch { flex: none; }
-.tag {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border: 1px solid #334155;
-  border-radius: 4px;
-  color: #334155;
-  font-size: 0.75rem;
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply m-0 bg-app-bg font-sans text-sm text-foreground antialiased;
+  }
+  a {
+    @apply text-link underline decoration-1 underline-offset-2;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
 }
-.map-loading {
-  position: absolute;
-  /* Under the scale, so it never covers the legend in the top left. */
-  top: 44px;
-  right: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: calc(100% - 380px);
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-  font-size: 0.85rem;
-  color: #1d1d1f;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  z-index: 2;
+
+/* MapLibre controls in the same style as the rest of the app. */
+.maplibregl-ctrl-group {
+  @apply overflow-hidden rounded-lg border border-border shadow-md;
 }
-.panel { padding: 16px; overflow-y: auto; }
-.layers-panel { border-right: 1px solid #ddd; }
-.evidence-panel { border-left: 1px solid #ddd; }
-/* Address search above the evidence panel (issue #70). The panel scrolls, the search stays. */
-.side-column { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid #ddd; }
-.side-column .evidence-panel { flex: 1; min-height: 0; border-left: 0; }
-.search { padding: 16px 16px 8px; border-bottom: 1px solid #ddd; }
-.search label { display: block; font-weight: 600; margin-bottom: 4px; }
-.search-row { display: flex; gap: 6px; }
-.search-row input { flex: 1; min-width: 0; padding: 4px 6px; font: inherit; }
-.search-message { margin: 6px 0 0; font-size: 0.9rem; }
-.search-message:empty { display: none; }
-.search-outside, .search-not_found, .search-unavailable, .search-too_short { color: #b45309; }
-.search-privacy { margin: 6px 0 0; color: #555; font-size: 0.8rem; }
-.area-note { margin: 0 0 8px; padding: 6px 8px; border-left: 3px solid #334155; background: #f1f5f9; font-size: 0.9rem; }
-.panel h2 { margin: 0 0 8px; font-size: 1.1rem; }
-.panel h1 { margin: 0 0 4px; font-size: 1.4rem; }
-.lede, .meta { color: #555; margin: 0 0 12px; font-size: 0.9rem; }
-.error { color: #b00020; }
-/* Sample data must never look like a real result. */
-.sample-banner {
-  background: #f3e8ff;
-  border: 2px dashed #9333ea;
-  border-radius: 6px;
-  padding: 8px;
-  font-weight: 600;
+.maplibregl-ctrl-attrib {
+  @apply font-sans text-[11.5px] text-ink-2;
 }
-.badge {
-  margin-left: 6px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: #9333ea;
-  color: #fff;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-}
-.layers { list-style: none; padding: 0; }
-/* Shown while a visible layer's tiles for the area on screen are arriving. */
-.layer-loading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0 0;
-  color: #555;
-  font-size: 0.85rem;
-}
-.spinner {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border: 2px solid #c7cdd6;
-  border-top-color: #334155;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .spinner { animation: none; border-top-color: #c7cdd6; background: #334155; transform: scale(0.5); }
-}
-.layers > li { border: 1px solid #ddd; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
-.layers dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 8px 0; }
-.layers dt { color: #555; }
-.layers dd { margin: 0; }
-.limitations { padding-left: 18px; font-size: 0.9rem; color: #444; }
-.evidence-message { font-weight: 600; }
-.evidence-panel h3 { margin: 12px 0 4px; font-size: 1rem; }
-.evidence-details { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 8px 0; }
-.evidence-details dt { color: #555; }
-.evidence-details dd { margin: 0; overflow-wrap: anywhere; }
-.app-footer {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-  padding: 6px 16px;
-  border-top: 1px solid #ddd;
-  font-size: 0.9rem;
-}
-.app-footer p { margin: 0; }
-.methodology { max-width: 680px; max-height: 85vh; overflow-y: auto; border: 1px solid #888; border-radius: 6px; }
-.methodology h2 { margin: 0 0 8px; }
-.methodology dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 8px 0; }
-.methodology dt { color: #555; }
-.methodology dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto 60vh auto auto; height: auto; }
-  .layers-panel, .evidence-panel, .side-column { border: 0; border-top: 1px solid #ddd; }
+.maplibregl-ctrl-scale {
+  @apply border-ink-2 bg-white/90 font-mono text-[11px] text-ink-2;
 }

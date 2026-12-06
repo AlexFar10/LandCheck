@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { SearchIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { ApiError, geocode } from './api'
 import { SEARCH_MESSAGES } from './copy'
 
@@ -89,33 +91,52 @@ export function SearchBox({ onFound, onMiss = () => {} }: Props) {
   }
 
   const text = message(state)
+  const warn = state.status !== 'searching' && state.status !== 'found'
   return (
-    <form className="search" role="search" aria-label="Address search" onSubmit={submit}>
-      <label htmlFor="address-search">Search an address</label>
-      <div className="search-row">
+    // The header is 56 px high, so the message and the privacy note open in a box under the
+    // input, over the map, while the search has focus or has something to say.
+    <form className="group relative" role="search" aria-label="Address search" onSubmit={submit}>
+      <label htmlFor="address-search" className="sr-only">
+        Search an address
+      </label>
+      <div className="flex gap-1.5">
         <input
           id="address-search"
           type="search"
           value={query}
           maxLength={MAX_CHARS}
-          placeholder="e.g. Strada Principală, Pechea"
+          placeholder="Search an address, e.g. Strada Principală, Pechea"
           autoComplete="off"
           onChange={(event) => setQuery(event.target.value)}
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
-        <button type="submit" disabled={state.status === 'searching'}>
+        <Button type="submit" variant="outline" disabled={state.status === 'searching'}>
+          <SearchIcon aria-hidden="true" />
           Search
-        </button>
+        </Button>
       </div>
-      {/* Announced by screen readers. Not role="status": that role belongs to the API status. */}
-      <p className={`search-message search-${state.status}`} aria-live="polite">
-        {text}
-      </p>
-      <p className="search-privacy">
-        {SEARCH_MESSAGES.privacy}{' '}
-        <a href="https://opencagedata.com/gdpr" target="_blank" rel="noopener noreferrer">
-          OpenCage privacy
-        </a>
-      </p>
+      <div
+        className={`absolute inset-x-0 top-full mt-1.5 flex-col gap-1.5 rounded-md border bg-background p-3 shadow-md group-focus-within:flex ${text ? 'flex' : 'hidden'}`}
+      >
+        {/* Announced by screen readers. Not role="status": that role belongs to the API status. */}
+        <p
+          className={`text-[13px] leading-5 empty:hidden ${warn ? 'text-danger' : 'text-foreground'}`}
+          aria-live="polite"
+        >
+          {text}
+        </p>
+        <p className="text-[12px] leading-[17px] text-muted-foreground">
+          {SEARCH_MESSAGES.privacy}{' '}
+          <a
+            href="https://opencagedata.com/gdpr"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-link underline underline-offset-2"
+          >
+            OpenCage privacy
+          </a>
+        </p>
+      </div>
     </form>
   )
 }

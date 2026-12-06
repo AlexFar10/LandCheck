@@ -1,5 +1,19 @@
-import { displayValue } from './format'
-import { MODULES, pointStatus, statusMessage } from './evidence'
+import { useState } from 'react'
+import {
+  CheckIcon,
+  CopyIcon,
+  MapPinIcon,
+  MousePointerClickIcon,
+  RotateCwIcon,
+  TriangleAlertIcon,
+} from 'lucide-react'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { ExternalLink } from '@/components/ExternalLink'
+import { SourceTag } from '@/components/SourceTag'
+import { StatusBadge } from '@/components/StatusBadge'
+import { MODULES, moduleTitle, pointStatus, statusMessage } from './evidence'
+import { displayValue, formatPlace } from './format'
 import { AREA_NOTE } from './copy'
 import type { CoverageStatus, Evidence, Layer, ZoneDetail, ZonesResponse } from './types'
 
@@ -10,9 +24,13 @@ interface Props {
   failed?: Record<string, boolean>
   /** The address found by address search, when that is how the point was chosen. */
   placeLabel?: string
+  /** The clicked place, for a selection without a zone. */
+  place?: { lng: number; lat: number } | null
   onRetry: () => void
   onClear?: () => void
 }
+
+const EYEBROW = 'text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase'
 
 export function EvidencePanel({
   evidence,
@@ -20,46 +38,56 @@ export function EvidencePanel({
   visible = {},
   failed = {},
   placeLabel,
+  place = null,
   onRetry,
   onClear,
 }: Props) {
   return (
-    <aside className="panel evidence-panel" aria-labelledby="evidence-heading">
-      <h2 id="evidence-heading">Evidence</h2>
+    <aside aria-labelledby="evidence-heading" className="flex h-full min-h-0 flex-col bg-background">
+      <header className="flex h-[52px] flex-none items-center justify-between gap-2 border-b pr-3 pl-4">
+        <h2 id="evidence-heading" className="text-[15px] font-semibold">
+          Evidence
+        </h2>
+        {evidence.status !== 'idle' && onClear && (
+          <Button variant="ghost" onClick={onClear}>
+            Clear selection
+          </Button>
+        )}
+      </header>
 
-      {evidence.status === 'error' ? (
-        <div>
-          <p className="error" role="alert">
-            Evidence could not be loaded. Try again.
-          </p>
-          <button type="button" onClick={onRetry}>
-            Try again
-          </button>
-        </div>
-      ) : (
-        // Screen readers announce changes in here, e.g. "Loading evidence...".
-        <div aria-live="polite">
-          {evidence.status === 'idle' && <p>Select a mapped area to see its evidence.</p>}
-          {evidence.status === 'loading' && <p>Loading evidence...</p>}
-          {evidence.status === 'loaded' && <ZoneEvidence zone={evidence.zone} />}
-          {evidence.status === 'point' && (
-            <>
-              <AreaNote label={placeLabel} />
-              <PointEvidence
-                response={evidence.response}
-                layers={layers}
-                visible={visible}
-                failed={failed}
-              />
-            </>
-          )}
-        </div>
-      )}
-      {evidence.status !== 'idle' && onClear && (
-        <button type="button" onClick={onClear}>
-          Clear selection
-        </button>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+        {evidence.status === 'error' ? (
+          <Alert variant="destructive" role="alert">
+            <p className="flex items-start gap-2 text-sm leading-5 font-medium">
+              <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              Evidence could not be loaded. Try again.
+            </p>
+            <Button variant="outline" className="self-start border-danger-border" onClick={onRetry}>
+              <RotateCwIcon aria-hidden="true" />
+              Try again
+            </Button>
+          </Alert>
+        ) : (
+          // Screen readers announce changes in here, e.g. "Loading evidence...".
+          <div aria-live="polite" className="flex flex-col gap-4">
+            {evidence.status === 'idle' && <Idle />}
+            {evidence.status === 'loading' && <Loading />}
+            {evidence.status === 'loaded' && <ZoneEvidence zone={evidence.zone} layers={layers} />}
+            {evidence.status === 'point' && (
+              <>
+                <AreaNote label={placeLabel} />
+                <PointEvidence
+                  response={evidence.response}
+                  layers={layers}
+                  visible={visible}
+                  failed={failed}
+                  place={place}
+                />
+                </>
+            )}
+          </div>
+        )}
+      </div>
     </aside>
   )
 }
@@ -67,7 +95,7 @@ export function EvidencePanel({
 /** Says that the evidence is about the area, never about the exact property (issue #70). */
 function AreaNote({ label }: { label?: string }) {
   return (
-    <p className="area-note">
+    <p className="rounded-md border-l-[3px] border-ink-2 bg-muted px-3 py-2 text-[13px] leading-5">
       {label && (
         <>
           Area around <strong>{label}</strong>.{' '}
@@ -78,102 +106,229 @@ function AreaNote({ label }: { label?: string }) {
   )
 }
 
-function ZoneEvidence({ zone }: { zone: ZoneDetail }) {
+function Idle() {
+  return (
+    <>
+      <div className="flex flex-col items-start gap-3 pt-2 pb-1">
+        <span className="inline-flex size-10 items-center justify-center rounded-lg bg-muted text-ink-2">
+          <MousePointerClickIcon aria-hidden="true" className="size-5" />
+        </span>
+        <p className="text-[15px] leading-[22px] font-medium">Select a mapped area to see its evidence.</p>
+      </div>
+      <section aria-label="How to read the evidence" className="flex flex-col gap-2.5 border-t pt-3.5">
+        <h3 className={EYEBROW}>How to read the evidence</h3>
+        <dl className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-2.5 text-[12.5px] leading-[18px] text-ink-2">
+          <dt><StatusBadge status="observed" /></dt>
+          <dd>The source mapped or measured something here.</dd>
+          <dt><StatusBadge status="not_observed" /></dt>
+          <dd>Inside the source's coverage, nothing was mapped in this acquisition.</dd>
+          <dt><StatusBadge status="no_coverage" /></dt>
+          <dd>Outside the source's coverage.</dd>
+          <dt><StatusBadge status="not_assessed" /></dt>
+          <dd>The layer is not available here.</dd>
+        </dl>
+        <p className="text-[12.5px] leading-[18px] text-ink-2">
+          None of these means the area is safe.
+        </p>
+      </section>
+    </>
+  )
+}
+
+function Loading() {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] text-muted-foreground">Loading evidence...</p>
+      <div aria-hidden="true" className="flex animate-pulse flex-col gap-2">
+        <div className="h-3 w-20 rounded bg-muted" />
+        <div className="h-5 w-56 rounded bg-muted" />
+        <div className="h-24 rounded bg-muted" />
+      </div>
+    </div>
+  )
+}
+
+function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
   const p = zone.properties
+  const layer = layers.find((l) => l.id === p.layer_id)
   // 0 is a real measurement and is shown. Only null becomes "Not available".
   const measurement = p.measurement === null ? null : `${p.measurement} ${p.unit}`
   return (
     <>
       {p.sample && (
-        <p className="sample-banner">
+        <Alert variant="sample" className="text-[13px]">
           SAMPLE DATA: this zone is invented for development. It is not a real result.
-        </p>
+        </Alert>
       )}
-      <p className="evidence-message">
-        {statusMessage(p.hazard_type, p.coverage_status, p.observation_date)}
-        {p.sample && <span className="badge">Sample</span>}
-      </p>
-      <dl className="evidence-details">
-        <dt>Zone</dt>
-        <dd>{String(zone.id)}</dd>
+      <div className="flex flex-col gap-2.5">
+        <h3 className={EYEBROW}>{moduleTitle(p.hazard_type)}</h3>
+        {layer && <p className="text-[13px] leading-[18px] font-medium">{layer.title}</p>}
+        <div className="flex flex-wrap gap-1.5">
+          <StatusBadge status={p.coverage_status} />
+          <SourceTag item={p} />
+        </div>
+        <p className="mt-0.5 text-[17px] leading-6 font-semibold">
+          {statusMessage(p.hazard_type, p.coverage_status, p.observation_date)}
+        </p>
+      </div>
+
+      <dl className="grid grid-cols-[108px_minmax(0,1fr)] gap-x-3 text-[13px] leading-[18px] [&>*]:border-b [&>*]:border-border-soft [&>*]:py-[7px] [&>dt]:text-[12.5px] [&>dt]:text-muted-foreground [&>dd]:min-w-0 [&>dd]:break-words">
         <dt>Classification</dt>
         <dd>{displayValue(p.classification)}</dd>
         <dt>Measurement</dt>
         <dd>{displayValue(measurement)}</dd>
         <dt>Observed</dt>
-        <dd>{p.observation_date}</dd>
+        <dd className="font-mono text-[12.5px]">{p.observation_date}</dd>
+        {layer && (
+          <>
+            <dt>Sensor</dt>
+            <dd>{displayValue(layer.sensor)}</dd>
+          </>
+        )}
         <dt>Source</dt>
         <dd>
-          <a href={p.source_url} target="_blank" rel="noopener noreferrer">
-            {p.source_name}
-          </a>
+          <ExternalLink href={p.source_url}>{p.source_name}</ExternalLink>
         </dd>
+        <dt>Zone</dt>
+        <dd className="font-mono text-xs">{String(zone.id)}</dd>
         <dt>Method</dt>
-        <dd>
+        <dd className="font-mono text-xs">
           {p.method_version} · dataset {p.dataset_version}
         </dd>
       </dl>
-      <p>{p.meaning}</p>
-      <ul className="limitations">
-        {p.limitations.map((limitation) => (
-          <li key={limitation}>{limitation}</li>
-        ))}
-      </ul>
-      <p className="meta">{p.attribution}</p>
+
+      <section className="flex flex-col gap-1.5">
+        <h4 className="text-[13px] font-semibold">What this means</h4>
+        <p className="text-[13px] leading-5">{p.meaning}</p>
+      </section>
+      <section className="flex flex-col gap-1.5">
+        <h4 className="text-[13px] font-semibold">Limitations</h4>
+        <ul className="list-disc pl-[18px] text-[13px] leading-[19px] text-ink-2">
+          {p.limitations.map((limitation) => (
+            <li key={limitation} className="mb-1.5 pl-0.5">
+              {limitation}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="flex flex-col gap-1.5">
+        <h4 className="text-[13px] font-semibold">Citation</h4>
+        <div className="flex flex-col gap-1.5 rounded-lg border bg-subtle px-3 py-2.5">
+          <p className="text-xs leading-[18px] text-ink-2">{p.attribution}</p>
+          <CopyButton text={p.attribution} />
+        </div>
+      </section>
     </>
   )
 }
 
-/** One message per visible layer, and one for each module that has no layer yet. */
+/** Copies the citation. Browsers without clipboard access just do nothing. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => setCopied(true))
+      .catch(() => {})
+  }
+  return (
+    <Button variant="ghost" size="sm" className="-ml-1.5 self-start" onClick={copy}>
+      {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+      {copied ? 'Citation copied' : 'Copy citation'}
+    </Button>
+  )
+}
+
+/** One card per visible layer, grouped by module, and "Not assessed" for each module that has
+ * no layer yet. */
 function PointEvidence({
   response,
   layers,
   visible,
   failed,
+  place,
 }: {
   response: ZonesResponse
   layers: Layer[]
   visible: Record<string, boolean>
   failed: Record<string, boolean>
+  place: { lng: number; lat: number } | null
 }) {
   const shown = layers.filter((layer) => visible[layer.id])
-  const missing = MODULES.filter(
-    (module) => !layers.some((layer) => layer.hazard_type === module.hazardType),
-  )
+  const moduleTitles = [...new Set([...MODULES.map((m) => m.title), ...shown.map((l) => moduleTitle(l.hazard_type))])]
   return (
     <>
-      {layers.length > 0 && shown.length === 0 && (
-        <p>Switch on a layer to see its evidence here.</p>
+      {place && (
+        <div className="flex flex-col gap-0.5 pb-0.5">
+          <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+            <MapPinIcon aria-hidden="true" className="size-4" />
+            Selected place
+          </span>
+          <span className="pl-[22px] font-mono text-[12.5px]">{formatPlace(place)}</span>
+        </div>
       )}
-      {shown.map((layer) => {
-        const status: CoverageStatus = failed[layer.id]
-          ? 'not_assessed'
-          : pointStatus(layer, response)
+      {layers.length > 0 && shown.length === 0 && (
+        <p className="text-[13.5px] leading-5">Switch on a layer to see its evidence here.</p>
+      )}
+      {moduleTitles.map((title) => {
+        const moduleLayers = shown.filter((layer) => moduleTitle(layer.hazard_type) === title)
+        const hasLayer = layers.some((layer) => moduleTitle(layer.hazard_type) === title)
+        if (moduleLayers.length > 0) {
+          return (
+            <section key={title} aria-label={title} className="flex flex-col gap-2">
+              <h3 className={EYEBROW}>{title}</h3>
+              {moduleLayers.map((layer) => (
+                <LayerStatus
+                  key={layer.id}
+                  layer={layer}
+                  status={failed[layer.id] ? 'not_assessed' : pointStatus(layer, response)}
+                />
+              ))}
+            </section>
+          )
+        }
+        if (hasLayer) return null
+        const hazardType = MODULES.find((m) => m.title === title)?.hazardType ?? title
         return (
-          <section key={layer.id} aria-label={layer.title}>
-            <h3>
-              {layer.title}
-              {layer.sample && <span className="badge">Sample</span>}
-            </h3>
-            <p className="evidence-message">
-              {statusMessage(layer.hazard_type, status, layer.observation_date)}
-            </p>
-            <p className="meta">
-              {layer.observation_date} ·{' '}
-              <a href={layer.source_url} target="_blank" rel="noopener noreferrer">
-                {layer.source_name}
-              </a>{' '}
-              · {layer.method_version} · dataset {layer.dataset_version}
+          <section
+            key={title}
+            aria-label={title}
+            className="flex flex-col gap-2 rounded-lg border border-dashed border-input p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className={EYEBROW}>{title}</h3>
+              <StatusBadge status="not_assessed" />
+            </div>
+            <p className="text-[13.5px] leading-5 text-ink-2">
+              {statusMessage(hazardType, 'not_assessed', '')}
             </p>
           </section>
         )
       })}
-      {missing.map((module) => (
-        <section key={module.hazardType} aria-label={module.title}>
-          <h3>{module.title}</h3>
-          <p className="evidence-message">{statusMessage(module.hazardType, 'not_assessed', '')}</p>
-        </section>
-      ))}
     </>
+  )
+}
+
+function LayerStatus({ layer, status }: { layer: Layer; status: CoverageStatus }) {
+  return (
+    <section aria-label={layer.title} className="flex flex-col gap-2 rounded-lg border bg-background p-3">
+      <h4 className="text-[13px] leading-[18px] font-medium">{layer.title}</h4>
+      <div className="flex flex-wrap gap-1.5">
+        <StatusBadge status={status} />
+        <SourceTag item={layer} />
+      </div>
+      <p className="text-sm leading-5 font-medium">
+        {statusMessage(layer.hazard_type, status, layer.observation_date)}
+      </p>
+      <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-[18px] text-muted-foreground">
+        <span className="font-mono text-[11.5px]">{layer.observation_date}</span>
+        <span aria-hidden="true">·</span>
+        <ExternalLink href={layer.source_url}>{layer.source_name}</ExternalLink>
+        <span aria-hidden="true">·</span>
+        <span className="font-mono text-[11.5px]">
+          {layer.method_version} · dataset {layer.dataset_version}
+        </span>
+      </p>
+    </section>
   )
 }

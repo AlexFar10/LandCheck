@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pointStatus, statusMessage } from './evidence'
+import { STATUS_LABEL, moduleTitle, pointStatus, statusMessage } from './evidence'
 import type { CoverageStatus, Layer, QueryCoverage, ZonesResponse } from './types'
 
 const layer = (hazard_type: string) => ({ id: 'l1', hazard_type }) as Layer
@@ -49,5 +49,22 @@ describe('statusMessage', () => {
         )
         if (hazard !== 'flood_history') expect(text).not.toMatch(/flooding/i)
       }
+  })
+})
+
+describe('moduleTitle', () => {
+  it('groups both flood hazard types under Flood and names the other modules', () => {
+    expect(moduleTitle('flood_history')).toBe('Flood')
+    expect(moduleTitle('flood_hazard_zone')).toBe('Flood')
+    expect(moduleTitle('ground_stability')).toBe('Ground stability')
+    expect(moduleTitle('land_use')).toBe('Land use')
+    expect(moduleTitle('something_new')).toBe('something_new')
+  })
+})
+
+describe('STATUS_LABEL', () => {
+  it('names the four states without calling any of them safe or low risk', () => {
+    expect(Object.values(STATUS_LABEL)).toEqual(['Observed', 'Not observed', 'No data', 'Not assessed'])
+    expect(Object.values(STATUS_LABEL).join(' ')).not.toMatch(/safe|low risk|clear/i)
   })
 })

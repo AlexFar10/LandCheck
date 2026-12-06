@@ -43,16 +43,36 @@ from landcheck.ingest.merge_datasets import _layers
 from landcheck.rasters import NODATA
 
 WATER, DRY = 1, 2
-WATER_LEGEND = "Share of the cell mapped as water (%)"
-DRY_LEGEND = "In the scene, no water mapped"
-CLASSES = [
-    {"value": WATER, "label": "Water mapped", "legend_label": WATER_LEGEND},
-    {"value": DRY, "label": "In the scene, no water mapped", "legend_label": DRY_LEGEND},
-]
+# Layers built before #76 name their legend entries; later ones mark them with coverage_status.
+LEGACY_LEGEND = {
+    "observed": "Share of the cell mapped as water (%)",
+    "not_observed": "In the scene, no water mapped",
+}
 
 
 class S1RasterError(ValueError):
     """The mask cannot become the layer's raster. Never continue past this."""
+
+
+def raster_classes(legend: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Water and no-water classes, each naming the layer's legend entry for it, so the raster
+    takes the colours the map gives the cells."""
+    labels = {}
+    for status, legacy in LEGACY_LEGEND.items():
+        marked = [e["label"] for e in legend if e.get("coverage_status") == status]
+        named = [e["label"] for e in legend if e["label"] == legacy]
+        found = marked or named
+        if len(found) != 1:
+            raise S1RasterError(f"the legend has no single entry for {status} cells")
+        labels[status] = found[0]
+    return [
+        {"value": WATER, "label": "Water mapped", "legend_label": labels["observed"]},
+        {
+            "value": DRY,
+            "label": "In the scene, no water mapped",
+            "legend_label": labels["not_observed"],
+        },
+    ]
 
 
 def class_raster(mask: bytes) -> bytes:
@@ -182,7 +202,7 @@ def build(
             "pixels the cells are counted from: water mapped, or no water mapped in the scene. "
             f"Thresholds unvalidated, config version {thresholds}"
         ),
-        "classes": CLASSES,
+        "classes": raster_classes(layer.meta["legend"]),
     }
     layer.meta["provenance"] = {
         **provenance,

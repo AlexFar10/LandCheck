@@ -4,6 +4,7 @@ Google is replaced by a fake that signs ID tokens with a test key, so these test
 network and no real credentials. Each test gets its own accounts file.
 """
 
+import os
 import re
 import sqlite3
 import subprocess
@@ -828,7 +829,8 @@ assert client.get("/api/v1/layers").status_code == 200
 assert client.get("/api/v1/me").status_code == 404
 assert "landcheck.api.auth" not in sys.modules
 """
-    env = {"LANDCHECK_AUTH": "off", "PATH": "/usr/bin:/bin"}
+    # The whole environment, so Windows keeps SYSTEMROOT (Bianca, #106), with sign-in off.
+    env = {**os.environ, "LANDCHECK_AUTH": "off"}
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert result.returncode == 0, result.stderr
 

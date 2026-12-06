@@ -18,6 +18,7 @@ type SearchState =
   | { status: 'outside'; label: string }
   | { status: 'not_found' }
   | { status: 'unavailable' }
+  | { status: 'too_many' }
   | { status: 'too_short' }
 
 // The same limits as the API (landcheck/api/main.py).
@@ -40,6 +41,8 @@ function message(state: SearchState): string | null {
       return SEARCH_MESSAGES.unavailable
     case 'too_short':
       return SEARCH_MESSAGES.tooShort
+    case 'too_many':
+      return SEARCH_MESSAGES.tooMany
   }
 }
 
@@ -79,11 +82,12 @@ export function SearchBox({ onFound, onMiss = () => {} }: Props) {
         next = { status: 'outside', label: result.label }
       }
     } catch (err) {
-      next =
-        err instanceof ApiError && err.code === 'ADDRESS_NOT_FOUND'
-          ? { status: 'not_found' }
-          : // GEOCODER_UNAVAILABLE, the API being down, or anything else.
-            { status: 'unavailable' }
+      const code = err instanceof ApiError ? err.code : null
+      if (code === 'ADDRESS_NOT_FOUND') next = { status: 'not_found' }
+      // The rate limit of #108 (PRD 12.12).
+      else if (code === 'TOO_MANY_REQUESTS') next = { status: 'too_many' }
+      // GEOCODER_UNAVAILABLE, the API being down, or anything else.
+      else next = { status: 'unavailable' }
     }
     if (id !== latest.current) return
     setState(next)

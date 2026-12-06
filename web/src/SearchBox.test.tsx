@@ -77,6 +77,20 @@ describe('SearchBox', () => {
     expect(await screen.findByText(SEARCH_MESSAGES.unavailable)).toBeInTheDocument()
   })
 
+  it('says when there were too many searches', async () => {
+    answer(() =>
+      json(
+        { error: { code: 'TOO_MANY_REQUESTS', message: 'Too many.', details: { limit: 'geocode' } } },
+        429,
+      ),
+    )
+    const onFound = vi.fn()
+    render(<SearchBox onFound={onFound} />)
+    searchFor(ADDRESS)
+    expect(await screen.findByText(SEARCH_MESSAGES.tooMany)).toBeInTheDocument()
+    expect(onFound).not.toHaveBeenCalled()
+  })
+
   it('treats an unreachable API like an unavailable geocoder', async () => {
     answer(() => {
       throw new TypeError('Failed to fetch')
@@ -91,6 +105,7 @@ describe('SearchBox', () => {
       SEARCH_MESSAGES.outside('X'),
       SEARCH_MESSAGES.notFound,
       SEARCH_MESSAGES.unavailable,
+      SEARCH_MESSAGES.tooMany,
     ]
     expect(new Set(messages).size).toBe(messages.length)
     // The PRD 10.3 sentence is the only mention of safety allowed, and only as a denial.

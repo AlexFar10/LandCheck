@@ -26,6 +26,7 @@ from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
 from landcheck.api.geocode import Geocoder, GeocoderUnavailable, OpenCageGeocoder, Place
+from landcheck.api.limits import GEOCODE, RASTER_IMAGE, RASTER_TILES, Limiter, rate_limited
 from landcheck.api.models import (
     GeocodeResult,
     Health,
@@ -213,6 +214,9 @@ def create_app(
     # With LANDCHECK_AUTH=on, every /api/v1 route needs a session (PRD 12.8). /health stays
     # public. With "off" the dependency does nothing.
     signed_in = [Depends(sign_in_dependency(app, settings, google))]
+    # Limits for the costly routes (PRD 12.12). They run after sign-in, so a request without a
+    # session gets 401 and takes no slot.
+    limiter = app.state.limiter = Limiter()
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -315,7 +319,10 @@ def create_app(
             }
         )
 
-    @app.post("/api/v1/geocode", dependencies=signed_in)
+    @app.post(
+        "/api/v1/geocode",
+        dependencies=[*signed_in, Depends(rate_limited(limiter, GEOCODE))],
+    )
     async def geocode(request: Request) -> GeocodeResult:
         # The address comes in the body, never in the URL, because access logs record the URL.
         # No error repeats it, and nothing here logs it (PRD privacy requirement).
@@ -358,7 +365,10 @@ def create_app(
             body, media_type=TILE_MEDIA_TYPE, headers={"Cache-Control": TILE_CACHE_CONTROL}
         )
 
-    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png", dependencies=signed_in)
+    @app.get(
+        "/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png",
+        dependencies=[*signed_in, Depends(rate_limited(limiter, RASTER_TILES))],
+    )
     def raster_tile(layer_id: str, z: str, x: str, y: str) -> Response:
         """One Web Mercator tile of the layer's raster, for the live map (PRD 12.11)."""
         require_dataset()
@@ -381,7 +391,10 @@ def create_app(
             body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
         )
 
-    @app.get("/api/v1/layers/{layer_id}/raster.png", dependencies=signed_in)
+    @app.get(
+        "/api/v1/layers/{layer_id}/raster.png",
+        dependencies=[*signed_in, Depends(rate_limited(limiter, RASTER_IMAGE))],
+    )
     def raster(
         layer_id: str,
         bbox: str | None = None,

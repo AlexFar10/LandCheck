@@ -283,3 +283,14 @@ def test_access_log_lines_lose_their_query_string():
     assert ACCESS_LOG_FILTER.filter(record) is True
     assert "bbox" not in record.getMessage()
     assert record.getMessage() == '127.0.0.1:1 - "GET /api/v1/zones HTTP/1.1" 200'
+
+def test_address_search_has_the_rate_limit_of_issue_108():
+    # The overall window allows one search a second (PRD 12.12), so the second quick one is 429.
+    client = make_client(answers(INSIDE))
+    assert search(client).status_code == 200
+    response = search(client)
+    assert response.status_code == 429
+    error = response.json()["error"]
+    assert error["code"] == "TOO_MANY_REQUESTS"
+    assert error["details"] == {"limit": "geocode"}
+    assert int(response.headers["Retry-After"]) >= 1

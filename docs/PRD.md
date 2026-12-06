@@ -587,6 +587,7 @@ flowchart LR
 | Not observed | Click in coverage | "No flooding mapped in this acquisition. This does not mean the area is safe." |
 | No coverage | Click outside coverage | "No data for this area. This does not mean the area is safe." |
 | Not assessed | Layer unavailable | "This layer has not been assessed here." |
+| Not assessed | Module has no layer | "This module has not been assessed here." |
 | API error | Request fails | "Evidence could not be loaded. Try again." |
 
 ### 10.4 Design and accessibility

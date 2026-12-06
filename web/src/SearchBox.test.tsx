@@ -57,6 +57,27 @@ describe('SearchBox', () => {
     expect(onFound).not.toHaveBeenCalled()
   })
 
+  it('closes a found place\'s message when focus leaves, but keeps warnings (#112)', async () => {
+    answer(() => json({ lng: 27.77, lat: 45.62, label: LABEL, in_pilot: true }))
+    const { unmount } = render(<SearchBox onFound={() => {}} />)
+    searchFor(ADDRESS)
+    await screen.findByText(SEARCH_MESSAGES.found(LABEL))
+    const box = screen.getByTestId('search-message')
+    expect(box).toHaveAttribute('data-pinned', 'false')
+    // Shown only while the search has focus, and never over the map's zoom buttons.
+    expect(box.className).toMatch(/(^| )hidden( |$)/)
+    expect(box.className).toContain('group-focus-within:flex')
+    expect(box.className).toContain('right-12')
+    unmount()
+
+    answer(() => json({ error: { code: 'ADDRESS_NOT_FOUND', message: 'x' } }, 404))
+    render(<SearchBox onFound={() => {}} />)
+    searchFor(ADDRESS)
+    await screen.findByText(SEARCH_MESSAGES.notFound)
+    expect(screen.getByTestId('search-message')).toHaveAttribute('data-pinned', 'true')
+    expect(screen.getByTestId('search-message').className).toMatch(/(^| )flex( |$)/)
+  })
+
   it('says when the address is not found', async () => {
     answer(() =>
       json({ error: { code: 'ADDRESS_NOT_FOUND', message: 'No place.', details: {} } }, 404),

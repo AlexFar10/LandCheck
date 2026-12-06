@@ -1294,6 +1294,7 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 - [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer, which is printed once, at the top
 - [ ] "Data credits" at the end holds each source's citation and the basemap credit. The zone ID, method version and dataset version are not printed: they stay in the app's evidence panel (Ceca, December 6)
 - [ ] Missing values print as "Not available"
+- [ ] Every module is listed. One without layers says "Not assessed". One whose layers are all switched off says "Not included: this module's layers were switched off for this report. This does not mean the area is safe.", without a coverage status ([#117](https://github.com/AlexFar10/LandCheck/issues/117))
 - [ ] The map image shows each visible layer at full resolution, with no 200 m cells or cell outlines: CEMS polygons as published, and a grid layer's raster (LC-37) where it has one, from `GET /api/v1/layers/{id}/raster.png` (12.10). It is rendered at print resolution
 - [ ] A grid layer without a raster is drawn as its cells without outlines, and the PDF says "Shown as 200 m cells" under the map. It is never left out
 - [ ] Under the map, each layer's resolution and source are stated. The evidence section keeps the selected cell's values from the API, so the raster adds no numbers

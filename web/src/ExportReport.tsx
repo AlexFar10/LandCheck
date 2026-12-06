@@ -3,7 +3,12 @@ import { ExternalLink } from '@/components/ExternalLink'
 import { AreaSwatch } from '@/components/Swatch'
 import { LogoMark } from '@/components/LogoMark'
 import { AREA_NOTE, DISCLAIMER } from './copy'
-import { LayerWithoutZone, ModuleNotAssessed, ZoneEvidence } from './EvidencePanel'
+import {
+  LayerWithoutZone,
+  ModuleNotAssessed,
+  ModuleSwitchedOff,
+  ZoneEvidence,
+} from './EvidencePanel'
 import { groupByModule } from './evidence'
 import { CoverageLegend } from './Legend'
 import type { LayerEvidence, Report } from './prepareReport'
@@ -26,7 +31,10 @@ export function ExportReport({ report }: { report: Report }) {
   const dashes = outlineDashes(layers)
   const sample = evidence.some(({ layer }) => layer.sample)
   const credits = [...new Set(evidence.map(({ layer }) => layer.attribution))]
-  const emptyModules = groupByModule(layers).filter((group) => group.layers.length === 0)
+  // Every module is in the report: a missing one could be read as "nothing found".
+  const modulesWithoutEvidence = groupByModule(layers).filter(
+    (group) => !evidence.some(({ layer }) => group.layers.includes(layer)),
+  )
 
   return (
     <article aria-label="Evidence report" className="flex flex-col gap-5 text-[13px] leading-5">
@@ -101,9 +109,13 @@ export function ExportReport({ report }: { report: Report }) {
             {zones.length === 0 && <LayerWithoutZone layer={layer} status={status} />}
           </section>
         ))}
-        {emptyModules.map((group) => (
+        {modulesWithoutEvidence.map((group) => (
           <div key={group.title} className="keep-together">
-            <ModuleNotAssessed title={group.title} />
+            {group.layers.length === 0 ? (
+              <ModuleNotAssessed title={group.title} />
+            ) : (
+              <ModuleSwitchedOff title={group.title} />
+            )}
           </div>
         ))}
       </section>

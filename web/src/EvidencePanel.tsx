@@ -467,17 +467,42 @@ export function ModuleNotAssessed({ title }: { title: string }) {
   const hazardType =
     MODULES.find((m) => m.title === title)?.hazardType ?? title;
   return (
+    <ModuleCard title={title} badge={<StatusBadge status="not_assessed" />}>
+      {statusMessage(hazardType, "not_assessed", "")}
+    </ModuleCard>
+  );
+}
+
+/** A module whose layers were all switched off, for the PDF (issue #117). It has no status badge:
+ * the analyst left the module out, so the report says nothing about its data. */
+export function ModuleSwitchedOff({ title }: { title: string }) {
+  return (
+    <ModuleCard title={title}>
+      Not included: this module's layers were switched off for this report. This
+      does not mean the area is safe.
+    </ModuleCard>
+  );
+}
+
+function ModuleCard({
+  title,
+  badge,
+  children,
+}: {
+  title: string;
+  badge?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
     <section
       aria-label={title}
       className="flex flex-col gap-2 rounded-lg border border-dashed border-input p-3"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className={EYEBROW}>{title}</h3>
-        <StatusBadge status="not_assessed" />
+        {badge}
       </div>
-      <p className="text-[13.5px] leading-5 text-ink-2">
-        {statusMessage(hazardType, "not_assessed", "")}
-      </p>
+      <p className="text-[13.5px] leading-5 text-ink-2">{children}</p>
     </section>
   );
 }

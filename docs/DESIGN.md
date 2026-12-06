@@ -65,7 +65,7 @@ It is styled like a quiet sidebar menu:
 
 ## PDF export
 
-The printed report (`ExportReport.tsx`, "Print" in `web/src/index.css`) uses the panel's own components, so wording and badges stay the same. Nothing is behind a click, links print their address, and sample data is labelled. The disclaimer is printed once, at the top, and each source's citation once, in "Data credits" at the end. The panel's "Citation and technical details" (citation, zone ID, method and dataset version) is left out of the report, to keep it readable. A change to the evidence panel also changes the report, so check both.
+The printed report (`ExportReport.tsx`, "Print" in `web/src/index.css`) uses the panel's own components, so wording and badges stay the same. Nothing is behind a click, links print their address, and sample data is labelled. Every module is in it: one whose layers are all switched off gets a dashed card that says so, without a status badge. The disclaimer is printed once, at the top, and each source's citation once, in "Data credits" at the end. The panel's "Citation and technical details" (citation, zone ID, method and dataset version) is left out of the report, to keep it readable. A change to the evidence panel also changes the report, so check both.
 
 ## Motion
 

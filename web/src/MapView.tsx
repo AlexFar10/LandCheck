@@ -7,7 +7,7 @@ import {
 } from "maplibre-gl";
 import type { PointLike } from "maplibre-gl";
 import "./maplibre-worker";
-import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from "./basemap";
+import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM, SEARCH_ZOOM } from "./basemap";
 import { escapeHtml } from "./format";
 import {
   COVERAGE_COLOR,
@@ -27,8 +27,6 @@ import { tileUrl } from "./tiles";
 import type { Layer } from "./types";
 
 const SELECTED_COLOR = "#111827";
-// Close enough to see the 200 m cells around a searched address.
-const SEARCH_ZOOM = 15;
 /** Raster tile sources and layers, for layers drawn from their full-resolution raster. */
 const RASTER_PREFIX = "raster-";
 
@@ -374,7 +372,7 @@ export function MapView({
     if (!instance || !flyTo) return;
     instance.flyTo({
       center: [flyTo.lng, flyTo.lat],
-      zoom: Math.max(instance.getZoom(), SEARCH_ZOOM),
+      zoom: SEARCH_ZOOM,
     });
   }, [flyTo]);
 

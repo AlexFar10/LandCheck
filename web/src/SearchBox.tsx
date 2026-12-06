@@ -96,9 +96,13 @@ export function SearchBox({ onFound, onMiss = () => {} }: Props) {
 
   const text = message(state)
   const warn = state.status !== 'searching' && state.status !== 'found'
+  // A found place is named again in the evidence panel, so its message closes once focus leaves
+  // the search. Warnings stay until the next search (#112).
+  const pinned = text !== null && state.status !== 'found'
   return (
     // The header is 56 px high, so the message and the privacy note open in a box under the
-    // input, over the map, while the search has focus or has something to say.
+    // input, over the map, while the search has focus or has a warning. The box stops 48 px
+    // short of the right edge, so it never covers the map's zoom buttons (#112).
     <form className="group relative" role="search" aria-label="Address search" onSubmit={submit}>
       <label htmlFor="address-search" className="sr-only">
         Search an address
@@ -120,7 +124,9 @@ export function SearchBox({ onFound, onMiss = () => {} }: Props) {
         </Button>
       </div>
       <div
-        className={`absolute inset-x-0 top-full mt-1.5 flex-col gap-1.5 rounded-md border bg-background p-3 shadow-md group-focus-within:flex ${text ? 'flex' : 'hidden'}`}
+        data-testid="search-message"
+        data-pinned={pinned}
+        className={`absolute top-full right-12 left-0 mt-1.5 flex-col gap-1.5 rounded-md border bg-background p-3 shadow-md group-focus-within:flex ${pinned ? 'flex' : 'hidden'}`}
       >
         {/* Announced by screen readers. Not role="status": that role belongs to the API status. */}
         <p

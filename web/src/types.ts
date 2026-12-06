@@ -18,12 +18,15 @@ export interface LegendEntry {
   coverage_status?: 'observed' | 'not_observed'
 }
 
-/** Where the PDF map gets a grid layer's full-resolution image (PRD 12.10). */
+/** A grid layer's full-resolution raster (PRD 12.10, 12.11). */
 export interface RasterSource {
-  /** Takes ?bbox=west,south,east,north&width=&height=[&opacity=] and returns a PNG in EPSG:3857. */
+  /** For the PDF map. Takes ?bbox=west,south,east,north&width=&height=[&opacity=] and returns a
+   * PNG in EPSG:3857. */
   url: string
-  /** The source pixel size, stated under the PDF map. */
+  /** The source pixel size, stated under the map. */
   resolution_m: number
+  /** Raster tiles for the live map, with {z}, {x} and {y}. Same zooms as the vector tiles. */
+  tiles: string
 }
 
 /** Where the map gets a layer's vector tiles (PRD 12.9). */

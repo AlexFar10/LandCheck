@@ -55,6 +55,7 @@ TILE_MEDIA_TYPE = "application/vnd.mapbox-vector-tile"
 TILE_CACHE_CONTROL = "private, max-age=300"
 _TILE_NUMBER = re.compile(r"[0-9]{1,8}")
 RASTER_URL = "/api/v1/layers/{layer_id}/raster.png"
+RASTER_TILE_URL = "/api/v1/tiles/{layer_id}/{{z}}/{{x}}/{{y}}.png"
 # A raster image changes only with a new deployment, like a tile.
 RASTER_CACHE_CONTROL = TILE_CACHE_CONTROL
 _SIZE = re.compile(r"[0-9]{1,5}")
@@ -188,6 +189,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         RasterSource(
                             url=RASTER_URL.format(layer_id=quote(layer.meta.layer_id, safe="")),
                             resolution_m=layer.meta.raster.resolution_m,
+                            tiles=RASTER_TILE_URL.format(
+                                layer_id=quote(layer.meta.layer_id, safe="")
+                            ),
                         )
                         if layer.meta.raster is not None
                         else None
@@ -241,6 +245,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         body = tiles.get(layer, int(z), int(x), int(y))
         return Response(
             body, media_type=TILE_MEDIA_TYPE, headers={"Cache-Control": TILE_CACHE_CONTROL}
+        )
+
+    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png")
+    def raster_tile(layer_id: str, z: str, x: str, y: str) -> Response:
+        """One Web Mercator tile of the layer's raster, for the live map (PRD 12.11)."""
+        require_dataset()
+        assert rasters is not None  # set whenever the dataset loaded
+        details = {"z": z[:20], "x": x[:20], "y": y[:20]}
+        if layer_id not in rasters.dataset.layers:
+            raise ApiError(404, "LAYER_NOT_FOUND", "Unknown layer ID.", {"layer": layer_id[:200]})
+        if not all(_TILE_NUMBER.fullmatch(v) for v in (z, x, y)):
+            raise ApiError(400, "INVALID_TILE", "z, x and y must be whole numbers.", details)
+        try:
+            check_tile(int(z), int(x), int(y))
+        except TileError as exc:
+            raise ApiError(400, "INVALID_TILE", f"{exc}.", details) from None
+        try:
+            body = rasters.tile(layer_id, int(z), int(x), int(y))
+        except RenderError as exc:
+            status = _RENDER_STATUS.get(exc.code, 400)
+            raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
+        return Response(
+            body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
         )
 
     @app.get("/api/v1/layers/{layer_id}/raster.png")

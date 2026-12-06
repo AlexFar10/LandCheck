@@ -16,6 +16,9 @@ import {
   zoneOpacity,
   FILL_OPACITY,
   NOT_OBSERVED_OPACITY,
+  RASTER_OPACITY,
+  drawsRaster,
+  rasterNote,
 } from './legendStyle'
 import type { Layer } from './types'
 
@@ -263,3 +266,35 @@ describe('legend entries with a coverage_status (#76)', () => {
   })
 })
 
+
+describe('grid layers drawn from their raster (#98)', () => {
+  const raster = {
+    url: '/api/v1/layers/s1/raster.png',
+    resolution_m: 10,
+    tiles: '/api/v1/tiles/s1/{z}/{x}/{y}.png',
+  }
+  const withRaster = layer('s1', { grid_id: 'galati-utm35n-200m-v1', raster })
+
+  it('draws only grid layers with a raster from it', () => {
+    expect(drawsRaster(withRaster)).toBe(true)
+    expect(drawsRaster(layer('cells', { grid_id: 'galati-utm35n-200m-v1' }))).toBe(false)
+    expect(drawsRaster(layer('cells', { grid_id: 'galati-utm35n-200m-v1', raster: null }))).toBe(false)
+    expect(drawsRaster(layer('cems', { raster }))).toBe(false)
+  })
+
+  it('keeps the cells invisible but on the map, so a click still selects one', () => {
+    expect(zoneOpacity(withRaster)).toBe(0)
+    expect(zoneOpacity(layer('cells', { grid_id: 'galati-utm35n-200m-v1' }))).not.toBe(0)
+  })
+
+  it('draws the raster as strongly as the cells it replaces', () => {
+    expect(RASTER_OPACITY).toBe(GRID_FILL_OPACITY)
+  })
+
+  it('says in the legend that the map shows the source pixels and a click the cell', () => {
+    expect(rasterNote(withRaster)).toBe(
+      'Drawn from the 10 m source pixels. A click selects the grid cell.',
+    )
+    expect(rasterNote(layer('cells', { grid_id: 'galati-utm35n-200m-v1' }))).toBeNull()
+  })
+})

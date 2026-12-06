@@ -380,8 +380,9 @@ def test_layer_field_types(layers):
         assert layer["grid_id"] is None or isinstance(layer["grid_id"], str)
         raster = layer["raster"]
         if raster is not None:  # PRD 12.10
-            assert set(raster) == {"url", "resolution_m"}
+            assert set(raster) == {"url", "resolution_m", "tiles"}
             assert raster["url"] == f"/api/v1/layers/{layer['id']}/raster.png"
+            assert raster["tiles"] == f"/api/v1/tiles/{layer['id']}/{{z}}/{{x}}/{{y}}.png"
             assert raster["resolution_m"] > 0
 
 

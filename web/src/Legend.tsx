@@ -3,7 +3,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { SourceTag } from '@/components/SourceTag'
 import { AreaSwatch, BoundarySwatch } from '@/components/Swatch'
 import { COVERAGE_LEGEND } from './copy'
-import { isGridLayer, legendItems, outlineDashes } from './legendStyle'
+import { drawsRaster, isGridLayer, legendItems, outlineDashes, rasterNote } from './legendStyle'
 import type { Layer } from './types'
 
 interface Props {
@@ -46,7 +46,8 @@ export function Legend({ layers, visible, unclassified = {} }: Props) {
                   <SourceTag item={layer} />
                 </span>
                 <ul className="flex flex-col gap-1">
-                  {legendItems(layer, unclassified[layer.id]).map((item) => (
+                  {/* A raster draws only its classes, so its cells' grey never shows. */}
+                  {legendItems(layer, unclassified[layer.id] && !drawsRaster(layer)).map((item) => (
                     <li key={item.label} className="flex items-center gap-2">
                       <AreaSwatch
                         color={item.color}
@@ -58,6 +59,9 @@ export function Legend({ layers, visible, unclassified = {} }: Props) {
                     </li>
                   ))}
                 </ul>
+                {rasterNote(layer) && (
+                  <span className="text-muted-foreground">{rasterNote(layer)}</span>
+                )}
               </li>
             ))}
             <li className="flex items-center gap-2 border-t pt-2.5">

@@ -4,6 +4,7 @@ Images are decoded with GDAL's PNG driver, not with our encoder, and pixels are 
 the source raster by projecting each image pixel's centre back to the grid's CRS.
 """
 
+import math
 import json
 import re
 import time
@@ -125,6 +126,41 @@ def test_opacity_sets_the_alpha_of_classes_only(renderer):
     assert set(np.unique(image[..., 3])) == {0, 128}
 
 
+def test_not_observed_classes_are_faint_on_map_tiles_only(tmp_path):
+    files = layer(SOURCE)
+    files.meta["legend"] = [LEGEND[0], {**LEGEND[1], "coverage_status": "not_observed"}]
+    path = tmp_path / "r1"
+    write_dataset(path, MANIFEST, [files])
+    renderer = RasterRenderer(path, load_dataset(path))
+    # The PDF image (PRD 12.10) keeps full alpha. Its legend explains the classes.
+    image = decode(renderer.render(LAYER, BBOX, 300, 220))
+    want = expected_classes(BBOX, 300, 220)
+    assert (image[want == 1, 3] == 255).mean() > 0.99
+    assert (image[want == 2, 3] == 255).mean() > 0.99
+    # A map tile (12.11) draws them at a third, as the map draws not_observed cells.
+    z = 14
+    x, y = tile_of((WEST + EAST) / 2, (SOUTH + NORTH) / 2, z)
+    bbox = transform_bounds("EPSG:3857", "EPSG:4326", *raster_render.mercator_tile_bounds(z, x, y))
+    tile = decode(renderer.tile(LAYER, z, x, y))
+    want = expected_classes(bbox, 256, 256)
+    assert (want == 2).any()
+    assert (tile[want == 1, 3] == 255).mean() > 0.99
+    assert (tile[want == 2, 3] == 85).mean() > 0.99
+
+
+def test_the_faint_share_matches_the_maps_opacities():
+    # The map draws not_observed cells at NOT_OBSERVED_OPACITY and other grid cells at
+    # GRID_FILL_OPACITY. The tile share must be their ratio, or the raster and cells disagree.
+    source = (REPO_ROOT / "web" / "src" / "legendStyle.ts").read_text()
+
+    def const(name: str) -> float:
+        [value] = re.findall(rf"export const {name} = ([0-9.]+)", source)
+        return float(value)
+
+    ratio = const("NOT_OBSERVED_OPACITY") / const("GRID_FILL_OPACITY")
+    assert raster_render.NOT_OBSERVED_ALPHA_SHARE == pytest.approx(ratio)
+
+
 def test_the_same_request_gives_the_same_bytes(renderer):
     assert renderer.render(LAYER, BBOX, 300, 220) == renderer.render(LAYER, BBOX, 300, 220)
 
@@ -204,6 +240,7 @@ def test_layers_say_where_the_raster_is(client):
     assert served["raster"] == {
         "url": f"/api/v1/layers/{LAYER}/raster.png",
         "resolution_m": 20.0,
+        "tiles": f"/api/v1/tiles/{LAYER}/{{z}}/{{x}}/{{y}}.png",
     }
 
 
@@ -311,6 +348,126 @@ def test_the_s1_flood_raster_draws_at_full_size_in_seconds():
     share_image = water.sum() / drawn.sum()
     share_source = (source == 1).sum() / (source != 0).sum()
     assert abs(share_image - share_source) < 0.002
+
+
+# Raster tiles for the live map (PRD 12.11).
+
+
+def tile_of(lon: float, lat: float, z: int) -> tuple[int, int]:
+    n = 2**z
+    x = int((lon + 180) / 360 * n)
+    y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+    return x, y
+
+
+def test_a_tile_is_the_image_of_its_own_bounds(renderer):
+    z = 14
+    x, y = tile_of((WEST + EAST) / 2, (SOUTH + NORTH) / 2, z)
+    bounds = raster_render.mercator_tile_bounds(z, x, y)
+    bbox = transform_bounds("EPSG:3857", "EPSG:4326", *bounds)
+    image = decode(renderer.tile(LAYER, z, x, y))
+    assert image.shape == (256, 256, 4)
+    want = expected_classes(bbox, 256, 256)
+    got = np.zeros(want.shape, dtype=np.uint8)
+    for value, color in COLORS.items():
+        got[(image[..., :3] == color).all(axis=-1) & (image[..., 3] == 255)] = value
+    assert (got == want).mean() > 0.995
+    assert {1, 2} <= set(np.unique(got))
+
+
+def test_neighbouring_tiles_meet_without_a_gap():
+    west, south, east, north = raster_render.mercator_tile_bounds(14, 9000, 5000)
+    right = raster_render.mercator_tile_bounds(14, 9001, 5000)
+    below = raster_render.mercator_tile_bounds(14, 9000, 5001)
+    assert right[0] == east and below[3] == south
+    assert math.isclose(east - west, north - south, rel_tol=1e-12)
+    assert raster_render.mercator_tile_bounds(0, 0, 0) == pytest.approx(
+        (-raster_render.MERCATOR_HALF, -raster_render.MERCATOR_HALF)
+        + (raster_render.MERCATOR_HALF, raster_render.MERCATOR_HALF)
+    )
+
+
+def test_a_tile_away_from_the_raster_is_transparent_and_cached(renderer):
+    x, y = tile_of(21.25, 45.75, 12)
+    body = renderer.tile(LAYER, 12, x, y)
+    assert (decode(body)[..., 3] == 0).all()
+    assert renderer.tile(LAYER, 12, x, y) is body
+
+
+def test_the_tile_route_serves_the_tile(client, renderer):
+    x, y = tile_of((WEST + EAST) / 2, (SOUTH + NORTH) / 2, 14)
+    response = client.get(f"/api/v1/tiles/{LAYER}/14/{x}/{y}.png")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["cache-control"] == "private, max-age=300"
+    assert response.content == renderer.tile(LAYER, 14, x, y)
+
+
+@pytest.mark.parametrize(
+    "path, status, code",
+    [
+        ("nope/14/1/1.png", 404, "LAYER_NOT_FOUND"),
+        (f"{LAYER}/7/1/1.png", 400, "INVALID_TILE"),
+        (f"{LAYER}/15/1/1.png", 400, "INVALID_TILE"),
+        (f"{LAYER}/14/16384/1.png", 400, "INVALID_TILE"),
+        (f"{LAYER}/14/a/1.png", 400, "INVALID_TILE"),
+    ],
+)
+def test_the_tile_route_refuses_bad_tiles(client, path, status, code):
+    response = client.get(f"/api/v1/tiles/{path}")
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+
+
+def test_a_layer_without_a_raster_has_no_raster_tiles(tmp_path):
+    path = tmp_path / "r1"
+    write_dataset(path, MANIFEST, [layer(None, raster_meta=None)])
+    client = TestClient(create_app(Settings(dataset_dir=path, cors_origins="")))
+    response = client.get(f"/api/v1/tiles/{LAYER}/14/9000/5000.png")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NO_RASTER"
+    # Its vector tiles still work.
+    assert client.get(f"/api/v1/tiles/{LAYER}/14/9000/5000.mvt").status_code == 200
+
+
+def test_the_s1_raster_agrees_with_the_cells_a_click_selects():
+    # The map draws pixels but a click selects the cell under them (PRD 12.11), so the pixels must
+    # never contradict the evidence: water pixels lie in observed cells, and each observed cell's
+    # measurement is its share of water pixels among its valid ones.
+    dataset = load_dataset(S1_DIR)
+    loaded = dataset.layers[S1_LAYER]
+    [water] = [c.value for c in loaded.meta.raster.classes if c.label == "Water mapped"]
+    with MemoryFile((S1_DIR / "rasters" / f"{S1_LAYER}.tif").read_bytes()) as memfile:
+        with memfile.open() as src:
+            data, t = src.read(1), src.transform
+    rows, cols = np.indices(data.shape)
+    size = 200
+    east = np.floor((t.c + (cols + 0.5) * t.a) / size).astype(np.int64) * size
+    north = np.floor((t.f + (rows + 0.5) * t.e) / size).astype(np.int64) * size
+    cell = east * 10**8 + north  # one number per cell
+    valid = data != 0
+    ids, inverse = np.unique(cell[valid], return_inverse=True)
+    n_valid = np.bincount(inverse)
+    n_water = np.bincount(inverse, weights=(data[valid] == water))
+    geojson = json.loads((S1_DIR / "layers" / f"{S1_LAYER}.geojson").read_text())
+    zones = {f["id"].rsplit("-", 1)[1]: f["properties"] for f in geojson["features"]}
+    left_out = set()
+    for key, valid_px, water_px in zip(ids.tolist(), n_valid.tolist(), n_water.tolist()):
+        cell_id = f"E{key // 10**8}_N{key % 10**8}"
+        props = zones.get(cell_id)
+        if props is None:
+            if water_px:
+                left_out.add(cell_id)
+            continue
+        if water_px:
+            assert props["coverage_status"] == "observed", cell_id
+            assert props["measurement"] == pytest.approx(100 * water_px / valid_px, abs=0.01)
+        else:
+            assert props["coverage_status"] == "not_observed", cell_id
+    # Known: two cells on the scene's top edge have water pixels but under half their area in
+    # the scene, so the zone rule leaves them out. Issue #105 masks their pixels in the next
+    # version of the dataset. Until then, no other cell may disagree.
+    assert left_out == {"E553600_N5065200", "E553800_N5065200"}
 
 
 def test_a_full_size_image_holds_the_pixels_about_once():

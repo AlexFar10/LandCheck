@@ -28,3 +28,16 @@ def test_the_runtime_image_has_the_library_rasterio_needs():
     app = stages(text)["app"]
     assert re.search(r'pip install .*"\.\[api\]"', app)
     assert "libexpat1" in app
+
+
+def test_the_ci_stage_has_every_web_file_the_python_tests_read():
+    # The ci stage runs pytest without the web app. A Python test that reads a web file needs
+    # that file copied, or CI fails only in the container (CI on #100).
+    root = DOCKERFILE.parent
+    read = set()
+    for test in (root / "tests").glob("test_*.py"):
+        read |= set(re.findall(r'"web" / "src" / "([\w.]+)"', test.read_text(encoding="utf-8")))
+    assert read, "some Python test reads a web file"
+    ci = stages(DOCKERFILE.read_text(encoding="utf-8"))["ci"]
+    for name in sorted(read):
+        assert f"COPY web/src/{name} ./web/src/{name}" in ci, name

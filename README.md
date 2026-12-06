@@ -48,7 +48,7 @@ shared-server ports.
 
 ```bash
 python3 -m venv --copies .venv && . .venv/bin/activate
-pip install -e ".[dev]"            # includes the API
+pip install -e ".[dev,ingest,landuse]"   # the API, plus what the full test suite needs (as CI)
 
 # API on http://127.0.0.1:3000, OpenAPI docs at /docs
 LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v2 \
@@ -65,7 +65,7 @@ invented, so never use them as results.
 ### Checks
 
 ```bash
-pytest                                              # Python, including the API
+python -m pytest                                    # Python, including the API
 ruff check --select E9,F .                          # the lint CI runs
 cd web && npm run lint && npm test && npm run build
 docker build -t landcheck:local .                   # lint, tests and the image, as Coolify builds it

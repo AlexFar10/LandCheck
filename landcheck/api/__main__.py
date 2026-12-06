@@ -4,8 +4,8 @@ import uvicorn
 
 from landcheck.api.config import get_settings
 
-# One process. The sign-in attempt limits are kept in memory (PRD 12.8), so a second worker
-# would keep its own counts. Set explicitly, because uvicorn otherwise reads WEB_CONCURRENCY.
+# One process. The sign-in attempt limits (PRD 12.8) and the rate limits (12.12) are kept in
+# memory, so a second worker would keep its own counts. Set explicitly, because uvicorn otherwise reads WEB_CONCURRENCY.
 WORKERS = 1
 
 

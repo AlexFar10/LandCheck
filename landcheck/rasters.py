@@ -38,8 +38,14 @@ def check_raster_meta(meta: dict[str, Any], grid: Grid) -> None:
         )
 
 
-def check_raster(data: bytes, meta: dict[str, Any], grid: Grid) -> None:
-    """Check a raster's header and pixels against its manifest entry. Needs rasterio."""
+def check_raster(
+    data: bytes, meta: dict[str, Any], grid: Grid, zone_cells: set[str] | None = None
+) -> None:
+    """Check a raster's header and pixels against its manifest entry. Needs rasterio.
+
+    With `zone_cells`, the IDs of the cells the layer has a zone for, every classified pixel must
+    lie in one of them (LAYER_FORMAT Section 9): a pixel the map draws where a click finds no
+    cell would contradict the evidence."""
     try:
         import numpy as np
         from rasterio.crs import CRS
@@ -69,10 +75,73 @@ def check_raster(data: bytes, meta: dict[str, Any], grid: Grid) -> None:
         min_x, min_y, max_x, max_y = grid.extent_m
         if west < min_x or south < min_y or east > max_x or north > max_y:
             raise RasterError("raster extends outside the grid extent")
-        values = set(np.unique(src.read(1)).tolist())
+        pixels = src.read(1)
+        values = set(np.unique(pixels).tolist())
+        transform = src.transform
     declared = {c["value"] for c in meta["classes"]}
     unknown = values - declared - {NODATA}
     if unknown:
         raise RasterError(f"raster has pixel values without a class: {sorted(unknown)}")
     if not values & declared:
         raise RasterError("raster has no classified pixel")
+    if zone_cells is not None:
+        outside = _classified_outside(pixels, transform, grid, zone_cells)
+        if outside:
+            raise RasterError(
+                f"raster has classified pixels in {len(outside)} cells without a zone, for "
+                f"example {sorted(outside)[:3]}: set them to nodata ({NODATA})"
+            )
+
+
+# A cell's key: its east and north corner in metres, packed into one integer (north < 10**8).
+_KEY_BASE = 10**8
+
+
+def _cell_key(cell_id: str) -> int:
+    east, north = cell_id[1:].split("_N")
+    return int(east) * _KEY_BASE + int(north)
+
+
+def _cell_id(key: int) -> str:
+    return f"E{key // _KEY_BASE}_N{key % _KEY_BASE}"
+
+
+def pixel_cell_keys(shape: tuple[int, int], transform: Any, grid: Grid) -> Any:
+    """For each pixel, the key of the grid cell that holds its centre, as an int64 array shaped
+    like the raster. The raster is north-up (checked by check_raster)."""
+    import numpy as np
+
+    size = grid.cell_size_m
+    rows, cols = np.indices(shape)
+    east = np.floor((transform.c + (cols + 0.5) * transform.a) / size).astype(np.int64) * size
+    north = np.floor((transform.f + (rows + 0.5) * transform.e) / size).astype(np.int64) * size
+    return east * _KEY_BASE + north
+
+
+def _classified_outside(pixels: Any, transform: Any, grid: Grid, zone_cells: set[str]) -> set[str]:
+    import numpy as np
+
+    classified = pixels != NODATA
+    keys = np.unique(pixel_cell_keys(pixels.shape, transform, grid)[classified])
+    allowed = np.array(sorted(_cell_key(c) for c in zone_cells), dtype=np.int64)
+    return {_cell_id(k) for k in keys[~np.isin(keys, allowed)].tolist()}
+
+
+def mask_cells_without_zone(data: bytes, grid: Grid, zone_cells: set[str]) -> bytes:
+    """The raster with every pixel in a cell outside `zone_cells` set to nodata. The cells a
+    layer leaves out (for example under the grid's min_valid_share) are no_coverage, so their
+    pixels must not be drawn either. Needs rasterio."""
+    import numpy as np
+    from rasterio.io import MemoryFile
+
+    with MemoryFile(data) as memfile, memfile.open() as src:
+        profile = src.profile
+        pixels = src.read(1)
+        transform = src.transform
+    allowed = np.array(sorted(_cell_key(c) for c in zone_cells), dtype=np.int64)
+    keep = np.isin(pixel_cell_keys(pixels.shape, transform, grid), allowed)
+    out = np.where(keep, pixels, NODATA).astype("uint8")
+    with MemoryFile() as memfile:
+        with memfile.open(**profile) as dst:
+            dst.write(out, 1)
+        return memfile.read()

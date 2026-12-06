@@ -14,6 +14,7 @@ import { SourceTag } from '@/components/SourceTag'
 import { StatusBadge } from '@/components/StatusBadge'
 import { MODULES, moduleTitle, pointStatus, statusMessage } from './evidence'
 import { displayValue, formatPlace } from './format'
+import { AREA_NOTE } from './copy'
 import type { CoverageStatus, Evidence, Layer, ZoneDetail, ZonesResponse } from './types'
 
 interface Props {
@@ -21,6 +22,8 @@ interface Props {
   layers?: Layer[]
   visible?: Record<string, boolean>
   failed?: Record<string, boolean>
+  /** The address found by address search, when that is how the point was chosen. */
+  placeLabel?: string
   /** The clicked place, for a selection without a zone. */
   place?: { lng: number; lat: number } | null
   onRetry: () => void
@@ -34,6 +37,7 @@ export function EvidencePanel({
   layers = [],
   visible = {},
   failed = {},
+  placeLabel,
   place = null,
   onRetry,
   onClear,
@@ -70,18 +74,35 @@ export function EvidencePanel({
             {evidence.status === 'loading' && <Loading />}
             {evidence.status === 'loaded' && <ZoneEvidence zone={evidence.zone} layers={layers} />}
             {evidence.status === 'point' && (
-              <PointEvidence
-                response={evidence.response}
-                layers={layers}
-                visible={visible}
-                failed={failed}
-                place={place}
-              />
+              <>
+                <AreaNote label={placeLabel} />
+                <PointEvidence
+                  response={evidence.response}
+                  layers={layers}
+                  visible={visible}
+                  failed={failed}
+                  place={place}
+                />
+                </>
             )}
           </div>
         )}
       </div>
     </aside>
+  )
+}
+
+/** Says that the evidence is about the area, never about the exact property (issue #70). */
+function AreaNote({ label }: { label?: string }) {
+  return (
+    <p className="rounded-md border-l-[3px] border-ink-2 bg-muted px-3 py-2 text-[13px] leading-5">
+      {label && (
+        <>
+          Area around <strong>{label}</strong>.{' '}
+        </>
+      )}
+      {AREA_NOTE}
+    </p>
   )
 }
 

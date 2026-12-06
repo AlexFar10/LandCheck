@@ -685,6 +685,7 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | `PORT` | HTTP port | `3000` |
 | `LANDCHECK_DATASET_DIR` | Dataset path | `datasets/pilot-pechea/v1` |
 | `LANDCHECK_CORS_ORIGINS` | Allowed dev origins | Empty in production |
+| `LANDCHECK_GEOCODER_KEY` | OpenCage API key for address search (D-14). Secret, only in `.env`, never with a `VITE_` prefix. Unset means address search answers `GEOCODER_UNAVAILABLE` and the rest of the app works as before | Unset |
 | `EOCUBE_*`, `CDSE_*`, `EGMS_*` | Offline data access only | Unset |
 | `LANDCHECK_AUTH` | `off` or `on` (LC-36) | `off` |
 | `LANDCHECK_ACCOUNTS_DB` | The accounts file (SQLite), with sign-in on. In the container `/data/accounts.sqlite3`, on a volume mounted at `/data` | Unset |
@@ -710,6 +711,7 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/zones?bbox=W,S,E,N[&layer=ID]` | Features in a bounding box |
 | `GET` | `/api/v1/zones/{id}` | One feature with full evidence |
 | `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` | One layer's zones as a Mapbox Vector Tile, for drawing the map (12.9) |
+| `POST` | `/api/v1/geocode` | Where an address is, and whether it is inside the pilot (12.13) |
 | `GET` | `/api/v1/layers/{layer_id}/raster.png?bbox=W,S,E,N&width=&height=[&opacity=]` | A grid layer's full-resolution raster as an image, for the PDF map (12.10) |
 | `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png` | A grid layer's full-resolution raster as map tiles, for the live map (12.11) |
 
@@ -880,6 +882,9 @@ Returns one GeoJSON Feature with the same properties, plus `meaning`, `limitatio
 | 405 | `METHOD_NOT_ALLOWED` | The path exists but not for this method |
 | 500 | `INTERNAL_ERROR` | Unexpected error, with no internal details exposed |
 | 503 | `DATASET_UNAVAILABLE` | Dataset missing or checksum failure |
+| 400 | `INVALID_ADDRESS` | The geocode body is not `{"q": address}` with 3 to 200 characters. The error never repeats the input (LC-33) |
+| 404 | `ADDRESS_NOT_FOUND` | The geocoder found no place for the address (LC-33) |
+| 503 | `GEOCODER_UNAVAILABLE` | No geocoder key, or the geocoder is unreachable, times out, or refuses the request (key, quota or rate limit) (LC-33) |
 | 503 | `RENDER_BUSY` | Two raster images are already being drawn and neither finished within 10 s. Retry after a few seconds (12.10) |
 | 401 | `UNAUTHENTICATED` | Sign-in is on and the request has no valid session (LC-36) |
 | 400 | `INVALID_REQUEST` | A sign-in body is not JSON, misses a field or has an unknown one (LC-36) |
@@ -973,6 +978,17 @@ Routes that cost more than a normal request have limits, so one client cannot us
 - **Memory:** counts are kept in memory by the one API worker (`landcheck/api/limits.py`) and reset on restart. Windows whose requests have all expired are dropped.
 - **Map:** a 429 on a raster tile shows the layer as failed, like any tile error. At these limits one analyst never reaches it.
 
+### 12.13 `POST /api/v1/geocode`
+
+Address search (LC-33, [#70](https://github.com/AlexFar10/LandCheck/issues/70)), with the provider from D-14.
+
+- **Request:** `{"q": "Strada Principală 12, Pechea"}` as JSON. It is a POST so that the address travels in the body: an access log records the URL, never the body. `GET` answers `405`.
+- **Response:** `{"lng": 27.77, "lat": 45.62, "label": "...", "in_pilot": true}`. `label` is the address as the geocoder understood it. `in_pilot` is true when the point is inside the coverage of at least one layer.
+- **Provider:** OpenCage, called by the API with `no_record=1`, `countrycode=ro` and `limit=5`, a 5 s timeout, and the key from `LANDCHECK_GEOCODER_KEY`. The browser never sees the key. Of up to 5 matches, the API returns the first one inside the data, else the best match with in_pilot false.
+- **Privacy:** Land Check does not log or store the address. The API logs only the HTTP status or error type of a failed geocoder call, never the query or the request URL, which holds the query and the key. The API also drops query strings from its access log, because the `bbox` of a point request is the location of the clicked or searched place.
+- **The app:** a point inside the pilot is selected like a click on the map, and the evidence panel says it describes the area around the point, not one property. Outside the pilot, not found, geocoder failure and too many searches (12.12) each have their own message, and none implies safety.
+- **Errors:** `INVALID_ADDRESS`, `ADDRESS_NOT_FOUND`, `GEOCODER_UNAVAILABLE`, `DATASET_UNAVAILABLE` and `TOO_MANY_REQUESTS` (12.7, limits in 12.12).
+
 ---
 
 ## 13. Non-functional requirements
@@ -984,7 +1000,7 @@ Routes that cost more than a normal request have limits, so one client cannot us
 | Availability | The demo runs without live EOCube, CDSE or CEMS access. Address search may need network access, and the rest of the app works without it. Email and password sign-in works offline. Only "Continue with Google" needs Google |
 | Security | No secrets in Git or the frontend bundle. Public-repo content contains no server addresses or infrastructure details. The invite seed, session secret and Google client secret stay in `.env`. Passwords are stored only as salted bcrypt hashes, and the session cookie follows Section 12.8 |
 | Input safety | Validate all parameters. Accept no user-supplied file paths or URLs |
-| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. If D-14 selects an external geocoder, the UI says the address is sent to it. With sign-in on, the accounts file keeps each account's email, name, password hash or Google ID, invite number and sign-in times, and nothing else. It is never committed |
+| Privacy | The core app requires no personal data. Searched addresses are not logged or stored. The address is sent to OpenCage (D-14) with `no_record=1`, so OpenCage does not store it either, and the UI says so. With sign-in on, the accounts file keeps each account's email, name, password hash or Google ID, invite number and sign-in times, and nothing else. It is never committed |
 | Accessibility | Keyboard-usable controls, visible focus, and no meaning conveyed by color alone |
 | Attribution | Required source credits remain visible |
 | Observability | Structured logs with request path, status and duration, without secrets |
@@ -1268,9 +1284,9 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 #### LC-33 Add address search
 **GitHub:** [#70](https://github.com/AlexFar10/LandCheck/issues/70) · **Owner:** Bianca · **Reviewer:** Emilia · **Priority:** P1 · **Depends on:** LC-16, LC-32, D-14
 
-- [ ] An address resolves to a point and opens the containing cell's evidence
-- [ ] The panel says "this area" and makes no claim about the exact property
-- [ ] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
+- [x] An address resolves to a point and opens the containing cell's evidence
+- [x] The panel says "this area" and makes no claim about the exact property
+- [x] Not found, outside the pilot and geocoder failure have distinct messages, and none implies safety
 
 #### LC-34 Export a cell's evidence as PDF
 **GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20, LC-35, LC-37

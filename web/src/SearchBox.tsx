@@ -1,0 +1,146 @@
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { SearchIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ApiError, geocode } from './api'
+import { SEARCH_MESSAGES } from './copy'
+
+export interface FoundPlace {
+  lng: number
+  lat: number
+  label: string
+}
+
+type SearchState =
+  | { status: 'idle' }
+  | { status: 'searching' }
+  | { status: 'found'; label: string }
+  | { status: 'outside'; label: string }
+  | { status: 'not_found' }
+  | { status: 'unavailable' }
+  | { status: 'too_many' }
+  | { status: 'too_short' }
+
+// The same limits as the API (landcheck/api/main.py).
+const MIN_CHARS = 3
+const MAX_CHARS = 200
+
+function message(state: SearchState): string | null {
+  switch (state.status) {
+    case 'idle':
+      return null
+    case 'searching':
+      return SEARCH_MESSAGES.searching
+    case 'found':
+      return SEARCH_MESSAGES.found(state.label)
+    case 'outside':
+      return SEARCH_MESSAGES.outside(state.label)
+    case 'not_found':
+      return SEARCH_MESSAGES.notFound
+    case 'unavailable':
+      return SEARCH_MESSAGES.unavailable
+    case 'too_short':
+      return SEARCH_MESSAGES.tooShort
+    case 'too_many':
+      return SEARCH_MESSAGES.tooMany
+  }
+}
+
+interface Props {
+  /** A found address inside the data. The app selects it like a click on the map. */
+  onFound: (place: FoundPlace) => void
+  /** A search that found nothing to show, so the app clears the place of an earlier search. */
+  onMiss?: () => void
+}
+
+/**
+ * Address search (issue #70). Every outcome other than onFound only shows a message here, and
+ * calls onMiss so the evidence of an earlier search is not read as the answer to this one.
+ */
+export function SearchBox({ onFound, onMiss = () => {} }: Props) {
+  const [query, setQuery] = useState('')
+  const [state, setState] = useState<SearchState>({ status: 'idle' })
+  // Only the latest search may change the state, so a slow earlier answer cannot overwrite it.
+  const latest = useRef(0)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const q = query.trim()
+    if (q.length < MIN_CHARS) {
+      setState({ status: 'too_short' })
+      return
+    }
+    const id = ++latest.current
+    setState({ status: 'searching' })
+    let next: SearchState
+    try {
+      const result = await geocode(q)
+      if (result.in_pilot) {
+        next = { status: 'found', label: result.label }
+        onFound({ lng: result.lng, lat: result.lat, label: result.label })
+      } else {
+        next = { status: 'outside', label: result.label }
+      }
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : null
+      if (code === 'ADDRESS_NOT_FOUND') next = { status: 'not_found' }
+      // The rate limit of #108 (PRD 12.12).
+      else if (code === 'TOO_MANY_REQUESTS') next = { status: 'too_many' }
+      // GEOCODER_UNAVAILABLE, the API being down, or anything else.
+      else next = { status: 'unavailable' }
+    }
+    if (id !== latest.current) return
+    setState(next)
+    if (next.status !== 'found') onMiss()
+  }
+
+  const text = message(state)
+  const warn = state.status !== 'searching' && state.status !== 'found'
+  return (
+    // The header is 56 px high, so the message and the privacy note open in a box under the
+    // input, over the map, while the search has focus or has something to say.
+    <form className="group relative" role="search" aria-label="Address search" onSubmit={submit}>
+      <label htmlFor="address-search" className="sr-only">
+        Search an address
+      </label>
+      <div className="flex gap-1.5">
+        <input
+          id="address-search"
+          type="search"
+          value={query}
+          maxLength={MAX_CHARS}
+          placeholder="Search an address, e.g. Strada Principală, Pechea"
+          autoComplete="off"
+          onChange={(event) => setQuery(event.target.value)}
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        <Button type="submit" variant="outline" disabled={state.status === 'searching'}>
+          <SearchIcon aria-hidden="true" />
+          Search
+        </Button>
+      </div>
+      <div
+        className={`absolute inset-x-0 top-full mt-1.5 flex-col gap-1.5 rounded-md border bg-background p-3 shadow-md group-focus-within:flex ${text ? 'flex' : 'hidden'}`}
+      >
+        {/* Announced by screen readers. Not role="status": that role belongs to the API status. */}
+        <p
+          className={`text-[13px] leading-5 empty:hidden ${warn ? 'text-danger' : 'text-foreground'}`}
+          aria-live="polite"
+        >
+          {text}
+        </p>
+        <p className="text-[12px] leading-[17px] text-muted-foreground">
+          {SEARCH_MESSAGES.privacy}{' '}
+          <a
+            href="https://opencagedata.com/gdpr"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-link underline underline-offset-2"
+          >
+            OpenCage privacy
+          </a>
+        </p>
+      </div>
+    </form>
+  )
+}

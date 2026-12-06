@@ -209,6 +209,17 @@ class Health(BaseModel):
     sample: bool | None
 
 
+
+class GeocodeResult(BaseModel):
+    """POST /api/v1/geocode: where an address is (issue #70)."""
+
+    lng: float
+    lat: float
+    # The address as the geocoder understood it.
+    label: str
+    # Whether the point is inside the coverage of at least one layer.
+    in_pilot: bool
+
 class TileSource(BaseModel):
     """Where the map gets a layer's vector tiles (PRD 12.9)."""
 

@@ -5,3 +5,25 @@ export const DISCLAIMER =
 // Legend line for the dashed coverage boundary. Wording from PRD Section 10.3, "No coverage".
 export const COVERAGE_LEGEND =
   'Coverage boundary. Outside it there is no data. This does not mean the area is safe.'
+
+  
+// Address search (issue #70). No message may suggest that a place is safe (PRD 8.3, 10.3).
+export const SEARCH_MESSAGES = {
+  searching: 'Searching...',
+  found: (label: string) => `Showing the area around ${label}.`,
+  outside: (label: string) =>
+    `${label} is outside the areas where Land Check has data. This does not mean the area is safe.`,
+  notFound:
+    'No place was found for this address. Check the spelling or add the town. This says nothing about the area.',
+  unavailable:
+    'Address search is not available right now. You can still find the place on the map.',
+  tooMany: 'Too many searches in a short time. Wait a moment and try again.',
+  tooShort: 'Type at least 3 characters.',
+  // Privacy requirement (PRD Section 13) and the provider credit (D-14).
+  privacy:
+    'The address you type is sent to OpenCage (data © OpenStreetMap contributors) to find it on the map. Land Check does not log or store it.',
+}
+
+// Shown above the evidence of a clicked or searched point (PRD 21, issue #70).
+export const AREA_NOTE =
+  'This describes the area around the point. It is not a finding about one property.'

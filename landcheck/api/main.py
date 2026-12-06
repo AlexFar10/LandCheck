@@ -19,12 +19,22 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from shapely.geometry import Point
+from starlette.concurrency import run_in_threadpool
 
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
-from landcheck.api.limits import RASTER_IMAGE, RASTER_TILES, Limiter, rate_limited
-from landcheck.api.models import Health, Layer, LayersResponse, RasterSource, TileSource
+from landcheck.api.geocode import Geocoder, GeocoderUnavailable, OpenCageGeocoder, Place
+from landcheck.api.limits import GEOCODE, RASTER_IMAGE, RASTER_TILES, Limiter, rate_limited
+from landcheck.api.models import (
+    GeocodeResult,
+    Health,
+    Layer,
+    LayersResponse,
+    RasterSource,
+    TileSource,
+)
 from landcheck.api.raster_render import RasterRenderer, RenderError
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
 
@@ -59,6 +69,13 @@ TILE_MEDIA_TYPE = "application/vnd.mapbox-vector-tile"
 # Tiles change only with a new deployment, which a browser picks up within this time.
 TILE_CACHE_CONTROL = "private, max-age=300"
 _TILE_NUMBER = re.compile(r"[0-9]{1,8}")
+# Address search (issue #70). Longer input is refused rather than sent to the geocoder.
+ADDRESS_MIN_CHARS = 3
+ADDRESS_MAX_CHARS = 200
+ADDRESS_MESSAGE = (
+    f'Send a JSON object {{"q": address}} with {ADDRESS_MIN_CHARS} to '
+    f"{ADDRESS_MAX_CHARS} characters."
+)
 RASTER_URL = "/api/v1/layers/{layer_id}/raster.png"
 RASTER_TILE_URL = "/api/v1/tiles/{layer_id}/{{z}}/{{x}}/{{y}}.png"
 # A raster image changes only with a new deployment, like a tile.
@@ -111,6 +128,38 @@ def parse_bbox(raw: str | None) -> BBox:
     return values
 
 
+class DropQueryStrings(logging.Filter):
+    """Removes the query string from uvicorn's access log lines.
+
+    The bbox of GET /api/v1/zones is the location of a clicked or searched place, which can be
+    turned back into an address, so it is not logged either (issue #70, PRD privacy requirement).
+    uvicorn logs (client, method, path with query, HTTP version, status).
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            record.args = (args[0], args[1], args[2].split("?", 1)[0], args[3], args[4])
+        return True
+
+
+ACCESS_LOG_FILTER = DropQueryStrings()
+
+
+async def read_address(request: Request) -> str:
+    """The trimmed address from a {"q": "..."} body, or 400 without repeating the input."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    query = body.get("q") if isinstance(body, dict) and set(body) == {"q"} else None
+    if isinstance(query, str):
+        query = query.strip()
+        if ADDRESS_MIN_CHARS <= len(query) <= ADDRESS_MAX_CHARS:
+            return query
+    raise ApiError(400, "INVALID_ADDRESS", ADDRESS_MESSAGE)
+
+
 def sign_in_dependency(
     app: FastAPI, settings: Settings, google: "GoogleClient | None"
 ) -> Callable[[Request], object]:
@@ -127,9 +176,21 @@ def sign_in_dependency(
     return install_auth(app, settings, google)
 
 
-def create_app(settings: Settings | None = None, google: "GoogleClient | None" = None) -> FastAPI:
-    """`google` replaces the calls to Google in tests."""
+def create_app(
+    settings: Settings | None = None,
+    google: "GoogleClient | None" = None,
+    geocoder: Geocoder | None = None,
+) -> FastAPI:
+    """`google` and `geocoder` replace the calls to Google and OpenCage in tests."""
     settings = settings or get_settings()
+    access_log = logging.getLogger("uvicorn.access")
+    if ACCESS_LOG_FILTER not in access_log.filters:
+        access_log.addFilter(ACCESS_LOG_FILTER)
+    if geocoder is None:
+        opencage = OpenCageGeocoder(settings.geocoder_key.get_secret_value())
+        if not opencage.configured:
+            log.warning("Address search is off: LANDCHECK_GEOCODER_KEY is not set.")
+        geocoder = opencage
     dataset_dir = settings.resolved_dataset_dir
     # Loaded once at startup. A broken dataset is logged and reported as 503, never hidden.
     dataset: Dataset | None
@@ -160,7 +221,8 @@ def create_app(settings: Settings | None = None, google: "GoogleClient | None" =
         app.add_middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origin_list,
-            allow_methods=["GET"],
+            # POST only for address search, whose address must stay out of the URL (#70).
+            allow_methods=["GET", "POST"],
             allow_headers=["Content-Type"],
         )
 
@@ -255,6 +317,34 @@ def create_app(settings: Settings | None = None, google: "GoogleClient | None" =
                 "limitations": layer.meta.limitations,
                 "attribution": layer.meta.attribution,
             }
+        )
+
+    @app.post(
+        "/api/v1/geocode",
+        dependencies=[*signed_in, Depends(rate_limited(limiter, GEOCODE))],
+    )
+    async def geocode(request: Request) -> GeocodeResult:
+        # The address comes in the body, never in the URL, because access logs record the URL.
+        # No error repeats it, and nothing here logs it (PRD privacy requirement).
+        data = require_dataset()
+        query = await read_address(request)
+        try:
+            found = await run_in_threadpool(geocoder, query)
+        except GeocoderUnavailable:
+            raise ApiError(
+                503, "GEOCODER_UNAVAILABLE", "The address search service is not available."
+            ) from None
+        if not found:
+            raise ApiError(404, "ADDRESS_NOT_FOUND", "No place was found for this address.")
+
+        def has_data(place: Place) -> bool:
+            point = Point(place.lng, place.lat)
+            return any(layer.coverage_shape.covers(point) for layer in data.layers.values())
+
+        # The first match inside the data, else the best match, so the user sees what was found.
+        place = next((p for p in found if has_data(p)), found[0])
+        return GeocodeResult(
+            lng=place.lng, lat=place.lat, label=place.label, in_pilot=has_data(place)
         )
 
     @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt", dependencies=signed_in)

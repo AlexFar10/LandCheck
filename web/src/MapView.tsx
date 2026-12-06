@@ -14,6 +14,7 @@ import {
   COVERAGE_DASH,
   OUTLINE_WIDTH,
   RASTER_OPACITY,
+  SELECTED_COLOR,
   drawsRaster,
   isGridLayer,
   outlineDashes,
@@ -24,9 +25,8 @@ import {
 import { MapLoading } from "./MapLoading";
 import { ZONES_PREFIX, reportUnclassified } from "./reportUnclassified";
 import { tileUrl } from "./tiles";
-import type { Layer } from "./types";
+import type { Layer, Place } from "./types";
 
-const SELECTED_COLOR = "#111827";
 /** Raster tile sources and layers, for layers drawn from their full-resolution raster. */
 const RASTER_PREFIX = "raster-";
 
@@ -38,7 +38,8 @@ interface Props {
   point?: { lng: number; lat: number } | null;
   /** A place found by address search. The map moves there each time this object changes. */
   flyTo?: { lng: number; lat: number } | null;
-  onSelect: (zoneId: string, layerId: string) => void;
+  /** `place` is where in the zone the user clicked. */
+  onSelect: (zoneId: string, layerId: string, place: Place) => void;
   onSelectPoint: (lng: number, lat: number) => void;
   /** A layer's tiles could not be loaded. `status` is the HTTP status when the server answered. */
   onLayerError: (layerId: string, status?: number) => void;
@@ -152,12 +153,15 @@ export function MapView({
 
     instance.on("click", (e) => {
       const hit = zoneAt(e.point);
+      const { lng, lat } = e.lngLat.wrap();
       if (hit && hit.sourceLayer) {
         // Each tile layer is named after its dataset layer.
-        onSelectRef.current(String(hit.properties.zone_id), hit.sourceLayer);
+        onSelectRef.current(String(hit.properties.zone_id), hit.sourceLayer, {
+          lng,
+          lat,
+        });
       } else {
         // No zone here. The API says whether the layers looked at this place.
-        const { lng, lat } = e.lngLat.wrap();
         onSelectPointRef.current(lng, lat);
       }
     });

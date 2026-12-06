@@ -229,6 +229,14 @@ class TileSource(BaseModel):
     maxzoom: int
 
 
+class RasterSourceClass(BaseModel):
+    """What one pixel class shows, for the PDF legend (PRD 12.10). It takes the colour of the
+    layer legend entry named by legend_label."""
+
+    label: str
+    legend_label: str
+
+
 class RasterSource(BaseModel):
     """Where the PDF export gets a layer's full-resolution image (PRD 12.10, LC-34)."""
 
@@ -236,6 +244,7 @@ class RasterSource(BaseModel):
     resolution_m: float
     # Raster tiles for the live map (PRD 12.11), with {z}, {x} and {y}. Same zooms as `tiles`.
     tiles: str
+    classes: list[RasterSourceClass]
 
 
 class Layer(BaseModel):

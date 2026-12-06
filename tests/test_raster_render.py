@@ -29,7 +29,15 @@ from landcheck.api.main import create_app  # noqa: E402
 from landcheck.api.raster_render import RasterRenderer, RenderError  # noqa: E402
 from landcheck.dataset_files import write_dataset  # noqa: E402
 from landcheck.grid import zone_cell_id  # noqa: E402
-from tests.test_rasters import LAYER, LEGEND, MANIFEST, ORIGIN, layer, tif  # noqa: E402
+from tests.test_rasters import (  # noqa: E402
+    LAYER,
+    LEGEND,
+    MANIFEST,
+    ORIGIN,
+    RASTER_META,
+    layer,
+    tif,
+)
 
 # The test raster: 20 x 10 pixels of 20 m. Class 1 on the left half, class 2 on the top right,
 # nodata on the bottom right.
@@ -242,6 +250,10 @@ def test_layers_say_where_the_raster_is(client):
         "url": f"/api/v1/layers/{LAYER}/raster.png",
         "resolution_m": 20.0,
         "tiles": f"/api/v1/tiles/{LAYER}/{{z}}/{{x}}/{{y}}.png",
+        "classes": [
+            {"label": c["label"], "legend_label": c["legend_label"]}
+            for c in RASTER_META["classes"]
+        ],
     }
 
 

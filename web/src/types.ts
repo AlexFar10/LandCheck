@@ -27,6 +27,9 @@ export interface RasterSource {
   resolution_m: number
   /** Raster tiles for the live map, with {z}, {x} and {y}. Same zooms as the vector tiles. */
   tiles: string
+  /** What each pixel class shows, for the PDF legend. It takes the colour of the legend entry
+   * named by legend_label. */
+  classes: { label: string; legend_label: string }[]
 }
 
 /** Where the map gets a layer's vector tiles (PRD 12.9). */
@@ -109,6 +112,11 @@ export type Evidence =
   | { status: 'loaded'; zone: ZoneDetail }
   | { status: 'point'; response: ZonesResponse }
   | { status: 'error' }
+
+export interface Place {
+  lng: number
+  lat: number
+}
 
 /** What the user clicked: a mapped zone, or a place with no zone under it. */
 export type Selection =

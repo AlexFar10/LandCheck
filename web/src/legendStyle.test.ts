@@ -272,6 +272,7 @@ describe('grid layers drawn from their raster (#98)', () => {
     url: '/api/v1/layers/s1/raster.png',
     resolution_m: 10,
     tiles: '/api/v1/tiles/s1/{z}/{x}/{y}.png',
+    classes: [{ label: 'Water mapped', legend_label: 'Water mapped in the cell' }],
   }
   const withRaster = layer('s1', { grid_id: 'galati-utm35n-200m-v1', raster })
 

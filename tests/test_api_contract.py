@@ -111,6 +111,8 @@ OUTSIDE_BBOX = "21.20,45.70,21.30,45.80"  # Timișoara, outside every dataset
 GEOMETRY_TYPES = {"Polygon", "MultiPolygon"}
 
 PILOT_DIR = REPO_ROOT / "datasets" / "pilot-pechea" / "v1"
+# The three datasets above have no raster. This one does.
+RASTER_DIR = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v3"
 
 # The written test dataset.
 SOURCE_URL = "https://example.org/test-source"
@@ -288,6 +290,21 @@ def assert_wgs84_geometry(geometry: Any) -> None:
     assert -90 <= south <= north <= 90
 
 
+def assert_raster(layer: dict[str, Any]) -> None:
+    """PRD 12.4 and 12.10. Checksums, CRS and pixel values stay in the manifest."""
+    raster = layer["raster"]
+    assert set(raster) == {"url", "resolution_m", "tiles", "classes"}
+    assert raster["url"] == f"/api/v1/layers/{layer['id']}/raster.png"
+    assert raster["tiles"] == f"/api/v1/tiles/{layer['id']}/{{z}}/{{x}}/{{y}}.png"
+    assert raster["resolution_m"] > 0
+    assert isinstance(raster["classes"], list) and raster["classes"]
+    legend = {entry["label"] for entry in layer["legend"]}
+    for cls in raster["classes"]:
+        assert set(cls) == {"label", "legend_label"}
+        assert_non_empty_str(cls["label"])
+        assert cls["legend_label"] in legend
+
+
 def assert_error(response, status: int, code: str) -> dict[str, Any]:
     assert response.status_code == status
     assert response.headers["content-type"].startswith("application/json")
@@ -380,10 +397,19 @@ def test_layer_field_types(layers):
         assert layer["grid_id"] is None or isinstance(layer["grid_id"], str)
         raster = layer["raster"]
         if raster is not None:  # PRD 12.10
-            assert set(raster) == {"url", "resolution_m", "tiles"}
-            assert raster["url"] == f"/api/v1/layers/{layer['id']}/raster.png"
-            assert raster["tiles"] == f"/api/v1/tiles/{layer['id']}/{{z}}/{{x}}/{{y}}.png"
-            assert raster["resolution_m"] > 0
+            assert_raster(layer)
+
+
+def test_a_raster_names_its_pixel_classes():
+    """The PDF legend takes its labels from raster.classes and its colours from the legend."""
+    client = TestClient(create_app(Settings(dataset_dir=RASTER_DIR, cors_origins="")))
+    [layer] = client.get("/api/v1/layers").json()["layers"]
+    assert set(layer) == LAYER_FIELDS
+    assert_raster(layer)
+    assert [c["label"] for c in layer["raster"]["classes"]] == [
+        "Water mapped",
+        "In the scene, no water mapped",
+    ]
 
 
 def test_layers_name_their_grid_and_polygon_layers_none(written_client):

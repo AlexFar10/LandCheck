@@ -17,12 +17,13 @@ import { SignIn } from './SignIn'
 import { isSignInReason, type SignInReason } from './signInReason'
 import { LayerPanel } from './LayerPanel'
 import { EvidencePanel } from './EvidencePanel'
+import { ExportPdf } from './ExportPdf'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
 import { SearchBox } from './SearchBox'
 import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
-import type { Evidence, Health, Layer, Selection } from './types'
+import type { Evidence, Health, Layer, Place, Selection } from './types'
 
 function sameSelection(a: Selection | null, b: Selection | null): boolean {
   if (a?.kind === 'zone' && b?.kind === 'zone') return a.id === b.id
@@ -129,6 +130,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   // Layers whose loaded tiles hold a zone drawn grey, so the legend can name that grey.
   const [unclassified, setUnclassified] = useState<Record<string, boolean>>({})
   const [selection, setSelection] = useState<Selection | null>(null)
+  // Where the user last clicked. In a large zone, other layers differ from place to place.
+  const [place, setPlace] = useState<Place | null>(null)
   const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
   const [retryCount, setRetryCount] = useState(0)
     // Where address search last sent the map. A new object each time, so the map moves again.
@@ -183,7 +186,9 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   }, [selection, retryCount, onAuthError])
   // Loading starts in the event that causes it, not in the effect.
   // Clicking what is already selected changes nothing, so it must not start loading.
-  const select = (next: Selection | null) => {
+  // `at` is where in a zone the user clicked. A point is its own place.
+  const select = (next: Selection | null, at: Place | null = null) => {
+    setPlace(next?.kind === 'point' ? { lng: next.lng, lat: next.lat } : at)
     if (sameSelection(next, selection)) return
     setSelection(next)
     if (next !== null) setEvidence({ status: 'loading' })
@@ -297,7 +302,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             selectedId={selectedId}
             point={selection?.kind === 'point' ? selection : null}
             flyTo={flyTo}
-            onSelect={(id, layerId) => select({ kind: 'zone', id, layerId })}
+            onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
             onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
             onLayerError={markLayerFailed}
             onLayerLoading={setLayerLoading}
@@ -323,6 +328,20 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
             onClear={() => select(null)}
+            actions={
+              place &&
+              (shownEvidence.status === 'loaded' || shownEvidence.status === 'point') &&
+              layers?.some((layer) => visible[layer.id]) && (
+                <ExportPdf
+                  place={place}
+                  address={selection?.kind === 'point' ? selection.label : null}
+                  zone={shownEvidence.status === 'loaded' ? shownEvidence.zone : null}
+                  layers={layers}
+                  visible={visible}
+                  onAuthError={onAuthError}
+                />
+              )
+            }
           />
         </div>
       </div>

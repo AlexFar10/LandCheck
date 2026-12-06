@@ -49,6 +49,19 @@ export function moduleTitle(hazardType: string): string {
   return MODULES.find((module) => module.hazardType === hazardType)?.title ?? hazardType
 }
 
+/** The three modules in a fixed order, then any other hazard type the API serves. */
+export function groupByModule(layers: Layer[]): { title: string; layers: Layer[] }[] {
+  const titles = MODULES.map((module) => module.title)
+  for (const layer of layers) {
+    const title = moduleTitle(layer.hazard_type)
+    if (!titles.includes(title)) titles.push(title)
+  }
+  return titles.map((title) => ({
+    title,
+    layers: layers.filter((layer) => moduleTitle(layer.hazard_type) === title),
+  }))
+}
+
 /** Short labels for the four coverage states. They never say "safe" or "low risk". */
 export const STATUS_LABEL: Record<CoverageStatus, string> = {
   observed: 'Observed',

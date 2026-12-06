@@ -22,6 +22,9 @@ export const OUTLINE_WIDTH = 2
 export const COVERAGE_COLOR = '#334155'
 export const COVERAGE_DASH = [4, 2, 1, 2]
 
+/** The selected zone's outline and the marker of a clicked place. */
+export const SELECTED_COLOR = '#111827'
+
 /** Outline styles, so layers with the same colour still look different (PRD 10.4).
  * Dash lengths are in line widths, as MapLibre's line-dasharray expects. */
 const OUTLINE_DASHES: (number[] | null)[] = [null, [3, 2], [1, 1]]

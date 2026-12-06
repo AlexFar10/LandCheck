@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   CheckIcon,
   CopyIcon,
@@ -35,6 +35,8 @@ interface Props {
   place?: { lng: number; lat: number } | null;
   onRetry: () => void;
   onClear?: () => void;
+  /** More header buttons, such as the PDF export. */
+  actions?: ReactNode;
 }
 
 const EYEBROW =
@@ -51,6 +53,7 @@ export function EvidencePanel({
   place = null,
   onRetry,
   onClear,
+  actions,
 }: Props) {
   return (
     <aside
@@ -61,11 +64,14 @@ export function EvidencePanel({
         <h2 id="evidence-heading" className="text-[15px] font-semibold">
           Evidence
         </h2>
-        {evidence.status !== "idle" && onClear && (
-          <Button variant="ghost" onClick={onClear}>
-            Clear selection
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {actions}
+          {evidence.status !== "idle" && onClear && (
+            <Button variant="ghost" onClick={onClear}>
+              Clear selection
+            </Button>
+          )}
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
@@ -202,7 +208,16 @@ function Loading() {
   );
 }
 
-function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
+/** One zone's evidence. The PDF uses it with `expanded`: nothing is behind a click. */
+export function ZoneEvidence({
+  zone,
+  layers,
+  expanded = false,
+}: {
+  zone: ZoneDetail;
+  layers: Layer[];
+  expanded?: boolean;
+}) {
   const p = zone.properties;
   const layer = layers.find((l) => l.id === p.layer_id);
   const module = moduleTitle(p.hazard_type);
@@ -217,7 +232,7 @@ function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
           result.
         </Alert>
       )}
-      <div className="flex flex-col gap-2.5">
+      <div className="keep-with-next flex flex-col gap-2.5">
         <p className={EYEBROW}>{module}</p>
         <h3 className="text-[15px] leading-5 font-semibold">
           {layer?.title ?? module}
@@ -259,21 +274,12 @@ function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
         <h4 className="text-[13px] font-semibold">What this means</h4>
         <p className="text-[13px] leading-5">{p.meaning}</p>
       </section>
-      <section className="flex flex-col gap-1.5">
-        <h4 className="text-[13px] font-semibold">Limitations</h4>
-        <ul className="list-disc pl-[18px] text-[13px] leading-[19px] text-ink-2">
-          {p.limitations.map((limitation) => (
-            <li key={limitation} className="mb-1.5 pl-0.5">
-              {limitation}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <Disclosure label="Citation and technical details">
+      <Limitations items={p.limitations} />
+      <Details label="Citation and technical details" expanded={expanded}>
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5 rounded-lg border bg-subtle px-3 py-2.5">
             <p className="text-xs leading-[18px] text-ink-2">{p.attribution}</p>
-            <CopyButton text={p.attribution} />
+            {!expanded && <CopyButton text={p.attribution} />}
           </div>
           <dl className={DETAILS}>
             <dt>Zone</dt>
@@ -284,8 +290,98 @@ function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
             </dd>
           </dl>
         </div>
-      </Disclosure>
+      </Details>
     </>
+  );
+}
+
+/** A layer's answer for a place where it has no zone, with nothing behind a click. For the PDF. */
+export function LayerWithoutZone({
+  layer,
+  status,
+}: {
+  layer: Layer;
+  status: CoverageStatus;
+}) {
+  return (
+    <>
+      <div className="keep-with-next flex flex-col gap-2.5">
+        <p className={EYEBROW}>{moduleTitle(layer.hazard_type)}</p>
+        <h3 className="text-[15px] leading-5 font-semibold">{layer.title}</h3>
+        <div className="flex flex-wrap gap-1.5">
+          <StatusBadge status={status} />
+          <SourceTag item={layer} />
+        </div>
+        <p className="mt-0.5 text-[17px] leading-6 font-semibold">
+          {statusMessage(layer.hazard_type, status, layer.observation_date)}
+        </p>
+      </div>
+      <dl className={DETAILS}>
+        <dt>Measurement</dt>
+        <dd>{displayValue(null)}</dd>
+        <dt>Date</dt>
+        <dd className="font-mono text-[12.5px]">{layer.observation_date}</dd>
+        <dt>Sensor</dt>
+        <dd>{displayValue(layer.sensor)}</dd>
+        <dt>Source</dt>
+        <dd>
+          <ExternalLink href={layer.source_url}>
+            {layer.source_name}
+          </ExternalLink>
+        </dd>
+      </dl>
+      {/* Not "What this means": the text describes the layer's zones, and there is none here. */}
+      <section className="flex flex-col gap-1.5">
+        <h4 className="text-[13px] font-semibold">What this layer shows</h4>
+        <p className="text-[13px] leading-5">{layer.meaning}</p>
+      </section>
+      <Limitations items={layer.limitations} />
+      <Details label="Citation and technical details" expanded>
+        <p className="rounded-lg border bg-subtle px-3 py-2.5 text-xs leading-[18px] text-ink-2">
+          {layer.attribution}
+        </p>
+        <dl className={DETAILS}>
+          <dt>Method</dt>
+          <dd className="font-mono text-xs">
+            {layer.method_version} · dataset {layer.dataset_version}
+          </dd>
+        </dl>
+      </Details>
+    </>
+  );
+}
+
+function Limitations({ items }: { items: string[] }) {
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h4 className="text-[13px] font-semibold">Limitations</h4>
+      <ul className="list-disc pl-[18px] text-[13px] leading-[19px] text-ink-2">
+        {items.map((limitation) => (
+          <li key={limitation} className="mb-1.5 pl-0.5">
+            {limitation}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Opens on click in the panel, and is a plain section in the PDF. */
+function Details({
+  label,
+  expanded,
+  children,
+}: {
+  label: string;
+  expanded: boolean;
+  children: ReactNode;
+}) {
+  if (!expanded) return <Disclosure label={label}>{children}</Disclosure>;
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h4 className="text-[13px] font-semibold">{label}</h4>
+      {children}
+    </section>
   );
 }
 
@@ -385,25 +481,29 @@ function PointEvidence({
           );
         }
         if (hasLayer) return null;
-        const hazardType =
-          MODULES.find((m) => m.title === title)?.hazardType ?? title;
-        return (
-          <section
-            key={title}
-            aria-label={title}
-            className="flex flex-col gap-2 rounded-lg border border-dashed border-input p-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className={EYEBROW}>{title}</h3>
-              <StatusBadge status="not_assessed" />
-            </div>
-            <p className="text-[13.5px] leading-5 text-ink-2">
-              {statusMessage(hazardType, "not_assessed", "")}
-            </p>
-          </section>
-        );
+        return <ModuleNotAssessed key={title} title={title} />;
       })}
     </>
+  );
+}
+
+/** A module that has no layer. */
+export function ModuleNotAssessed({ title }: { title: string }) {
+  const hazardType =
+    MODULES.find((m) => m.title === title)?.hazardType ?? title;
+  return (
+    <section
+      aria-label={title}
+      className="flex flex-col gap-2 rounded-lg border border-dashed border-input p-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className={EYEBROW}>{title}</h3>
+        <StatusBadge status="not_assessed" />
+      </div>
+      <p className="text-[13.5px] leading-5 text-ink-2">
+        {statusMessage(hazardType, "not_assessed", "")}
+      </p>
+    </section>
   );
 }
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import struct
 import zlib
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
@@ -32,6 +33,16 @@ WEB_MERCATOR = "EPSG:3857"
 MAX_LATITUDE = 85.0511
 # 4096 px is a full A4 page at 350 dpi. Larger images only cost memory.
 MAX_SIZE_PX = 4096
+# Raster tiles for the live map (PRD 12.11): 256 px Web Mercator tiles.
+TILE_PX = 256
+# Half the width of the Web Mercator square, in metres.
+MERCATOR_HALF = 20037508.342789244
+# Built tiles kept in memory. Most are a few KB.
+TILE_CACHE_ENTRIES = 4096
+# On map tiles only, the alpha of not_observed classes relative to the others: the map's 0.15
+# against 0.45 (NOT_OBSERVED_OPACITY and GRID_FILL_OPACITY in web/src/legendStyle.ts, checked by
+# tests/test_raster_render.py). The PDF image keeps full alpha and its legend explains the classes.
+NOT_OBSERVED_ALPHA_SHARE = 1 / 3
 # A 4096 px image holds about 90 MB while it is drawn (PRD 12.10). Two at once bound the route's
 # memory, and a third request waits this long for a slot before it is refused.
 MAX_CONCURRENT_RENDERS = 2
@@ -53,16 +64,22 @@ def _hex_rgb(color: str) -> tuple[int, int, int]:
     return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
 
 
-def palette(layer: LoadedLayer, opacity: float) -> np.ndarray:
-    """RGBA per pixel value: each class gets its legend entry's colour, the rest is transparent."""
+def palette(layer: LoadedLayer, opacity: float, faint_not_observed: bool = False) -> np.ndarray:
+    """RGBA per pixel value: each class gets its legend entry's colour, the rest is transparent.
+
+    With `faint_not_observed` (map tiles, PRD 12.11), a class whose legend entry is for
+    not_observed places (the source looked and found nothing) is drawn faintly, as the map draws
+    those cells, so it does not look like a result. The PDF image (12.10) keeps full alpha."""
     raster = layer.meta.raster
     if raster is None:
         raise RenderError("NO_RASTER", "This layer has no full-resolution raster.")
-    colors = {entry.label: entry.color for entry in layer.meta.legend}
-    alpha = round(255 * opacity)
+    entries = {entry.label: entry for entry in layer.meta.legend}
     lut = np.zeros((256, 4), dtype=np.uint8)
     for cls in raster.classes:
-        lut[cls.value] = (*_hex_rgb(colors[cls.legend_label]), alpha)
+        entry = entries[cls.legend_label]
+        faint = faint_not_observed and entry.coverage_status == "not_observed"
+        share = NOT_OBSERVED_ALPHA_SHARE if faint else 1.0
+        lut[cls.value] = (*_hex_rgb(entry.color), round(255 * opacity * share))
     lut[NODATA] = (0, 0, 0, 0)
     return lut
 
@@ -105,6 +122,15 @@ def check_request(bbox: tuple[float, float, float, float], width: int, height: i
         )
 
 
+def mercator_tile_bounds(z: int, x: int, y: int) -> tuple[float, float, float, float]:
+    """(west, south, east, north) in EPSG:3857 metres of tile z/x/y."""
+    size = 2 * MERCATOR_HALF / 2**z
+    # Each edge from its own index, so neighbouring tiles share exactly the same edge.
+    west, east = -MERCATOR_HALF + x * size, -MERCATOR_HALF + (x + 1) * size
+    north, south = MERCATOR_HALF - y * size, MERCATOR_HALF - (y + 1) * size
+    return west, south, east, north
+
+
 @dataclass
 class RasterRenderer:
     """Draws the rasters of one dataset. Each file is read once, after the loader checked it."""
@@ -114,6 +140,8 @@ class RasterRenderer:
     max_concurrent: int = MAX_CONCURRENT_RENDERS
     wait_s: float = RENDER_WAIT_S
     _files: dict[str, bytes] = field(default_factory=dict)
+    _extents: dict[str, tuple[float, float, float, float]] = field(default_factory=dict)
+    _tiles: OrderedDict[tuple[str, int, int, int], bytes] = field(default_factory=OrderedDict)
     _lock: Lock = field(default_factory=Lock)
     _slots: BoundedSemaphore = field(init=False)
 
@@ -136,9 +164,7 @@ class RasterRenderer:
     ) -> bytes:
         """The raster over bbox (WGS84 west, south, east, north) as a width x height PNG in
         EPSG:3857, aligned with a basemap image drawn for the same bbox and size."""
-        layer = self.dataset.layers.get(layer_id)
-        if layer is None:
-            raise RenderError("LAYER_NOT_FOUND", "Unknown layer ID.")
+        layer = self._layer(layer_id)
         if not 0 < opacity <= 1:
             raise RenderError("INVALID_OPACITY", "opacity must be above 0 and at most 1.")
         check_request(bbox, width, height)
@@ -161,8 +187,54 @@ class RasterRenderer:
         height: int,
     ) -> bytes:
         bounds = transform_bounds("EPSG:4326", WEB_MERCATOR, *bbox, densify_pts=21)
-        dst_transform = from_bounds(*bounds, width, height)
+        return png(self._classes(layer_id, bounds, width, height), lut)
+
+    def tile(self, layer_id: str, z: int, x: int, y: int) -> bytes:
+        """Web Mercator tile z/x/y of the raster, TILE_PX square, for the live map. The caller
+        checks z, x and y (landcheck.api.tiles.check_tile)."""
+        layer = self._layer(layer_id)
+        lut = palette(layer, 1.0, faint_not_observed=True)
+        key = (layer_id, z, x, y)
+        with self._lock:
+            if key in self._tiles:
+                self._tiles.move_to_end(key)
+                return self._tiles[key]
+        bounds = mercator_tile_bounds(z, x, y)
+        body = png(self._classes(layer_id, bounds, TILE_PX, TILE_PX), lut)
+        with self._lock:
+            self._tiles[key] = body
+            while len(self._tiles) > TILE_CACHE_ENTRIES:
+                self._tiles.popitem(last=False)
+        return body
+
+    def _layer(self, layer_id: str) -> LoadedLayer:
+        layer = self.dataset.layers.get(layer_id)
+        if layer is None:
+            raise RenderError("LAYER_NOT_FOUND", "Unknown layer ID.")
+        if layer.meta.raster is None:
+            raise RenderError("NO_RASTER", "This layer has no full-resolution raster.")
+        return layer
+
+    def _extent(self, layer_id: str) -> tuple[float, float, float, float]:
+        """The raster's bounds in EPSG:3857, to skip images that miss it."""
+        with self._lock:
+            if layer_id in self._extents:
+                return self._extents[layer_id]
+        with MemoryFile(self._bytes(layer_id)) as memfile, memfile.open() as src:
+            extent = transform_bounds(src.crs, WEB_MERCATOR, *src.bounds, densify_pts=21)
+        with self._lock:
+            self._extents[layer_id] = extent
+        return extent
+
+    def _classes(
+        self, layer_id: str, bounds: tuple[float, float, float, float], width: int, height: int
+    ) -> np.ndarray:
+        """The class under each pixel of a width x height image of bounds (EPSG:3857)."""
         classes = np.full((height, width), NODATA, dtype=np.uint8)
+        west, south, east, north = self._extent(layer_id)
+        if bounds[0] >= east or bounds[2] <= west or bounds[1] >= north or bounds[3] <= south:
+            return classes
+        dst_transform = from_bounds(*bounds, width, height)
         with MemoryFile(self._bytes(layer_id)) as memfile, memfile.open() as src:
             reproject(
                 source=rasterio.band(src, 1),
@@ -173,4 +245,4 @@ class RasterRenderer:
                 dst_nodata=NODATA,
                 resampling=Resampling.nearest,
             )
-        return png(classes, lut)
+        return classes

@@ -10,6 +10,8 @@ COPY landcheck ./landcheck
 COPY config ./config
 COPY tests ./tests
 COPY Dockerfile ./
+# tests/test_raster_render.py checks the raster tiles' faint share against the map's opacities.
+COPY web/src/legendStyle.ts ./web/src/legendStyle.ts
 COPY datasets ./datasets
 RUN pip install --no-cache-dir -e ".[dev,ingest,landuse]" "ruff==0.8.4"
 RUN set -e; \

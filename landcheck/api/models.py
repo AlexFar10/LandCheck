@@ -223,6 +223,8 @@ class RasterSource(BaseModel):
 
     url: str  # takes ?bbox=west,south,east,north&width=&height=
     resolution_m: float
+    # Raster tiles for the live map (PRD 12.11), with {z}, {x} and {y}. Same zooms as `tiles`.
+    tiles: str
 
 
 class Layer(BaseModel):

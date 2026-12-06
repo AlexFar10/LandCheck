@@ -9,22 +9,25 @@ import math
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from importlib.metadata import version as package_version
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from landcheck.api.auth import GoogleClient, install_auth
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
 from landcheck.api.models import Health, Layer, LayersResponse, TileSource
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
+
+if TYPE_CHECKING:
+    from landcheck.api.auth import GoogleClient
 
 log = logging.getLogger(__name__)
 
@@ -92,7 +95,25 @@ def parse_bbox(raw: str | None) -> BBox:
     return values
 
 
-def create_app(settings: Settings | None = None, google: GoogleClient | None = None) -> FastAPI:
+def sign_in_dependency(
+    app: FastAPI, settings: Settings, google: "GoogleClient | None"
+) -> Callable[[Request], object]:
+    """The dependency every /api/v1 route uses. Sign-in and its libraries (bcrypt, PyJWT,
+    itsdangerous) are only imported with LANDCHECK_AUTH=on, so the demo path runs without them."""
+    if settings.auth == "off":
+
+        def no_sign_in(request: Request) -> None:
+            return None
+
+        return no_sign_in
+    from landcheck.api.auth import install_auth
+
+    return install_auth(app, settings, google)
+
+
+def create_app(
+    settings: Settings | None = None, google: "GoogleClient | None" = None
+) -> FastAPI:
     """`google` replaces the calls to Google in tests."""
     settings = settings or get_settings()
     dataset_dir = settings.resolved_dataset_dir
@@ -114,9 +135,9 @@ def create_app(settings: Settings | None = None, google: GoogleClient | None = N
     app = FastAPI(title="Land Check API", version=app_version)
     install_error_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
-    # With LANDCHECK_AUTH=google, every /api/v1 route needs a session (PRD 12.8). /health stays
+    # With LANDCHECK_AUTH=on, every /api/v1 route needs a session (PRD 12.8). /health stays
     # public. With "off" the dependency does nothing.
-    signed_in = [Depends(install_auth(app, settings, google))]
+    signed_in = [Depends(sign_in_dependency(app, settings, google))]
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,

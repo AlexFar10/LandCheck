@@ -5,14 +5,19 @@ network and no real credentials. Each test gets its own accounts file.
 """
 
 import sqlite3
+import subprocess
+import sys
+import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from itsdangerous import URLSafeTimedSerializer
 
@@ -406,16 +411,62 @@ def test_repeated_wrong_invite_codes_are_slowed_down(client):
     assert_error(signup(client), 429, "TOO_MANY_ATTEMPTS")
 
 
+def test_a_valid_invite_gives_its_attempt_back(client):
+    for n in range(INVITE_FAILURES - 1):
+        assert_error(signup(client, email=f"p{n}@example.com", invite_code="0001-AAAAA-AAAAA"), 400, "INVALID_INVITE")
+    # One attempt left. Valid invites do not use it up.
+    for n in (1, 2, 3):
+        assert signup(client, n, email=f"ok{n}@example.com").status_code == 201
+    assert_error(signup(client, email="last@example.com", invite_code="0001-AAAAA-AAAAA"), 400, "INVALID_INVITE")
+    assert_error(signup(client, 4, email="ok4@example.com"), 429, "TOO_MANY_ATTEMPTS")
+
+
 def test_attempts_are_forgotten_after_the_window():
     now = [1000.0]
     attempts = Attempts(limit=2, window=60, clock=lambda: now[0])
-    attempts.failed("k")
-    attempts.failed("k")
+    attempts.begin("k")
+    attempts.begin("k")
     with pytest.raises(ApiError) as raised:
-        attempts.check("k")
+        attempts.begin("k")
     assert raised.value.status == 429
     now[0] += 61
-    attempts.check("k")
+    attempts.begin("k")
+
+
+def test_attempts_still_running_count_against_the_limit():
+    # Review of #75: counting a failure only after the check let parallel guesses all pass.
+    now = [1000.0]
+    attempts = Attempts(limit=3, window=60, clock=lambda: now[0])
+    marks = []
+    for _ in range(3):
+        marks.append(attempts.begin("k"))
+        now[0] += 1
+    with pytest.raises(ApiError):
+        attempts.begin("k")  # three attempts are still running, none has failed yet
+    attempts.succeeded("k", marks[1])
+    attempts.begin("k")
+    with pytest.raises(ApiError):
+        attempts.begin("k")
+    assert attempts.begin("other") > 0
+
+
+def test_parallel_wrong_passwords_get_no_more_than_the_limit(client, monkeypatch):
+    signup(client)
+    client.cookies.clear()
+    checked = threading.Event()
+
+    def slow_wrong(password, password_hash):
+        # Every guess is still being checked while the others arrive.
+        checked.wait(0.5)
+        return False
+
+    monkeypatch.setattr(store, "password_matches", slow_wrong)
+    guesses = 30
+    with ThreadPoolExecutor(guesses) as pool:
+        statuses = list(pool.map(lambda _: login(client, password="wrong password!").status_code, range(guesses)))
+    checked.set()
+    assert statuses.count(401) == LOGIN_FAILURES_PER_EMAIL
+    assert statuses.count(429) == guesses - LOGIN_FAILURES_PER_EMAIL
 
 
 # Sessions
@@ -740,3 +791,31 @@ def test_google_raises_when_the_token_endpoint_gives_no_id_token(answer):
     )
     with pytest.raises(SignInError):
         google.exchange_code("auth-code", "the-verifier", f"{PUBLIC_URL}/auth/google/callback")
+
+
+def test_sign_in_libraries_are_not_needed_with_sign_in_off(tmp_path):
+    # Review of #75: an install without the sign-in libraries must still serve the demo.
+    code = """
+import sys
+for name in ("bcrypt", "jwt", "itsdangerous"):
+    sys.modules[name] = None  # importing it now fails
+from fastapi.testclient import TestClient
+from landcheck.api.config import Settings
+from landcheck.api.main import create_app
+app = create_app(Settings(_env_file=None, dataset_dir=None, cors_origins="", auth="off"))
+client = TestClient(app)
+assert client.get("/health").status_code == 200
+assert client.get("/api/v1/layers").status_code == 200
+assert client.get("/api/v1/me").status_code == 404
+assert "landcheck.api.auth" not in sys.modules
+"""
+    env = {"LANDCHECK_AUTH": "off", "PATH": "/usr/bin:/bin"}
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+
+def test_install_auth_refuses_to_run_with_sign_in_off(db):
+    from landcheck.api.auth import install_auth
+
+    with pytest.raises(AuthConfigError):
+        install_auth(FastAPI(), settings(db, auth="off"))

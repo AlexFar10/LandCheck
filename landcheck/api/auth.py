@@ -135,7 +135,13 @@ class Google:
 
 
 class Attempts:
-    """Counts failed attempts per key in a sliding window, in memory."""
+    """Counts failed attempts per key in a sliding window, in memory.
+
+    An attempt is counted when it starts (`begin`), not when it fails, so parallel requests
+    cannot all pass the check before any of them is recorded: at most `limit` attempts per
+    window ever reach the password or invite check. A successful attempt gives its slot back
+    (`succeeded`), or clears the key (`clear`, after a correct password).
+    """
 
     def __init__(self, limit: int, window: float = ATTEMPT_WINDOW_SECONDS, clock=time.monotonic):
         self._limit = limit
@@ -151,8 +157,9 @@ class Attempts:
             failures.popleft()
         return failures
 
-    def check(self, key: str) -> None:
-        """Raises 429 while the key has used up its failures."""
+    def begin(self, key: str) -> float:
+        """Counts one attempt as failed until it succeeds. Raises 429 while the key has used up
+        its attempts. Returns the attempt's mark for `succeeded`."""
         with self._lock:
             failures = self._recent(key)
             if len(failures) >= self._limit:
@@ -163,10 +170,16 @@ class Attempts:
                     "Too many failed attempts. Wait a few minutes and try again.",
                     headers={"Retry-After": str(max(wait, 1))},
                 )
+            mark = self._clock()
+            failures.append(mark)
+            return mark
 
-    def failed(self, key: str) -> None:
+    def succeeded(self, key: str, mark: float) -> None:
+        """Gives back the slot of an attempt that did not fail."""
         with self._lock:
-            self._recent(key).append(self._clock())
+            failures = self._failures.get(key)
+            if failures is not None and mark in failures:
+                failures.remove(mark)
 
     def clear(self, key: str) -> None:
         with self._lock:
@@ -287,16 +300,11 @@ def install_auth(
 ) -> Callable[[Request], Account | None]:
     """Adds the sign-in routes and returns the dependency every /api/v1 route uses.
 
-    With LANDCHECK_AUTH=off nothing is added, the dependency lets every request through, and
-    /auth/* and /api/v1/me answer 404 like any unknown path.
+    Only called with LANDCHECK_AUTH=on (main.sign_in_dependency). With "off", /auth/* and
+    /api/v1/me answer 404 like any unknown path.
     """
-    if settings.auth == "off":
-
-        def no_sign_in(request: Request) -> None:
-            return None
-
-        return no_sign_in
-
+    if settings.auth != "on":
+        raise AuthConfigError(f"install_auth needs LANDCHECK_AUTH=on, not {settings.auth!r}")
     check_settings(settings)
     assert settings.accounts_db is not None
     try:
@@ -338,11 +346,11 @@ def install_auth(
 
     def take_invite(code: str) -> int:
         """The invite's number, if the code is valid and unused. Counts failures."""
-        invite_failures.check("all")
+        attempt = invite_failures.begin("all")
         number = store.invite_number(seed, code)
         if number is None or accounts.invite_used(number):
-            invite_failures.failed("all")
             raise ApiError(400, "INVALID_INVITE", INVALID_INVITE_MESSAGE)
+        invite_failures.succeeded("all", attempt)
         return number
 
     def create(**fields: Any) -> Account:
@@ -369,7 +377,8 @@ def install_auth(
 
     def login_sync(body: LoginBody) -> Account:
         email = body.email.strip().lower()
-        login_failures.check(email)
+        # Counted before the check, so parallel guesses share the same five attempts.
+        login_failures.begin(email)
         found = accounts.password_hash(email)
         if found is None or found[1] is None:
             # No account, or a Google-only one. Same answer and timing as a wrong password.
@@ -379,7 +388,6 @@ def install_auth(
             account, password_hash = found
             ok = store.password_matches(body.password, password_hash)
         if not ok or account is None:
-            login_failures.failed(email)
             raise ApiError(401, "INVALID_CREDENTIALS", "The email or password is not correct.")
         login_failures.clear(email)
         accounts.touch(account.id)

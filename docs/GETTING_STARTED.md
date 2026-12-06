@@ -43,9 +43,9 @@ pytest
 python -m landcheck.pipeline
 ```
 
-You should see **106 passed**: the core tests, the API tests and the layer format tests. The pipeline prints four results with level `Unknown`, which is correct until the modules are built.
+Every test should pass, with a few skipped. The summary line ends like `N passed, 4 skipped`; the count grows as tests are added. The pipeline prints four results with level `Unknown`, which is correct until the modules are built.
 
-The `dev` extra includes the API dependencies (`api` extra), so one install covers both.
+The `dev` extra includes the `api`, `ingest` and `landuse` extras, the same set CI installs, so one install runs every test. Sign-in's libraries (bcrypt, PyJWT, itsdangerous) are in `api`. The API only loads them with `LANDCHECK_AUTH=on`.
 
 ## 5. Credentials
 
@@ -192,7 +192,8 @@ To test the production container, see [Step 4 of the deployment plan](DEPLOYMENT
 | Problem | Fix |
 |---|---|
 | `No module named landcheck` | Activate `.venv` and run `pip install -e ".[dev]"` |
-| `No module named fastapi` | Reinstall with `pip install -e ".[dev]"`. The `dev` extra now includes the API |
+| `No module named fastapi`, `geopandas` or `bcrypt` | Reinstall with `pip install -e ".[dev]"`. The `dev` extra now includes the API, ingest and land use dependencies |
+| `pytest` stops during collection with `No module named 'tests'` | Your checkout is older than the `pythonpath` setting in `pyproject.toml`. Pull the latest `dev` |
 | Web app shows "Request to /health failed (502)" or similar | The API is not running, or `PORT` in `.env` does not match the API's port |
 | `/health` returns 503 with `"status": "error"` | `LANDCHECK_DATASET_DIR` points to a missing or invalid dataset. The API log says why |
 | Every file shows as modified in WSL | The clone is shared with Windows. Clone inside WSL, or run `git config core.autocrlf true` in that checkout |

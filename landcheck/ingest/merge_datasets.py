@@ -19,10 +19,11 @@ writer checks again. The output must not exist yet: published versions are immut
 
 `--replace LAYER_ID` takes a layer that several inputs have from the last of them, and leaves
 out the earlier copies with their cells/ side files. Use it when a later input has a newer
-version of the layer, for example the Sentinel-1 flood layer with its raster:
+version of the layer, for example the Sentinel-1 flood layer with its raster and the #76 legend
+(pechea-s1-flood/v3 from #107; the writer refuses v2's raster since #105):
 
     python -m landcheck.ingest.merge_datasets \
-        --input datasets/pilot-pechea/v2 datasets/pechea-s1-flood/v2 \
+        --input datasets/pilot-pechea/v2 datasets/pechea-s1-flood/v3 \
         --replace flood_s1_pechea_20240914 \
         --out datasets/pilot-pechea/v3
 """

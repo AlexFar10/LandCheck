@@ -18,6 +18,14 @@ export interface LegendEntry {
   coverage_status?: 'observed' | 'not_observed'
 }
 
+/** Where the PDF map gets a grid layer's full-resolution image (PRD 12.10). */
+export interface RasterSource {
+  /** Takes ?bbox=west,south,east,north&width=&height=[&opacity=] and returns a PNG in EPSG:3857. */
+  url: string
+  /** The source pixel size, stated under the PDF map. */
+  resolution_m: number
+}
+
 /** Where the map gets a layer's vector tiles (PRD 12.9). */
 export interface TileSource {
   url: string
@@ -47,6 +55,8 @@ export interface Layer {
   tiles: TileSource
   /** The analysis grid the zones are cells of. Null for layers that keep the source polygons. */
   grid_id: string | null
+  /** null: draw the layer's cells. Optional so older fixtures need no change. */
+  raster?: RasterSource | null
 }
 
 export interface LayersResponse {

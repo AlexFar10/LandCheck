@@ -136,7 +136,7 @@ def test_layers_without_a_raster_need_no_rasters_folder(tmp_path):
     assert load_dataset(tmp_path / "r1").layers[LAYER].meta.raster is None
 
 
-def test_the_api_keeps_serving_cells_and_not_the_raster(root):
+def test_the_api_keeps_serving_cells_and_links_the_raster(root):
     from fastapi.testclient import TestClient
 
     from landcheck.api.config import Settings
@@ -144,7 +144,8 @@ def test_the_api_keeps_serving_cells_and_not_the_raster(root):
 
     client = TestClient(create_app(Settings(dataset_dir=root, cors_origins="")))
     [served] = client.get("/api/v1/layers").json()["layers"]
-    assert "raster" not in served
+    # The cells stay the evidence. The raster is only drawn (test_raster_render.py).
+    assert set(served["raster"]) == {"url", "resolution_m"}
     params = {"layer": LAYER, "bbox": "27.70,45.50,27.90,45.70"}
     zones = client.get("/api/v1/zones", params=params).json()["features"]
     assert len(zones) == 2

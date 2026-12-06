@@ -4,9 +4,10 @@ A grid layer may carry rasters/<layer_id>.tif: one uint8 band at the source's re
 grid's CRS, with a class code per pixel. The PDF export draws it for its map (#71). Zone queries
 never read it, so the cells stay the only source of values.
 
-The API loader checks the bytes (file set, checksum, TIFF signature) without rasterio, which
-the runtime image does not install. check_raster checks the header and pixels with rasterio, and
-write_dataset runs it, so a raster cannot be written with metadata that disagrees with it.
+The API loader checks the bytes (file set, checksum, TIFF signature) without rasterio, so
+loading stays fast. check_raster checks the header and pixels with rasterio, and write_dataset
+runs it, so a raster cannot be written with metadata that disagrees with it. The API draws a
+raster with landcheck.api.raster_render (issue #96).
 """
 
 from typing import Any

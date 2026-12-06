@@ -16,7 +16,7 @@ from rasterio.io import MemoryFile  # noqa: E402
 
 from landcheck.api.config import REPO_ROOT  # noqa: E402
 from landcheck.api.dataset import load_dataset  # noqa: E402
-from landcheck.ingest import s1_raster  # noqa: E402
+from landcheck.ingest import s1_cells, s1_raster  # noqa: E402
 from tests.test_s1_cells import CREATED, mask_array, run, write_inputs  # noqa: E402
 
 LAYER = "flood_s1_pechea_20240914"
@@ -78,6 +78,22 @@ def test_the_new_version_has_the_raster_and_the_same_cells(source, tmp_path):
     assert all(z.properties.dataset_version == "v2" for z, _ in v2.zones.values())
     raster = (out / "rasters" / f"{LAYER}.tif").read_bytes()
     assert (pixels(raster) == s1_raster.WATER).sum() == (mask_array() == 1).sum()
+
+
+def test_pixels_of_cells_the_layer_leaves_out_are_nodata(source, tmp_path):
+    # The synthetic mask's bottom-left cell has data in 40% of it, under min_valid_share, so it
+    # has no zone. Its dry pixels must not be drawn (issue #105). Every other pixel keeps its class.
+    _, mask = source
+    out = build(source, tmp_path)
+    data = pixels((out / "rasters" / f"{LAYER}.tif").read_bytes())
+    full = pixels(s1_raster.class_raster(mask.read_bytes()))
+    left_out = np.zeros(data.shape, dtype=bool)
+    left_out[40:60, 0:20] = True
+    assert (full[left_out] == s1_raster.DRY).sum() == 160
+    assert (data[left_out] == 0).all()
+    assert (data[~left_out] == full[~left_out]).all()
+    raster_from_mask = load_dataset(out).layers[LAYER].meta.provenance["raster_from_mask"]
+    assert "without a zone" in raster_from_mask["masked"]
 
 
 def test_a_mask_the_layer_was_not_built_from_is_refused(source, tmp_path):
@@ -165,3 +181,90 @@ def test_committed_v2_raster_gives_the_published_cells():
     ]
     raster = (V2 / "rasters" / f"{LAYER}.tif").read_bytes()
     assert s1_raster._cells_of(raster, meta["grid_id"]) == s1_raster._published_cells(features)
+
+
+V3 = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v3"
+
+
+def test_committed_v3_is_v2_without_the_pixels_of_cells_that_have_no_zone():
+    from landcheck.grid import load_grid
+    from landcheck.rasters import check_raster, mask_cells_without_zone
+
+    v2, v3 = load_dataset(V2), load_dataset(V3)
+    old, new = v2.layers[LAYER].meta, v3.layers[LAYER].meta
+    # The same cells and texts. The raster, its provenance and the legend change.
+    for field in ("title", "meaning", "limitations", "attribution", "observation_date"):
+        assert getattr(new, field) == getattr(old, field)
+    # The #76 legend, so the map colours the cells by coverage_status (Ceca's review of #107).
+    assert [e.model_dump() for e in new.legend] == list(s1_cells.LEGEND)
+    assert [c.legend_label for c in new.raster.classes] == [
+        "Water mapped in the cell",
+        "In the scene, no water mapped",
+    ]
+    assert "legend_marked" in new.provenance
+    assert {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v3.zones.items()
+    } == {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v2.zones.items()
+    }
+    features = json.loads((V3 / "layers" / f"{LAYER}.geojson").read_text(encoding="utf-8"))[
+        "features"
+    ]
+    zone_cells = set(s1_raster._published_cells(features))
+    grid = load_grid(new.grid_id)
+    raster_v2 = (V2 / "rasters" / f"{LAYER}.tif").read_bytes()
+    raster_v3 = (V3 / "rasters" / f"{LAYER}.tif").read_bytes()
+    # v3's pixels are exactly v2's with the cells without a zone blanked.
+    assert (pixels(raster_v3) == pixels(mask_cells_without_zone(raster_v2, grid, zone_cells))).all()
+    meta = json.loads((V3 / "manifest.json").read_text(encoding="utf-8"))["layers"][0]["raster"]
+    check_raster(raster_v3, meta, grid, zone_cells)
+    # v2 broke the rule in 243 cells on the edges of the scene and the raster: 56 water pixels in
+    # two of them, and pale "no water mapped" pixels in the rest (issue #105).
+    with pytest.raises(ValueError, match="in 243 cells without a zone"):
+        meta_v2 = json.loads((V2 / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
+        check_raster(raster_v2, meta_v2["raster"], grid, zone_cells)
+    changed = pixels(raster_v2) != pixels(raster_v3)
+    assert int((pixels(raster_v2)[changed] == s1_raster.WATER).sum()) == 56
+    assert s1_raster._cells_of(raster_v3, new.grid_id) == s1_raster._published_cells(features)
+
+
+def test_classes_name_the_legend_entries_by_coverage_status_or_legacy_label():
+    marked = [
+        {"label": "Water mapped in the cell", "color": "#0e7490", "coverage_status": "observed"},
+        {"label": "No water", "color": "#64748b", "coverage_status": "not_observed"},
+    ]
+    legacy = [
+        {"label": "Share of the cell mapped as water (%)", "color": "#0e7490"},
+        {"label": "In the scene, no water mapped", "color": "#e5e7eb"},
+    ]
+    assert [c["legend_label"] for c in s1_raster.raster_classes(marked)] == [
+        "Water mapped in the cell",
+        "No water",
+    ]
+    assert [c["legend_label"] for c in s1_raster.raster_classes(legacy)] == [
+        "Share of the cell mapped as water (%)",
+        "In the scene, no water mapped",
+    ]
+    with pytest.raises(s1_raster.S1RasterError, match="no single entry for not_observed"):
+        s1_raster.raster_classes(marked[:1])
+
+
+def test_a_pre_76_legend_is_replaced_by_the_coverage_status_legend():
+    legacy = [
+        {"label": "Share of the cell mapped as water (%)", "color": "#0e7490"},
+        {"label": "In the scene, no water mapped", "color": "#e5e7eb"},
+    ]
+    assert s1_raster.marked_legend(legacy) == list(s1_cells.LEGEND)
+    marked = [dict(e) for e in s1_cells.LEGEND]
+    assert s1_raster.marked_legend(marked) is marked
+    with pytest.raises(s1_raster.S1RasterError, match="neither marked"):
+        s1_raster.marked_legend([{"label": "Something else", "color": "#000000"}])
+
+
+def test_a_fresh_layer_keeps_its_legend(source, tmp_path):
+    out = build(source, tmp_path)
+    meta = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
+    assert meta["legend"] == list(s1_cells.LEGEND)
+    assert "legend_marked" not in meta["provenance"]

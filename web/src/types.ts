@@ -10,9 +10,23 @@ export interface Health {
   sample: boolean | null
 }
 
+/** docs/LAYER_FORMAT.md, "Legend". Without coverage_status, an entry names a source class.
+ * With it, it colours the zones that have no classification and that status. */
 export interface LegendEntry {
   label: string
   color: string
+  coverage_status?: 'observed' | 'not_observed'
+}
+
+/** A grid layer's full-resolution raster (PRD 12.10, 12.11). */
+export interface RasterSource {
+  /** For the PDF map. Takes ?bbox=west,south,east,north&width=&height=[&opacity=] and returns a
+   * PNG in EPSG:3857. */
+  url: string
+  /** The source pixel size, stated under the map. */
+  resolution_m: number
+  /** Raster tiles for the live map, with {z}, {x} and {y}. Same zooms as the vector tiles. */
+  tiles: string
 }
 
 /** Where the map gets a layer's vector tiles (PRD 12.9). */
@@ -42,6 +56,10 @@ export interface Layer {
   dataset_version: string
   sample: boolean
   tiles: TileSource
+  /** The analysis grid the zones are cells of. Null for layers that keep the source polygons. */
+  grid_id: string | null
+  /** null: draw the layer's cells. Optional so older fixtures need no change. */
+  raster?: RasterSource | null
 }
 
 export interface LayersResponse {

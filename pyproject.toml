@@ -8,18 +8,27 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# httpx, pyjwt, itsdangerous and bcrypt are for sign-in (landcheck/api/auth.py, accounts.py).
 # opentelemetry-api 1.46.0 broke get_logger() for FastAPI; 1.46.1 fixed it (#92).
-api = ["fastapi", "uvicorn[standard]", "pydantic-settings>=2", "opentelemetry-api!=1.46.0"]
+# rasterio draws full-resolution rasters for the PDF map (issue #96). Its wheels bundle GDAL.
+api = [
+  "fastapi", "uvicorn[standard]", "pydantic-settings>=2", "opentelemetry-api!=1.46.0", "rasterio",
+  "httpx", "pyjwt[crypto]>=2.8", "itsdangerous", "bcrypt>=4.1",
+]
 flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
 ingest = ["geopandas"]
 landuse = ["lightgbm", "rasterio"]
-# dev includes api so that `pip install -e ".[dev]" && pytest` also runs the API tests.
+# dev includes api, ingest and landuse so that `pip install -e ".[dev]" && pytest` runs every
+# test, as CI does. Without them the ingest and land use tests fail to import.
 # mapbox-vector-tile decodes our tiles in the tests, independently of our encoder.
-dev = ["landcheck[api]", "pytest", "httpx", "mapbox-vector-tile"]
+dev = ["landcheck[api,ingest,landuse]", "pytest", "httpx", "mapbox-vector-tile"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Some tests import helpers from other test files (`from tests.test_... import ...`), which
+# needs the repo root on sys.path also when pytest is run as `pytest`, not `python -m pytest`.
+pythonpath = ["."]
 
 [tool.setuptools.packages.find]
 include = ["landcheck*"]

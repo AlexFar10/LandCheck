@@ -66,6 +66,7 @@ const layersBody = {
         minzoom: 8,
         maxzoom: 14,
       },
+      grid_id: null,
     },
   ],
 }
@@ -181,7 +182,7 @@ describe('App', () => {
     )
 
     render(<App />)
-    expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
+    expect(await screen.findByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
 
@@ -200,7 +201,7 @@ describe('App', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)
-    const zoneButton = screen.getByRole('button', { name: 'Select test zone' })
+    const zoneButton = await screen.findByRole('button', { name: 'Select test zone' })
 
     fireEvent.click(zoneButton)
     expect(await screen.findByText('Flooding observed on 2000-01-01.')).toBeInTheDocument()
@@ -232,7 +233,7 @@ describe('App', () => {
     )
 
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Select test zone' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Select test zone' }))
     const retry = await screen.findByRole('button', { name: 'Try again' })
     expect(zoneCalls).toBe(1)
 

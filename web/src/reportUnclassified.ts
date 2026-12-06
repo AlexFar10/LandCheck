@@ -22,7 +22,7 @@ export function reportUnclassified(
     if (!visible[layer.id] || !instance.getSource(sourceId)) continue
     const present = instance
       .querySourceFeatures(sourceId, { sourceLayer: layer.tiles.source_layer })
-      .some((feature) => isUnclassified(layer, feature.properties?.classification))
+      .some((feature) => isUnclassified(layer, feature.properties ?? {}))
     if (Boolean(reported[layer.id]) === present) continue
     reported[layer.id] = present
     onChange(layer.id, present)

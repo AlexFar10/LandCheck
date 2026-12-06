@@ -43,9 +43,9 @@ pytest
 python -m landcheck.pipeline
 ```
 
-You should see **106 passed**: the core tests, the API tests and the layer format tests. The pipeline prints four results with level `Unknown`, which is correct until the modules are built.
+Every test should pass, with a few skipped. The summary line ends like `N passed, 4 skipped`; the count grows as tests are added. The pipeline prints four results with level `Unknown`, which is correct until the modules are built.
 
-The `dev` extra includes the API dependencies (`api` extra), so one install covers both.
+The `dev` extra includes the `api`, `ingest` and `landuse` extras, the same set CI installs, so one install runs every test. Sign-in's libraries (bcrypt, PyJWT, itsdangerous) are in `api`. The API only loads them with `LANDCHECK_AUTH=on`.
 
 ## 5. Credentials
 
@@ -137,7 +137,7 @@ Replace the ports with yours. Get the server address from the team's private not
 
 ## 8. Running the full app
 
-The API and the web app run in two terminals. The web dev server proxies `/api` and `/health` to the API on `PORT`, so the browser sees one origin, as in production. No CORS setup is needed.
+The API and the web app run in two terminals. The web dev server proxies `/api`, `/health` and `/auth` to the API on `PORT`, so the browser sees one origin, as in production. No CORS setup is needed.
 
 ```bash
 # Terminal 1: API on http://127.0.0.1:3000 (docs at /docs)
@@ -167,6 +167,8 @@ To call the API directly instead of through the proxy, set both `VITE_API_URL=ht
 
 `/health` reports `"dataset_id": "sample-fixture"` and `"sample": true`. That is invented sample data from `landcheck/api/fixtures/sample/`. To serve the pilot dataset, set `LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v3` in `.env` and run the API from the repo root. `/health` then reports `"dataset_id": "pilot-pechea"` and `"sample": false`.
 
+Sign-in is off by default (`LANDCHECK_AUTH=off`). To try it locally, set `LANDCHECK_AUTH=on`, `LANDCHECK_ACCOUNTS_DB=data/accounts.sqlite3` (the `data/` folder is ignored by Git, so create it first), and `LANDCHECK_INVITE_SEED` and `LANDCHECK_SESSION_SECRET` from `.env.example`. Create the accounts file once with `python -m landcheck.api.accounts init`; the API refuses to start with sign-in on until it exists. If you tried sign-in before December 5, your old file has integer account IDs and is refused: delete it and run `init` again. Print an invite code with `python -m landcheck.api.accounts invites --count 1` and create an account on the sign-in screen. Google is optional. To try it, you need your own OAuth client with the redirect URI `http://127.0.0.1:5173/auth/google/callback`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `LANDCHECK_PUBLIC_URL=http://127.0.0.1:5173`, and open the app at that exact address, not `localhost`. The web dev server also proxies `/auth`. Sign-in needs the proxy: it does not work with `VITE_API_URL`, because the session cookie belongs to the page's origin.
+
 `python -m landcheck.api` starts the API the way production does: on `0.0.0.0` and port `PORT` (default 3000). Use it only in a container, not on the shared server.
 
 **On the shared server,** port 3000 is reserved. Put your assigned API port in your own `.env` as `PORT=18001` (example for Raul), so the web proxy follows it, then run:
@@ -190,7 +192,8 @@ To test the production container, see [Step 4 of the deployment plan](DEPLOYMENT
 | Problem | Fix |
 |---|---|
 | `No module named landcheck` | Activate `.venv` and run `pip install -e ".[dev]"` |
-| `No module named fastapi` | Reinstall with `pip install -e ".[dev]"`. The `dev` extra now includes the API |
+| `No module named fastapi`, `geopandas` or `bcrypt` | Reinstall with `pip install -e ".[dev]"`. The `dev` extra now includes the API, ingest and land use dependencies |
+| `pytest` stops during collection with `No module named 'tests'` | Your checkout is older than the `pythonpath` setting in `pyproject.toml`. Pull the latest `dev` |
 | Web app shows "Request to /health failed (502)" or similar | The API is not running, or `PORT` in `.env` does not match the API's port |
 | `/health` returns 503 with `"status": "error"` | `LANDCHECK_DATASET_DIR` points to a missing or invalid dataset. The API log says why |
 | Every file shows as modified in WSL | The clone is shared with Windows. Clone inside WSL, or run `git config core.autocrlf true` in that checkout |

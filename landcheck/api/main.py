@@ -9,11 +9,12 @@ import math
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from importlib.metadata import version as package_version
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from urllib.parse import quote
 
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -22,8 +23,13 @@ from fastapi.staticfiles import StaticFiles
 from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
-from landcheck.api.models import Health, Layer, LayersResponse, TileSource
+from landcheck.api.limits import RASTER_IMAGE, RASTER_TILES, Limiter, rate_limited
+from landcheck.api.models import Health, Layer, LayersResponse, RasterSource, TileSource
+from landcheck.api.raster_render import RasterRenderer, RenderError
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
+
+if TYPE_CHECKING:
+    from landcheck.api.auth import GoogleClient
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +46,7 @@ SERVED_LAYER_FIELDS = {
     "meaning",
     "limitations",
     "legend",
+    "grid_id",
 }
 WEB_DIST = REPO_ROOT / "web" / "dist"
 # Responses from 1 KB up are gzipped when the client accepts it. Level 4 shrinks one land use
@@ -52,6 +59,20 @@ TILE_MEDIA_TYPE = "application/vnd.mapbox-vector-tile"
 # Tiles change only with a new deployment, which a browser picks up within this time.
 TILE_CACHE_CONTROL = "private, max-age=300"
 _TILE_NUMBER = re.compile(r"[0-9]{1,8}")
+RASTER_URL = "/api/v1/layers/{layer_id}/raster.png"
+RASTER_TILE_URL = "/api/v1/tiles/{layer_id}/{{z}}/{{x}}/{{y}}.png"
+# A raster image changes only with a new deployment, like a tile.
+RASTER_CACHE_CONTROL = TILE_CACHE_CONTROL
+_SIZE = re.compile(r"[0-9]{1,5}")
+# Every code RasterRenderer raises. Any other error reaches the 500 handler (INTERNAL_ERROR).
+_RENDER_STATUS = {
+    "LAYER_NOT_FOUND": 404,
+    "NO_RASTER": 404,
+    "INVALID_BBOX": 400,
+    "INVALID_SIZE": 400,
+    "INVALID_OPACITY": 400,
+    "RENDER_BUSY": 503,
+}
 
 
 def git_commit() -> str:
@@ -90,7 +111,24 @@ def parse_bbox(raw: str | None) -> BBox:
     return values
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def sign_in_dependency(
+    app: FastAPI, settings: Settings, google: "GoogleClient | None"
+) -> Callable[[Request], object]:
+    """The dependency every /api/v1 route uses. Sign-in and its libraries (bcrypt, PyJWT,
+    itsdangerous) are only imported with LANDCHECK_AUTH=on, so the demo path runs without them."""
+    if settings.auth == "off":
+
+        def no_sign_in(request: Request) -> None:
+            return None
+
+        return no_sign_in
+    from landcheck.api.auth import install_auth
+
+    return install_auth(app, settings, google)
+
+
+def create_app(settings: Settings | None = None, google: "GoogleClient | None" = None) -> FastAPI:
+    """`google` replaces the calls to Google in tests."""
     settings = settings or get_settings()
     dataset_dir = settings.resolved_dataset_dir
     # Loaded once at startup. A broken dataset is logged and reported as 503, never hidden.
@@ -105,12 +143,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.warning("Serving SAMPLE fixture data from %s. Not real results.", dataset_dir)
 
     tiles = TileCache()
+    rasters = RasterRenderer(dataset_dir, dataset) if dataset is not None else None
     commit = git_commit()
     app_version = package_version("landcheck")
 
     app = FastAPI(title="Land Check API", version=app_version)
     install_error_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
+    # With LANDCHECK_AUTH=on, every /api/v1 route needs a session (PRD 12.8). /health stays
+    # public. With "off" the dependency does nothing.
+    signed_in = [Depends(sign_in_dependency(app, settings, google))]
+    # Limits for the costly routes (PRD 12.12). They run after sign-in, so a request without a
+    # session gets 401 and takes no slot.
+    limiter = app.state.limiter = Limiter()
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -146,7 +191,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sample=manifest.sample,
         )
 
-    @app.get("/api/v1/layers")
+    @app.get("/api/v1/layers", dependencies=signed_in)
     def layers() -> LayersResponse:
         data = require_dataset()
         manifest = data.manifest
@@ -168,12 +213,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         minzoom=MIN_ZOOM,
                         maxzoom=MAX_ZOOM,
                     ),
+                    raster=(
+                        RasterSource(
+                            url=RASTER_URL.format(layer_id=quote(layer.meta.layer_id, safe="")),
+                            resolution_m=layer.meta.raster.resolution_m,
+                            tiles=RASTER_TILE_URL.format(
+                                layer_id=quote(layer.meta.layer_id, safe="")
+                            ),
+                        )
+                        if layer.meta.raster is not None
+                        else None
+                    ),
                 )
                 for layer in data.layers.values()
             ]
         )
 
-    @app.get("/api/v1/zones")
+    @app.get("/api/v1/zones", dependencies=signed_in)
     def zones(
         bbox: Annotated[str | None, Query(description="west,south,east,north in WGS84")] = None,
         layer: Annotated[str | None, Query(description="Optional layer ID")] = None,
@@ -186,7 +242,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Written from the stored feature JSON, without building Python objects per zone.
         return Response(data.query_zones_json(bounds, layer_ids), media_type="application/json")
 
-    @app.get("/api/v1/zones/{zone_id}")
+    @app.get("/api/v1/zones/{zone_id}", dependencies=signed_in)
     def zone(zone_id: str) -> dict[str, Any]:
         data = require_dataset()
         found = data.zones.get(zone_id)
@@ -201,7 +257,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
         )
 
-    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt")
+    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt", dependencies=signed_in)
     def tile(layer_id: str, z: str, x: str, y: str) -> Response:
         data = require_dataset()
         layer = data.layers.get(layer_id)
@@ -217,6 +273,67 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         body = tiles.get(layer, int(z), int(x), int(y))
         return Response(
             body, media_type=TILE_MEDIA_TYPE, headers={"Cache-Control": TILE_CACHE_CONTROL}
+        )
+
+    @app.get(
+        "/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png",
+        dependencies=[*signed_in, Depends(rate_limited(limiter, RASTER_TILES))],
+    )
+    def raster_tile(layer_id: str, z: str, x: str, y: str) -> Response:
+        """One Web Mercator tile of the layer's raster, for the live map (PRD 12.11)."""
+        require_dataset()
+        assert rasters is not None  # set whenever the dataset loaded
+        details = {"z": z[:20], "x": x[:20], "y": y[:20]}
+        if layer_id not in rasters.dataset.layers:
+            raise ApiError(404, "LAYER_NOT_FOUND", "Unknown layer ID.", {"layer": layer_id[:200]})
+        if not all(_TILE_NUMBER.fullmatch(v) for v in (z, x, y)):
+            raise ApiError(400, "INVALID_TILE", "z, x and y must be whole numbers.", details)
+        try:
+            check_tile(int(z), int(x), int(y))
+        except TileError as exc:
+            raise ApiError(400, "INVALID_TILE", f"{exc}.", details) from None
+        try:
+            body = rasters.tile(layer_id, int(z), int(x), int(y))
+        except RenderError as exc:
+            status = _RENDER_STATUS.get(exc.code, 400)
+            raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
+        return Response(
+            body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
+        )
+
+    @app.get(
+        "/api/v1/layers/{layer_id}/raster.png",
+        dependencies=[*signed_in, Depends(rate_limited(limiter, RASTER_IMAGE))],
+    )
+    def raster(
+        layer_id: str,
+        bbox: str | None = None,
+        width: str | None = None,
+        height: str | None = None,
+        opacity: str | None = None,
+    ) -> Response:
+        """The layer's full-resolution raster over bbox, for the PDF map (PRD 12.10)."""
+        require_dataset()
+        assert rasters is not None  # set whenever the dataset loaded
+        bounds = parse_bbox(bbox)
+        details = {"width": (width or "")[:20], "height": (height or "")[:20]}
+        if not (width and height and _SIZE.fullmatch(width) and _SIZE.fullmatch(height)):
+            raise ApiError(400, "INVALID_SIZE", "width and height must be whole numbers.", details)
+        alpha = 1.0
+        if opacity is not None:
+            try:
+                alpha = float(opacity)
+            except ValueError:
+                raise ApiError(
+                    400, "INVALID_OPACITY", "opacity must be a number.", {"opacity": opacity[:20]}
+                ) from None
+        try:
+            body = rasters.render(layer_id, bounds, int(width), int(height), alpha)
+        except RenderError as exc:
+            status = _RENDER_STATUS[exc.code]
+            raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
+        return Response(
+            body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
         )
 
     if WEB_DIST.is_dir():

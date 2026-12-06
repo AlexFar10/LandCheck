@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { EvidencePanel } from './EvidencePanel'
-import type { CoverageStatus, ZoneDetail } from './types'
+import type { CoverageStatus, Layer, ZoneDetail, ZonesResponse } from './types'
 
 // A valid zone. Each test changes only the fields it is about.
 function zone(overrides: Partial<ZoneDetail['properties']> = {}): ZoneDetail {
@@ -93,5 +93,49 @@ describe('EvidencePanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Evidence could not be loaded. Try again.')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('names the layer, its sensor and its state when the layer is known', () => {
+    const known = {
+      id: 'sample_flood_history_v0',
+      title: 'Flood extent (test)',
+      sensor: 'PAZ',
+    } as Layer
+    render(
+      <EvidencePanel
+        evidence={{ status: 'loaded', zone: zone({ sample: false }) }}
+        layers={[known]}
+        onRetry={noRetry}
+      />,
+    )
+    expect(screen.getByRole('heading', { name: 'Flood' })).toBeInTheDocument()
+    expect(screen.getByText('Flood extent (test)')).toBeInTheDocument()
+    expect(screen.getByText('PAZ')).toBeInTheDocument()
+    expect(screen.getAllByText('Observed')).toHaveLength(2)
+    expect(screen.getByText('Land Check analysis')).toBeInTheDocument()
+  })
+
+  it('copies the citation', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    render(<EvidencePanel evidence={{ status: 'loaded', zone: zone() }} onRetry={noRetry} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy citation' }))
+    expect(writeText).toHaveBeenCalledWith('Sample fixture')
+    expect(await screen.findByRole('button', { name: 'Citation copied' })).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the clicked place and every module for a place without a zone', () => {
+    const response = { type: 'FeatureCollection', coverage: [], features: [] } as unknown as ZonesResponse
+    render(
+      <EvidencePanel
+        evidence={{ status: 'point', response }}
+        place={{ lng: 27.655, lat: 45.505 }}
+        onRetry={noRetry}
+      />,
+    )
+    expect(screen.getByText('45.5050° N, 27.6550° E')).toBeInTheDocument()
+    for (const module of ['Flood', 'Ground stability', 'Land use'])
+      expect(screen.getByRole('region', { name: module })).toHaveTextContent('Not assessed')
   })
 })

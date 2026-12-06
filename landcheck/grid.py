@@ -180,6 +180,20 @@ class LayerInfo:
     sample: bool
 
 
+def zone_id(layer_id: str, cell_id: str) -> str:
+    """The ID of a grid layer's zone for a cell: `{layer_id}-{cell_id}`."""
+    return f"{layer_id}-{cell_id}"
+
+
+def zone_cell_id(zone: str) -> str:
+    """The cell ID in a grid layer's zone ID. Cell IDs have no dash, so it is the part after the
+    last one. Raises GridError when that part is not a cell ID."""
+    cell_id = zone.rsplit("-", 1)[-1]
+    if not _CELL_ID.match(cell_id):
+        raise GridError(f"Zone {zone!r} does not end in a cell id E<x>_N<y>")
+    return cell_id
+
+
 def cell_zone(grid: Grid, layer: LayerInfo, result: CellResult) -> dict[str, Any] | None:
     """Apply the cell rule. Returns the zone Feature, or None when the cell is left out because
     too little of it has valid data. Raises GridError on a result that breaks the format."""
@@ -203,7 +217,7 @@ def cell_zone(grid: Grid, layer: LayerInfo, result: CellResult) -> dict[str, Any
         return None
     return {
         "type": "Feature",
-        "id": f"{layer.layer_id}-{result.cell_id}",
+        "id": zone_id(layer.layer_id, result.cell_id),
         "geometry": grid.cell_geometry(result.cell_id),
         "properties": {
             "layer_id": layer.layer_id,

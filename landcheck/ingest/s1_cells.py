@@ -94,6 +94,18 @@ EVENTS: dict[str, dict[str, Any]] = {
 SCENE_DATE = re.compile(r"_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})_")
 
 
+# The cells have no source class, so the colours follow coverage_status (#76). The share of
+# water is the cell's measurement, shown in the evidence panel, not a colour scale.
+LEGEND = (
+    {"label": "Water mapped in the cell", "color": "#0e7490", "coverage_status": "observed"},
+    {
+        "label": "In the scene, no water mapped",
+        "color": "#64748b",
+        "coverage_status": "not_observed",
+    },
+)
+
+
 class S1CellsError(ValueError):
     """The mask or report cannot become a layer. Never continue past this."""
 
@@ -355,10 +367,7 @@ def build(
             "No terrain, vegetation or urban filters are applied yet.",
             "A screening indication, not an engineering or insurance assessment.",
         ],
-        "legend": [
-            {"label": "Share of the cell mapped as water (%)", "color": "#0e7490"},
-            {"label": "In the scene, no water mapped", "color": "#e5e7eb"},
-        ],
+        "legend": [dict(entry) for entry in LEGEND],
         "method_version": METHOD_VERSION,
         "grid_id": grid.grid_id,
         "acquired_at_as_published": event_time.isoformat().replace("+00:00", "Z"),

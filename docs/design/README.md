@@ -1,0 +1,30 @@
+# Design reference
+
+`land-check-web-app.html` is the December 2 design made with Claude Design (PRD Section 10.5, decision D-15). Open it in a browser. It shows ten desktop screens: a flood zone selected at 1440 and 1366 px wide, nothing selected, loading, inside coverage with nothing mapped, outside coverage, not assessed, no layer switched on, an error with retry, and sample data.
+
+- **It is a reference, not the app.** The app in `web/` is the source of truth. Where they differ, PRD Section 10.5 lists the changes.
+- **It needs a network connection.** It loads React from jsDelivr and the IBM Plex fonts from Google Fonts. The app itself bundles its fonts.
+- **Values in it are illustrative.** Placeholders such as `[−x.x] mm/year` and `[date]` stand for values the API will provide. The account menu's address was changed to `analyst@example.com`, because sign-in does not exist yet (#73).
+
+## Screenshots of the app
+
+`screenshots/` shows the app from #74 with the real Pechea dataset (`pilot-pechea/v1`), taken with Playwright on December 3:
+
+| File | State |
+|---|---|
+| `01-flood-zone-selected-1440.jpg` | A flood zone selected, 1440 × 900 |
+| `02-nothing-selected-1440.jpg` | Nothing selected |
+| `03-inside-coverage-nothing-mapped-1440.jpg` | A click inside coverage where nothing was mapped |
+| `04-outside-coverage-1440.jpg` | A click outside coverage |
+| `05-methodology-1440.jpg` | The methodology dialog |
+| `06-flood-zone-selected-1366.jpg` | A flood zone selected, 1366 × 768 |
+| `07-tablet-portrait.jpg` | Tablet in portrait, 800 × 1280, with the panels stacked |
+| `08-sign-in-1440.jpg` | Sign-in screen, only with `LANDCHECK_AUTH=on` (#73): email and password, and Google when a client is set |
+| `09-create-account-invalid-invite-1440.jpg` | Create account with a wrong invite code |
+| `10-signed-in-1440.jpg` | Signed in: the account and Sign out in the header |
+| `11-sign-in-tablet.jpg` | Sign-in screen on a tablet in portrait |
+| `12-s1-cells-by-status-1440.jpg` | Sentinel-1 cells coloured by coverage status (#76): water mapped, and faint cells where no water was mapped. Taken with a scratch copy of `pechea-s1-flood/v1` whose manifest legend had the new entries |
+| `13-s1-water-cell-selected-1440.jpg` | The same, with a cell with water selected |
+| `14-google-invite-step-1440.jpg` | A new Google account enters its invite code |
+| `76-grid-no-outlines.jpg` | Grid cells before and after #76: an outline round every 200 m cell, then fills without outlines. Summer vegetation 2018 with the CEMS delineation, from a 13-layer test merge |
+| `76-grid-selected-cell.jpg` | A selected grid cell keeps its outline |

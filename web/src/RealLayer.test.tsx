@@ -195,9 +195,12 @@ describe('screen values come only from the API (#33)', () => {
 
     const checkbox = await screen.findByRole('checkbox', { name: realLayer.title })
     const item = checkbox.closest('li')!
-    expect(within(item).getByText(realLayer.observation_date)).toBeInTheDocument()
+    // The details open on click.
+    const details = within(item).getByRole('button', { name: `Details: ${realLayer.title}` })
+    expect(details).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(details)
+    expect(within(item).getByText(realLayer.observation_date)).toBeVisible()
     expect(within(item).getByText(realLayer.sensor)).toBeInTheDocument()
-    expect(within(item).getByText(String(realLayer.feature_count))).toBeInTheDocument()
     expect(within(item).getByText(`${realLayer.method_version} · dataset ${realLayer.dataset_version}`)).toBeInTheDocument()
     expect(within(item).getByRole('link', { name: realLayer.source_name })).toHaveAttribute('href', realLayer.source_url)
     expect(within(item).getByText(realLayer.meaning)).toBeInTheDocument()
@@ -218,7 +221,8 @@ describe('screen values come only from the API (#33)', () => {
     expect(within(panel).getByText(zoneProperties.classification)).toBeInTheDocument()
     // measurement is null in the API, so the panel must say so and never show 0.
     expect(within(panel).getByText('Not available')).toBeInTheDocument()
-    expect(within(panel).getByText(zoneProperties.observation_date)).toBeInTheDocument()
+    // The date is said once, in the summary sentence.
+    expect(within(panel).getAllByText(new RegExp(zoneProperties.observation_date))).toHaveLength(1)
     expect(within(panel).getByRole('link', { name: zoneProperties.source_name })).toHaveAttribute(
       'href',
       zoneProperties.source_url,

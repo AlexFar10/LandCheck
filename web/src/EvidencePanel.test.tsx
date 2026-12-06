@@ -108,10 +108,12 @@ describe('EvidencePanel', () => {
         onRetry={noRetry}
       />,
     )
-    expect(screen.getByRole('heading', { name: 'Flood' })).toBeInTheDocument()
-    expect(screen.getByText('Flood extent (test)')).toBeInTheDocument()
+    // One title: the layer's, under its module's name.
+    expect(screen.getByText('Flood')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Flood extent (test)' })).toBeInTheDocument()
     expect(screen.getByText('PAZ')).toBeInTheDocument()
-    expect(screen.getAllByText('Observed')).toHaveLength(2)
+    // The status badge. The observed date is in the sentence, not in a separate row.
+    expect(screen.getAllByText('Observed')).toHaveLength(1)
     expect(screen.getByText('Land Check analysis')).toBeInTheDocument()
   })
 
@@ -119,6 +121,7 @@ describe('EvidencePanel', () => {
     const writeText = vi.fn(async () => {})
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     render(<EvidencePanel evidence={{ status: 'loaded', zone: zone() }} onRetry={noRetry} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Citation and technical details' }))
     fireEvent.click(screen.getByRole('button', { name: 'Copy citation' }))
     expect(writeText).toHaveBeenCalledWith('Sample fixture')
     expect(await screen.findByRole('button', { name: 'Citation copied' })).toBeInTheDocument()

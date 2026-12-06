@@ -31,12 +31,12 @@ export function Methodology({ layers }: { layers: Layer[] }) {
     <>
       <Button variant="outline" onClick={() => setOpen(true)}>
         <BookOpenIcon aria-hidden="true" />
-        Methodology and sources
+        Sources
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <div className="flex flex-col gap-1 border-b px-5 py-4">
-            <DialogTitle>Methodology and sources</DialogTitle>
+            <DialogTitle>Sources and method</DialogTitle>
             <DialogDescription>{DISCLAIMER}</DialogDescription>
           </div>
 

@@ -16,7 +16,6 @@ import {
 import { SignIn } from './SignIn'
 import { isSignInReason, type SignInReason } from './signInReason'
 import { LayerPanel } from './LayerPanel'
-import { Legend } from './Legend'
 import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
@@ -24,7 +23,6 @@ import { SearchBox } from './SearchBox'
 import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
 import type { Evidence, Health, Layer, Selection } from './types'
-import { displayValue } from './format'
 
 function sameSelection(a: Selection | null, b: Selection | null): boolean {
   if (a?.kind === 'zone' && b?.kind === 'zone') return a.id === b.id
@@ -150,7 +148,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         if (cancelled || onAuthError(err)) return
         setError(err instanceof Error ? err.message : String(err))
       })
-    // Health only adds the version line, so its failure is not shown separately.
+    // Health only says whether the API serves sample data, so its failure is not shown separately.
     getHealth()
       .then((response) => {
         if (!cancelled) setHealth(response)
@@ -256,15 +254,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           <SearchBox onFound={selectPlace} onMiss={clearSearchedPlace} />
         </div>
         <div className="flex min-w-0 items-center justify-end gap-3 px-4">
-          {health && (
-            <p className="flex items-center gap-2 font-mono text-[11.5px] whitespace-nowrap text-muted-foreground">
-              <span aria-hidden="true" className="size-[7px] rounded-[2px] bg-ink-2" />
-              API {health.status} · v{health.version} · dataset {displayValue(health.dataset_id)}{' '}
-              {displayValue(health.dataset_version)}
-            </p>
-          )}
           {account && (
-            <div className="flex min-w-0 items-center gap-1.5 border-l pl-3">
+            <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-[12.5px] text-ink-2" title={account.name || undefined}>
                 <span className="sr-only">Signed in as </span>
                 {account.email}
@@ -292,6 +283,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             visible={visible}
             failed={failed}
             loading={loading}
+            unclassified={unclassified}
             onToggle={setLayerVisible}
           />
         </div>
@@ -320,9 +312,6 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
               </span>
             </div>
           )}
-          <div className="absolute top-3 left-3 z-10 max-h-full">
-            <Legend layers={layers ?? []} visible={visible} unclassified={unclassified} />
-          </div>
         </main>
         <div className="min-h-0 border-l max-[900px]:order-2 max-[900px]:border-t max-[900px]:border-l-0">
           <EvidencePanel

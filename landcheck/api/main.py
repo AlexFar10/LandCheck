@@ -9,11 +9,12 @@ import math
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from importlib.metadata import version as package_version
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 from urllib.parse import quote
 
-from fastapi import FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -25,8 +26,19 @@ from landcheck.api.config import REPO_ROOT, Settings, get_settings
 from landcheck.api.dataset import BBox, Dataset, DatasetError, load_dataset
 from landcheck.api.errors import ApiError, install_error_handlers
 from landcheck.api.geocode import Geocoder, GeocoderUnavailable, OpenCageGeocoder, Place
-from landcheck.api.models import GeocodeResult, Health, Layer, LayersResponse, TileSource
+from landcheck.api.models import (
+    GeocodeResult,
+    Health,
+    Layer,
+    LayersResponse,
+    RasterSource,
+    TileSource,
+)
+from landcheck.api.raster_render import RasterRenderer, RenderError
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
+
+if TYPE_CHECKING:
+    from landcheck.api.auth import GoogleClient
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +75,21 @@ ADDRESS_MESSAGE = (
     f'Send a JSON object {{"q": address}} with {ADDRESS_MIN_CHARS} to '
     f"{ADDRESS_MAX_CHARS} characters."
 )
+RASTER_URL = "/api/v1/layers/{layer_id}/raster.png"
+RASTER_TILE_URL = "/api/v1/tiles/{layer_id}/{{z}}/{{x}}/{{y}}.png"
+# A raster image changes only with a new deployment, like a tile.
+RASTER_CACHE_CONTROL = TILE_CACHE_CONTROL
+_SIZE = re.compile(r"[0-9]{1,5}")
+# Every code RasterRenderer raises. Any other error reaches the 500 handler (INTERNAL_ERROR).
+_RENDER_STATUS = {
+    "LAYER_NOT_FOUND": 404,
+    "NO_RASTER": 404,
+    "INVALID_BBOX": 400,
+    "INVALID_SIZE": 400,
+    "INVALID_OPACITY": 400,
+    "RENDER_BUSY": 503,
+}
+
 
 def git_commit() -> str:
     """Use the configured or deployed commit, then fall back to the checkout's HEAD."""
@@ -99,6 +126,7 @@ def parse_bbox(raw: str | None) -> BBox:
         raise ApiError(400, "INVALID_BBOX", BBOX_MESSAGE, details)
     return values
 
+
 class DropQueryStrings(logging.Filter):
     """Removes the query string from uvicorn's access log lines.
 
@@ -116,6 +144,7 @@ class DropQueryStrings(logging.Filter):
 
 ACCESS_LOG_FILTER = DropQueryStrings()
 
+
 async def read_address(request: Request) -> str:
     """The trimmed address from a {"q": "..."} body, or 400 without repeating the input."""
     try:
@@ -130,7 +159,28 @@ async def read_address(request: Request) -> str:
     raise ApiError(400, "INVALID_ADDRESS", ADDRESS_MESSAGE)
 
 
-def create_app(settings: Settings | None = None, geocoder: Geocoder | None = None) -> FastAPI:
+def sign_in_dependency(
+    app: FastAPI, settings: Settings, google: "GoogleClient | None"
+) -> Callable[[Request], object]:
+    """The dependency every /api/v1 route uses. Sign-in and its libraries (bcrypt, PyJWT,
+    itsdangerous) are only imported with LANDCHECK_AUTH=on, so the demo path runs without them."""
+    if settings.auth == "off":
+
+        def no_sign_in(request: Request) -> None:
+            return None
+
+        return no_sign_in
+    from landcheck.api.auth import install_auth
+
+    return install_auth(app, settings, google)
+
+
+def create_app(
+    settings: Settings | None = None,
+    google: "GoogleClient | None" = None,
+    geocoder: Geocoder | None = None,
+) -> FastAPI:
+    """`google` and `geocoder` replace the calls to Google and OpenCage in tests."""
     settings = settings or get_settings()
     access_log = logging.getLogger("uvicorn.access")
     if ACCESS_LOG_FILTER not in access_log.filters:
@@ -153,12 +203,16 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
             log.warning("Serving SAMPLE fixture data from %s. Not real results.", dataset_dir)
 
     tiles = TileCache()
+    rasters = RasterRenderer(dataset_dir, dataset) if dataset is not None else None
     commit = git_commit()
     app_version = package_version("landcheck")
 
     app = FastAPI(title="Land Check API", version=app_version)
     install_error_handlers(app)
     app.add_middleware(GZipMiddleware, minimum_size=GZIP_MINIMUM_BYTES, compresslevel=GZIP_LEVEL)
+    # With LANDCHECK_AUTH=on, every /api/v1 route needs a session (PRD 12.8). /health stays
+    # public. With "off" the dependency does nothing.
+    signed_in = [Depends(sign_in_dependency(app, settings, google))]
     if settings.cors_origin_list:
         app.add_middleware(
             CORSMiddleware,
@@ -195,7 +249,7 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
             sample=manifest.sample,
         )
 
-    @app.get("/api/v1/layers")
+    @app.get("/api/v1/layers", dependencies=signed_in)
     def layers() -> LayersResponse:
         data = require_dataset()
         manifest = data.manifest
@@ -217,12 +271,23 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
                         minzoom=MIN_ZOOM,
                         maxzoom=MAX_ZOOM,
                     ),
+                    raster=(
+                        RasterSource(
+                            url=RASTER_URL.format(layer_id=quote(layer.meta.layer_id, safe="")),
+                            resolution_m=layer.meta.raster.resolution_m,
+                            tiles=RASTER_TILE_URL.format(
+                                layer_id=quote(layer.meta.layer_id, safe="")
+                            ),
+                        )
+                        if layer.meta.raster is not None
+                        else None
+                    ),
                 )
                 for layer in data.layers.values()
             ]
         )
 
-    @app.get("/api/v1/zones")
+    @app.get("/api/v1/zones", dependencies=signed_in)
     def zones(
         bbox: Annotated[str | None, Query(description="west,south,east,north in WGS84")] = None,
         layer: Annotated[str | None, Query(description="Optional layer ID")] = None,
@@ -235,7 +300,7 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
         # Written from the stored feature JSON, without building Python objects per zone.
         return Response(data.query_zones_json(bounds, layer_ids), media_type="application/json")
 
-    @app.get("/api/v1/zones/{zone_id}")
+    @app.get("/api/v1/zones/{zone_id}", dependencies=signed_in)
     def zone(zone_id: str) -> dict[str, Any]:
         data = require_dataset()
         found = data.zones.get(zone_id)
@@ -249,8 +314,8 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
                 "attribution": layer.meta.attribution,
             }
         )
-    
-    @app.post("/api/v1/geocode")
+
+    @app.post("/api/v1/geocode", dependencies=signed_in)
     async def geocode(request: Request) -> GeocodeResult:
         # The address comes in the body, never in the URL, because access logs record the URL.
         # No error repeats it, and nothing here logs it (PRD privacy requirement).
@@ -274,8 +339,8 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
         return GeocodeResult(
             lng=place.lng, lat=place.lat, label=place.label, in_pilot=has_data(place)
         )
-    
-    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt")
+
+    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt", dependencies=signed_in)
     def tile(layer_id: str, z: str, x: str, y: str) -> Response:
         data = require_dataset()
         layer = data.layers.get(layer_id)
@@ -291,6 +356,61 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
         body = tiles.get(layer, int(z), int(x), int(y))
         return Response(
             body, media_type=TILE_MEDIA_TYPE, headers={"Cache-Control": TILE_CACHE_CONTROL}
+        )
+
+    @app.get("/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png", dependencies=signed_in)
+    def raster_tile(layer_id: str, z: str, x: str, y: str) -> Response:
+        """One Web Mercator tile of the layer's raster, for the live map (PRD 12.11)."""
+        require_dataset()
+        assert rasters is not None  # set whenever the dataset loaded
+        details = {"z": z[:20], "x": x[:20], "y": y[:20]}
+        if layer_id not in rasters.dataset.layers:
+            raise ApiError(404, "LAYER_NOT_FOUND", "Unknown layer ID.", {"layer": layer_id[:200]})
+        if not all(_TILE_NUMBER.fullmatch(v) for v in (z, x, y)):
+            raise ApiError(400, "INVALID_TILE", "z, x and y must be whole numbers.", details)
+        try:
+            check_tile(int(z), int(x), int(y))
+        except TileError as exc:
+            raise ApiError(400, "INVALID_TILE", f"{exc}.", details) from None
+        try:
+            body = rasters.tile(layer_id, int(z), int(x), int(y))
+        except RenderError as exc:
+            status = _RENDER_STATUS.get(exc.code, 400)
+            raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
+        return Response(
+            body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
+        )
+
+    @app.get("/api/v1/layers/{layer_id}/raster.png", dependencies=signed_in)
+    def raster(
+        layer_id: str,
+        bbox: str | None = None,
+        width: str | None = None,
+        height: str | None = None,
+        opacity: str | None = None,
+    ) -> Response:
+        """The layer's full-resolution raster over bbox, for the PDF map (PRD 12.10)."""
+        require_dataset()
+        assert rasters is not None  # set whenever the dataset loaded
+        bounds = parse_bbox(bbox)
+        details = {"width": (width or "")[:20], "height": (height or "")[:20]}
+        if not (width and height and _SIZE.fullmatch(width) and _SIZE.fullmatch(height)):
+            raise ApiError(400, "INVALID_SIZE", "width and height must be whole numbers.", details)
+        alpha = 1.0
+        if opacity is not None:
+            try:
+                alpha = float(opacity)
+            except ValueError:
+                raise ApiError(
+                    400, "INVALID_OPACITY", "opacity must be a number.", {"opacity": opacity[:20]}
+                ) from None
+        try:
+            body = rasters.render(layer_id, bounds, int(width), int(height), alpha)
+        except RenderError as exc:
+            status = _RENDER_STATUS[exc.code]
+            raise ApiError(status, exc.code, str(exc), {"layer": layer_id[:200]}) from None
+        return Response(
+            body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
         )
 
     if WEB_DIST.is_dir():

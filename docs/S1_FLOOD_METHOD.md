@@ -239,5 +239,12 @@ python -m landcheck.ingest.s1_raster \
   cells are counted again with Section 5's rule. They must equal the published cells exactly. For
   `pechea-s1-flood/v2` all 15,119 cells match, with 66,277 water pixels (662.77 ha) and 123,663
   nodata pixels, as in v1's provenance.
+- **Use v3, not v2.** `pechea-s1-flood/v3` comes from the same command (`--out
+  datasets/pechea-s1-flood/v3`) with two changes from #107. Pixels in the 243 cells the layer
+  leaves out, under the grid's `min_valid_share`, are nodata (#105): 66,221 water pixels (662.21 ha)
+  and 149,597 nodata pixels. The legend is the `coverage_status` one from #76 ("Water mapped in the
+  cell", "In the scene, no water mapped"), so the map can colour the cells. The cells and texts
+  are the same as v1's. v2 stays published as it was, but its raster breaks the masking rule, so
+  `write_dataset` no longer accepts it as input.
 - The raster shows where inside a cell the water was mapped. The thresholds are still unvalidated
   (Section 4), so it is not a more accurate flood extent, only the same result without the cells.

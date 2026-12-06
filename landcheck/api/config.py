@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,6 +30,30 @@ class Settings(BaseSettings):
     # OpenCage API key for address search (PRD decision D-14). Secret: only in .env, never with
     # a VITE_ prefix. Empty means address search answers GEOCODER_UNAVAILABLE and nothing else changes.
     geocoder_key: SecretStr = SecretStr("")
+
+    # Sign-in (PRD Section 12.8). "off" keeps every route public, as in development, CI and the
+    # offline demo. "on" needs the variables below; the app refuses to start without them.
+    auth: Literal["off", "on"] = "off"
+    # The accounts file (SQLite). Its folder must exist and survive redeploys, e.g. a volume.
+    accounts_db: Path | None = None
+    # Invite codes are derived from this seed (python -m landcheck.api.accounts invites).
+    # At least 32 characters. Changing it makes every unused code invalid.
+    invite_seed: SecretStr = SecretStr("")
+    # Signs the session cookie. At least 32 characters. Changing it signs everyone out.
+    session_secret: SecretStr = SecretStr("")
+    # Optional "Sign in with Google". Both set turns it on, both empty leaves it off.
+    # No LANDCHECK_ prefix, as Google names them.
+    google_client_id: str = Field(default="", validation_alias=AliasChoices("GOOGLE_CLIENT_ID"))
+    google_client_secret: SecretStr = Field(
+        default=SecretStr(""), validation_alias=AliasChoices("GOOGLE_CLIENT_SECRET")
+    )
+    # The address people open, e.g. https://landcheck.example.com. Needed for Google, which
+    # sends people back to {public_url}/auth/google/callback, the OAuth client's redirect URI.
+    public_url: str = ""
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id or self.google_client_secret.get_secret_value())
 
     @property
     def resolved_dataset_dir(self) -> Path:

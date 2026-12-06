@@ -8,6 +8,8 @@ import {
   COVERAGE_COLOR,
   COVERAGE_DASH,
   OUTLINE_WIDTH,
+  RASTER_OPACITY,
+  drawsRaster,
   isGridLayer,
   outlineDashes,
   zoneColor,
@@ -22,6 +24,8 @@ import type { Layer } from './types'
 const SELECTED_COLOR = '#111827'
 // Close enough to see the 200 m cells around a searched address.
 const SEARCH_ZOOM = 15
+/** Raster tile sources and layers, for layers drawn from their full-resolution raster. */
+const RASTER_PREFIX = 'raster-'
 
 interface Props {
   layers: Layer[]
@@ -33,8 +37,8 @@ interface Props {
   flyTo?: { lng: number; lat: number } | null
   onSelect: (zoneId: string, layerId: string) => void
   onSelectPoint: (lng: number, lat: number) => void
-  /** A layer's tiles could not be loaded. */
-  onLayerError: (layerId: string) => void
+  /** A layer's tiles could not be loaded. `status` is the HTTP status when the server answered. */
+  onLayerError: (layerId: string, status?: number) => void
   /** A visible layer started or finished loading the tiles for the area on screen. */
   onLayerLoading?: (layerId: string, loading: boolean) => void
   /** Titles of the visible layers whose tiles are still arriving. */
@@ -56,7 +60,11 @@ function reportLayerLoading(
   for (const id of Object.keys(instance.getStyle()?.sources ?? {})) {
     if (!id.startsWith(ZONES_PREFIX)) continue
     const layerId = id.slice(ZONES_PREFIX.length)
-    const loading = Boolean(visible[layerId]) && !instance.isSourceLoaded(id)
+    // A layer drawn from its raster is loading until both its cells and its raster tiles are in.
+    const raster = `${RASTER_PREFIX}${layerId}`
+    const loaded =
+      instance.isSourceLoaded(id) && (!instance.getSource(raster) || instance.isSourceLoaded(raster))
+    const loading = Boolean(visible[layerId]) && !loaded
     if (Boolean(reported[layerId]) === loading) continue
     reported[layerId] = loading
     onChange(layerId, loading)
@@ -157,8 +165,13 @@ export function MapView({
     })
     // A tile that fails to load marks its layer as not assessed, never as empty.
     instance.on('error', (e) => {
-      const sourceId = (e as { sourceId?: string }).sourceId
-      if (sourceId?.startsWith(ZONES_PREFIX)) onLayerErrorRef.current(sourceId.slice(ZONES_PREFIX.length))
+      const { sourceId, error } = e as { sourceId?: string; error?: { status?: number } }
+      if (sourceId?.startsWith(ZONES_PREFIX)) {
+        onLayerErrorRef.current(sourceId.slice(ZONES_PREFIX.length), error?.status)
+      }
+      if (sourceId?.startsWith(RASTER_PREFIX)) {
+        onLayerErrorRef.current(sourceId.slice(RASTER_PREFIX.length), error?.status)
+      }
     })
     // Tiles start loading when a layer is switched on and whenever the view moves.
     for (const event of ['sourcedataloading', 'sourcedata', 'idle', 'error'] as const) {
@@ -223,6 +236,25 @@ export function MapView({
             attribution,
           })
           const sourceLayer = layer.tiles.source_layer
+          // A grid layer with a raster is drawn from its source pixels (PRD 12.11). Its cells stay
+          // above it, invisible, so a click still selects the cell the evidence quotes.
+          if (drawsRaster(layer) && layer.raster) {
+            const rasterId = `${RASTER_PREFIX}${layer.id}`
+            instance.addSource(rasterId, {
+              type: 'raster',
+              tiles: [tileUrl(layer.raster.tiles)],
+              tileSize: 256,
+              minzoom: layer.tiles.minzoom,
+              maxzoom: layer.tiles.maxzoom,
+            })
+            instance.addLayer({
+              id: rasterId,
+              type: 'raster',
+              source: rasterId,
+              // Nearest neighbour keeps each source pixel square when zoomed past the tiles.
+              paint: { 'raster-opacity': RASTER_OPACITY, 'raster-resampling': 'nearest' },
+            })
+          }
           instance.addLayer({
             id: `${zonesId}-fill`,
             type: 'fill',
@@ -264,8 +296,9 @@ export function MapView({
 
         // Hiding changes how a layer is drawn, not its data, so a layout property is enough.
         const visibility = visible[layer.id] ? 'visible' : 'none'
-        for (const id of [coverageId, `${zonesId}-fill`, `${zonesId}-line`, `${zonesId}-selected`]) {
-          // A grid layer has no -line layer.
+        const rasterId = `${RASTER_PREFIX}${layer.id}`
+        for (const id of [coverageId, rasterId, `${zonesId}-fill`, `${zonesId}-line`, `${zonesId}-selected`]) {
+          // A grid layer has no -line layer, and only a layer with a raster has a raster layer.
           if (instance.getLayer(id)) instance.setLayoutProperty(id, 'visibility', visibility)
         }
         // Only the selected zone passes this filter. '' matches nothing.

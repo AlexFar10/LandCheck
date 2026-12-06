@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from landcheck.grid import load_grid
+from landcheck.grid import GridError, load_grid, zone_cell_id
 from landcheck.rasters import RasterError, check_raster
 
 
@@ -95,8 +95,9 @@ def _write_raster(root: Path, layer: LayerFiles) -> dict[str, Any]:
     if not layer.meta.get("grid_id"):
         raise DatasetWriteError(f"{layer_id}: only grid layers have a raster")
     try:
-        check_raster(layer.raster, meta, load_grid(layer.meta["grid_id"]))
-    except RasterError as exc:
+        zone_cells = {zone_cell_id(str(f["id"])) for f in layer.features}
+        check_raster(layer.raster, meta, load_grid(layer.meta["grid_id"]), zone_cells)
+    except (RasterError, GridError) as exc:
         raise DatasetWriteError(f"{layer_id}: {exc}") from exc
     (root / "rasters").mkdir(exist_ok=True)
     (root / "rasters" / f"{layer_id}.tif").write_bytes(layer.raster)

@@ -1,6 +1,7 @@
 """Full-resolution rasters of grid layers (docs/LAYER_FORMAT.md Section 9, issue #89)."""
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +10,7 @@ import pytest
 from landcheck.api.dataset import DatasetError, load_dataset
 from landcheck.dataset_files import DatasetWriteError, LayerFiles, canonical_json, write_dataset
 from landcheck.grid import CellResult, LayerInfo, grid_layer, load_grid
+from landcheck.rasters import mask_cells_without_zone
 
 rasterio = pytest.importorskip("rasterio")
 from rasterio.io import MemoryFile  # noqa: E402
@@ -134,7 +136,7 @@ def test_layers_without_a_raster_need_no_rasters_folder(tmp_path):
     assert load_dataset(tmp_path / "r1").layers[LAYER].meta.raster is None
 
 
-def test_the_api_keeps_serving_cells_and_not_the_raster(root):
+def test_the_api_keeps_serving_cells_and_links_the_raster(root):
     from fastapi.testclient import TestClient
 
     from landcheck.api.config import Settings
@@ -142,7 +144,8 @@ def test_the_api_keeps_serving_cells_and_not_the_raster(root):
 
     client = TestClient(create_app(Settings(dataset_dir=root, cors_origins="")))
     [served] = client.get("/api/v1/layers").json()["layers"]
-    assert "raster" not in served
+    # The cells stay the evidence. The raster is only drawn (test_raster_render.py).
+    assert set(served["raster"]) == {"url", "resolution_m", "tiles"}
     params = {"layer": LAYER, "bbox": "27.70,45.50,27.90,45.70"}
     zones = client.get("/api/v1/zones", params=params).json()["features"]
     assert len(zones) == 2
@@ -269,3 +272,40 @@ def test_merge_copies_a_layer_raster(tmp_path):
     ).read_bytes()
     assert sorted(p.name for p in (out / "rasters").iterdir()) == [f"{LAYER}.tif"]
     load_dataset(out)
+
+
+# Pixels only where a click finds a cell (LAYER_FORMAT Section 9, issue #105).
+
+KEPT, LEFT_OUT = "E560000_N5050000", "E560200_N5050000"
+
+
+def without_zone(files: LayerFiles, cell_id: str) -> LayerFiles:
+    kept = [f for f in files.features if not str(f["id"]).endswith(cell_id)]
+    assert len(kept) == len(files.features) - 1
+    return replace(files, features=kept)
+
+
+def test_writer_rejects_classified_pixels_in_a_cell_without_a_zone(tmp_path):
+    # The default raster has classes in both cells. The layer drops the right one, as the grid's
+    # min_valid_share drops a cell with too little data.
+    with pytest.raises(DatasetWriteError) as exc:
+        write_dataset(tmp_path / "r1", MANIFEST, [without_zone(layer(tif()), LEFT_OUT)])
+    assert "1 cells without a zone" in str(exc.value) and LEFT_OUT in str(exc.value)
+
+
+def test_masking_blanks_only_the_pixels_of_cells_without_a_zone(tmp_path):
+    masked = mask_cells_without_zone(tif(), load_grid(), {KEPT})
+    with MemoryFile(tif()) as a, a.open() as src, MemoryFile(masked) as b, b.open() as out:
+        before, after = src.read(1), out.read(1)
+        assert out.profile == src.profile
+    # 20 m pixels: the left 10 columns are the kept cell, the right 10 the left-out one.
+    assert (after[:, :10] == before[:, :10]).all()
+    assert (after[:, 10:] == 0).all() and (before[:, 10:] != 0).any()
+    write_dataset(tmp_path / "r1", MANIFEST, [without_zone(layer(masked), LEFT_OUT)])
+    assert (tmp_path / "r1" / "rasters" / f"{LAYER}.tif").read_bytes() == masked
+
+
+def test_masking_keeps_a_raster_whose_cells_all_have_zones():
+    masked = mask_cells_without_zone(tif(), load_grid(), {KEPT, LEFT_OUT})
+    with MemoryFile(tif()) as a, a.open() as src, MemoryFile(masked) as b, b.open() as out:
+        assert (out.read(1) == src.read(1)).all()

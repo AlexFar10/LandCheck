@@ -160,4 +160,31 @@ describe('Legend', () => {
     // The CEMS polygons keep their outline.
     expect(polygon.getAttribute('stroke')).toBe(delineation.legend[0].color)
   })
+
+  it('notes when a grid layer is drawn from its source pixels', () => {
+    const s1: Layer = {
+      ...base,
+      id: 's1',
+      title: 'Flood extent, Land Check Sentinel-1',
+      default_visible: true,
+      grid_id: 'galati-utm35n-200m-v1',
+      raster: {
+        url: '/api/v1/layers/s1/raster.png',
+        resolution_m: 10,
+        tiles: '/api/v1/tiles/s1/{z}/{x}/{y}.png',
+      },
+    }
+    render(
+      <Legend
+        layers={[s1, delineation]}
+        visible={{ s1: true, del: true }}
+        unclassified={{ s1: true }}
+      />,
+    )
+    expect(
+      screen.getAllByText('Drawn from the 10 m source pixels. A click selects the grid cell.'),
+    ).toHaveLength(1)
+    // The raster draws no grey, so the legend does not name it.
+    expect(screen.queryByText('Not classified')).toBeNull()
+  })
 })

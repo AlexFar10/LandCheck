@@ -37,7 +37,7 @@ from rasterio.io import MemoryFile
 
 from landcheck.api.dataset import load_dataset
 from landcheck.dataset_files import DatasetWriteError, write_dataset
-from landcheck.grid import load_grid
+from landcheck.grid import load_grid, zone_cell_id
 from landcheck.ingest import s1_cells
 from landcheck.ingest.egms_cells import git_commit
 from landcheck.ingest.merge_datasets import _layers
@@ -53,6 +53,19 @@ LEGACY_LEGEND = {
 
 class S1RasterError(ValueError):
     """The mask cannot become the layer's raster. Never continue past this."""
+
+
+def marked_legend(legend: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The layer's legend with its entries marked by coverage_status (#76), as s1_cells writes it
+    since #77. A layer built before that has the two LEGACY_LEGEND labels instead, so the map
+    could not colour its cells: that legend is replaced. A marked legend is kept as it is."""
+    if any(entry.get("coverage_status") for entry in legend):
+        return legend
+    if sorted(entry["label"] for entry in legend) != sorted(LEGACY_LEGEND.values()):
+        raise S1RasterError(
+            "the legend is neither marked with coverage_status nor the pre-#76 Sentinel-1 legend"
+        )
+    return [dict(entry) for entry in s1_cells.LEGEND]
 
 
 def raster_classes(legend: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -138,7 +151,7 @@ def _published_cells(features: list[dict[str, Any]]) -> dict[str, tuple[str, flo
     out = {}
     for feature in features:
         props = feature["properties"]
-        cell_id = str(feature["id"]).rsplit("-", 1)[-1]
+        cell_id = zone_cell_id(str(feature["id"]))
         out[cell_id] = (props["coverage_status"], props["measurement"])
     return out
 
@@ -195,6 +208,8 @@ def build(
             f"for example {differ[:3]})"
         )
 
+    legend_before = layer.meta["legend"]
+    layer.meta["legend"] = marked_legend(legend_before)
     provenance = layer.meta["provenance"]
     pixel_m = float(provenance["pixel_m"])
     thresholds = provenance.get("thresholds_version")
@@ -220,6 +235,11 @@ def build(
             "check": "cells counted again from the raster equal the published cells",
         },
     }
+    if layer.meta["legend"] != legend_before:
+        layer.meta["provenance"]["legend_marked"] = (
+            "legend entries replaced by the coverage_status entries of s1_cells (#76), so the map "
+            f"colours the cells; before: {[e['label'] for e in legend_before]}"
+        )
     layers[layers.index(layer)] = replace(layer, raster=raster)
 
     manifest = {

@@ -16,7 +16,7 @@ from rasterio.io import MemoryFile  # noqa: E402
 
 from landcheck.api.config import REPO_ROOT  # noqa: E402
 from landcheck.api.dataset import load_dataset  # noqa: E402
-from landcheck.ingest import s1_raster  # noqa: E402
+from landcheck.ingest import s1_cells, s1_raster  # noqa: E402
 from tests.test_s1_cells import CREATED, mask_array, run, write_inputs  # noqa: E402
 
 LAYER = "flood_s1_pechea_20240914"
@@ -192,9 +192,16 @@ def test_committed_v3_is_v2_without_the_pixels_of_cells_that_have_no_zone():
 
     v2, v3 = load_dataset(V2), load_dataset(V3)
     old, new = v2.layers[LAYER].meta, v3.layers[LAYER].meta
-    # The same cells, legend and texts. Only the raster and its provenance change.
-    for field in ("title", "meaning", "limitations", "legend", "attribution", "observation_date"):
+    # The same cells and texts. The raster, its provenance and the legend change.
+    for field in ("title", "meaning", "limitations", "attribution", "observation_date"):
         assert getattr(new, field) == getattr(old, field)
+    # The #76 legend, so the map colours the cells by coverage_status (Ceca's review of #107).
+    assert [e.model_dump() for e in new.legend] == list(s1_cells.LEGEND)
+    assert [c.legend_label for c in new.raster.classes] == [
+        "Water mapped in the cell",
+        "In the scene, no water mapped",
+    ]
+    assert "legend_marked" in new.provenance
     assert {
         k: (z.properties.coverage_status, z.properties.measurement)
         for k, (z, _) in v3.zones.items()
@@ -242,3 +249,22 @@ def test_classes_name_the_legend_entries_by_coverage_status_or_legacy_label():
     ]
     with pytest.raises(s1_raster.S1RasterError, match="no single entry for not_observed"):
         s1_raster.raster_classes(marked[:1])
+
+
+def test_a_pre_76_legend_is_replaced_by_the_coverage_status_legend():
+    legacy = [
+        {"label": "Share of the cell mapped as water (%)", "color": "#0e7490"},
+        {"label": "In the scene, no water mapped", "color": "#e5e7eb"},
+    ]
+    assert s1_raster.marked_legend(legacy) == list(s1_cells.LEGEND)
+    marked = [dict(e) for e in s1_cells.LEGEND]
+    assert s1_raster.marked_legend(marked) is marked
+    with pytest.raises(s1_raster.S1RasterError, match="neither marked"):
+        s1_raster.marked_legend([{"label": "Something else", "color": "#000000"}])
+
+
+def test_a_fresh_layer_keeps_its_legend(source, tmp_path):
+    out = build(source, tmp_path)
+    meta = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
+    assert meta["legend"] == list(s1_cells.LEGEND)
+    assert "legend_marked" not in meta["provenance"]

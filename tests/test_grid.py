@@ -224,3 +224,14 @@ def test_grid_layer_rejects_duplicates_and_empty_layers(grid):
         grid_layer(grid, LAYER, [same, same])
     with pytest.raises(GridError, match="empty"):
         grid_layer(grid, LAYER, [CellResult(CELL, "not_observed", 0.1)])
+
+
+def test_zone_ids_name_their_cell():
+    from landcheck.grid import zone_cell_id, zone_id
+
+    zone = zone_id("flood_s1-pechea_20240914", "E400200_N5045600")
+    assert zone == "flood_s1-pechea_20240914-E400200_N5045600"
+    # A dash inside the layer ID does not matter: cell IDs have none.
+    assert zone_cell_id(zone) == "E400200_N5045600"
+    with pytest.raises(GridError, match="does not end in a cell id"):
+        zone_cell_id("cems_flood-3f2a9c1d0b4e")

@@ -4,6 +4,7 @@ Google is replaced by a fake that signs ID tokens with a test key, so these test
 network and no real credentials. Each test gets its own accounts file.
 """
 
+import re
 import sqlite3
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from itsdangerous import URLSafeTimedSerializer
 
@@ -245,6 +247,19 @@ def test_with_sign_in_off_the_api_is_public_and_the_auth_routes_do_not_exist(met
 )
 def test_every_api_route_needs_a_session(client, path):
     assert_error(client.get(path), 401, "UNAUTHENTICATED")
+
+
+def test_routes_added_later_need_a_session_too(client):
+    # Reads the routes from the app, so a new /api/v1 route (such as the raster image of #97)
+    # fails here until it takes the signed_in dependency.
+    paths = [
+        route.path for route in client.app.routes if isinstance(route, APIRoute) and route.path.startswith("/api/v1")
+    ]
+    assert "/api/v1/layers" in paths
+    for path in paths:
+        response = client.get(re.sub(r"{[^}]+}", "x", path))
+        assert response.status_code == 401, path
+        assert response.json()["error"]["code"] == "UNAUTHENTICATED", path
 
 
 def test_health_and_the_sign_in_options_stay_public(client):

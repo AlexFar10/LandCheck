@@ -65,7 +65,7 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 | | `source_name`, `source_url` | string, URL | Repeated in every zone |
 | | `attribution`, `meaning` | string | |
 | | `limitations` | list of strings | |
-| | `legend` | list of `{label, color}`, each with an optional `coverage_status` | See [Legend](#legend) |
+| | `legend` | list of `{label, color}`, each with an optional `coverage_status` | `color` is `#rrggbb`, and the loader refuses any other form. See [Legend](#legend) |
 | Method | `method_version` | string or null | Overrides the dataset default. Repeated in every zone |
 | Grid | `grid_id` | string or null | Set for grid layers (Section 5), null for source polygon layers. Served by `GET /api/v1/layers`, so the map can draw grid cells without outlines |
 | Integrity | `feature_count` | int | Checked against the file |
@@ -225,6 +225,7 @@ A grid layer's cells are what the app shows and what the evidence quotes. A grid
 - the source's own pixel size, finer than the cell: 20 m for summer NDVI, 10 m for the Sentinel-1 water mask. No resampling to a finer size (it adds no information);
 - no rotation, and inside the grid extent;
 - a class code per pixel. A raster never stores a measurement to be coloured: map colours name classes, never values.
+- class pixels only in cells the layer has a zone for. A pixel belongs to the cell that holds its centre. Pixels in a cell the layer leaves out, for example a cell under the grid's `min_valid_share`, are nodata: the map must never draw something where a click finds no cell (issue #105).
 
 Use DEFLATE compression. A Cloud-Optimized GeoTIFF is welcome but not required.
 
@@ -247,4 +248,4 @@ Use DEFLATE compression. A Cloud-Optimized GeoTIFF is welcome but not required.
 - `method` says how a pixel got its class, with the thresholds' config version where they apply. The classes come from the same method as the cells. A pixel class is never a risk class (AGENTS.md rule 3).
 - The raster is computed by the ingest that builds the layer, never on request (AGENTS.md rule 8).
 
-**Who checks what:** `write_dataset` takes the bytes as `LayerFiles.raster`. It checks the header and pixels with rasterio (`landcheck/rasters.py`) and writes the SHA-256. `load_dataset` runs without rasterio, so it checks the file set, the checksum, the TIFF signature and the manifest entry (Section 8). `merge_datasets` copies a layer's raster with its entry, and the writer checks it again. The API doesn't serve rasters: zone queries and `/api/v1/layers` stay on cells. How the PDF export reads a raster is decided in #71.
+**Who checks what:** `write_dataset` takes the bytes as `LayerFiles.raster`. It checks the header and pixels with rasterio (`landcheck/rasters.py`), including that every class pixel lies in a cell with a zone, and writes the SHA-256. `mask_cells_without_zone` sets the other pixels to nodata, and `s1_raster` uses it. `load_dataset` runs without rasterio, so it checks the file set, the checksum, the TIFF signature and the manifest entry (Section 8). `merge_datasets` copies a layer's raster with its entry, and the writer checks it again. Zone queries stay on cells, so the evidence never quotes a pixel. `/api/v1/layers` says whether a layer has a raster. The API draws it as an image over a bbox for the PDF map (PRD 12.10) and as map tiles, which the live map draws instead of the cells (PRD 12.11), both with `landcheck/api/raster_render.py`.

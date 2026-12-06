@@ -10,6 +10,8 @@ COPY landcheck ./landcheck
 COPY config ./config
 COPY tests ./tests
 COPY Dockerfile ./
+# tests/test_raster_render.py checks the raster tiles' faint share against the map's opacities.
+COPY web/src/legendStyle.ts ./web/src/legendStyle.ts
 COPY datasets ./datasets
 RUN pip install --no-cache-dir -e ".[dev,ingest,landuse]" "ruff==0.8.4"
 RUN set -e; \
@@ -37,6 +39,11 @@ RUN set -e; \
 # Copying the CI marker makes a passing CI stage a dependency of the runtime image.
 FROM python:3.12-slim AS app
 WORKDIR /app
+# The API imports rasterio to draw full-resolution rasters (#96). It needs libexpat at import
+# time, and the slim image does not ship it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=ci /tmp/ci-passed /tmp/ci-passed
 COPY pyproject.toml ./
 COPY landcheck ./landcheck

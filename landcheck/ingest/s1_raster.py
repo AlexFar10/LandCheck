@@ -12,7 +12,8 @@ same layers and features, plus `rasters/<layer_id>.tif` for the layer built from
 
 The mask must be the file the layer was built from: its SHA-256 must equal the layer's
 `provenance.mask_sha256`. Pixel classes: 1 = water mapped, 2 = no water mapped in the scene,
-0 = nodata (outside the scene footprint or without data). Before writing, the raster is turned
+0 = nodata (outside the scene footprint or without data, or in a cell the layer leaves out
+because too little of it has data, under the grid's min_valid_share). Before writing, the raster is turned
 back into a mask and its cells are counted again with `s1_cells`. They must equal the published
 cells exactly, so the PDF map can never show something the cells don't.
 """
@@ -36,11 +37,11 @@ from rasterio.io import MemoryFile
 
 from landcheck.api.dataset import load_dataset
 from landcheck.dataset_files import DatasetWriteError, write_dataset
-from landcheck.grid import load_grid
+from landcheck.grid import load_grid, zone_cell_id
 from landcheck.ingest import s1_cells
 from landcheck.ingest.egms_cells import git_commit
 from landcheck.ingest.merge_datasets import _layers
-from landcheck.rasters import NODATA
+from landcheck.rasters import NODATA, mask_cells_without_zone
 
 WATER, DRY = 1, 2
 # Layers built before #76 name their legend entries; later ones mark them with coverage_status.
@@ -52,6 +53,19 @@ LEGACY_LEGEND = {
 
 class S1RasterError(ValueError):
     """The mask cannot become the layer's raster. Never continue past this."""
+
+
+def marked_legend(legend: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The layer's legend with its entries marked by coverage_status (#76), as s1_cells writes it
+    since #77. A layer built before that has the two LEGACY_LEGEND labels instead, so the map
+    could not colour its cells: that legend is replaced. A marked legend is kept as it is."""
+    if any(entry.get("coverage_status") for entry in legend):
+        return legend
+    if sorted(entry["label"] for entry in legend) != sorted(LEGACY_LEGEND.values()):
+        raise S1RasterError(
+            "the legend is neither marked with coverage_status nor the pre-#76 Sentinel-1 legend"
+        )
+    return [dict(entry) for entry in s1_cells.LEGEND]
 
 
 def raster_classes(legend: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -137,7 +151,7 @@ def _published_cells(features: list[dict[str, Any]]) -> dict[str, tuple[str, flo
     out = {}
     for feature in features:
         props = feature["properties"]
-        cell_id = str(feature["id"]).rsplit("-", 1)[-1]
+        cell_id = zone_cell_id(str(feature["id"]))
         out[cell_id] = (props["coverage_status"], props["measurement"])
     return out
 
@@ -178,7 +192,12 @@ def build(
     if layer.raster is not None:
         raise S1RasterError(f"{layer_id} already has a raster")
 
-    raster = class_raster(mask)
+    published_ids = set(_published_cells(layer.features))
+    # Pixels in cells the layer leaves out (under the grid's min_valid_share) are no_coverage:
+    # the map must not draw what a click cannot explain (LAYER_FORMAT Section 9, issue #105).
+    raster = mask_cells_without_zone(
+        class_raster(mask), load_grid(layer.meta["grid_id"]), published_ids
+    )
     rebuilt, published = _cells_of(raster, layer.meta["grid_id"]), _published_cells(layer.features)
     if rebuilt != published:
         differ = sorted(
@@ -189,6 +208,8 @@ def build(
             f"for example {differ[:3]})"
         )
 
+    legend_before = layer.meta["legend"]
+    layer.meta["legend"] = marked_legend(legend_before)
     provenance = layer.meta["provenance"]
     pixel_m = float(provenance["pixel_m"])
     thresholds = provenance.get("thresholds_version")
@@ -210,9 +231,15 @@ def build(
             "mask_file": Path(mask_path).name,
             "mask_sha256": mask_sha,
             "classes": "mask 1 -> 1 water mapped, 0 -> 2 no water mapped, 255 -> 0 nodata",
+            "masked": "pixels in cells without a zone set to 0 (nodata)",
             "check": "cells counted again from the raster equal the published cells",
         },
     }
+    if layer.meta["legend"] != legend_before:
+        layer.meta["provenance"]["legend_marked"] = (
+            "legend entries replaced by the coverage_status entries of s1_cells (#76), so the map "
+            f"colours the cells; before: {[e['label'] for e in legend_before]}"
+        )
     layers[layers.index(layer)] = replace(layer, raster=raster)
 
     manifest = {

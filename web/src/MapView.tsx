@@ -119,7 +119,7 @@ export function MapView({
       // Expanded, so the basemap attribution stays visible.
       attributionControl: { compact: false },
     })
-    // Top right, because the legend sits top left (PRD 10.5).
+    // Top right, clear of the sample label at the top centre.
     instance.addControl(new NavigationControl(), 'top-right')
     // Under the zoom buttons. At the bottom the attribution line can run under it.
     instance.addControl(new ScaleControl(), 'top-right')
@@ -317,7 +317,7 @@ export function MapView({
     }
   }, [point])
 
-  // The parent holds the map and the overlays drawn on it, such as the legend.
+  // The parent holds the map and the overlays drawn on it, such as the sample label.
   return (
     <>
       <div ref={container} className="map h-full w-full" data-testid="map" />

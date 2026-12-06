@@ -91,3 +91,46 @@
 .maplibregl-ctrl-scale {
   @apply border-ink-2 bg-white/90 font-mono text-[11px] text-ink-2;
 }
+
+/* Motion (docs/DESIGN.md). Short and quiet: things fade and slide a few pixels into place. It
+ * uses the separate `translate` and `scale` properties, so it never fights a component's own
+ * transform. Nothing moves for people who ask for reduced motion. */
+@keyframes lc-reveal {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@keyframes lc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lc-pop {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+/* A collapsible section opening, or a legend appearing in a layer card. */
+.reveal:not([hidden]) {
+  animation: lc-reveal 180ms ease-out;
+}
+/* New evidence in the panel. */
+.fade-in {
+  animation: lc-fade 200ms ease-out;
+}
+[data-slot='dialog-overlay'][data-state='open'] {
+  animation: lc-fade 150ms ease-out;
+}
+[data-slot='dialog-content'][data-state='open'] {
+  animation: lc-pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal:not([hidden]),
+  .fade-in,
+  [data-slot='dialog-overlay'][data-state='open'],
+  [data-slot='dialog-content'][data-state='open'] {
+    animation: none;
+  }
+}

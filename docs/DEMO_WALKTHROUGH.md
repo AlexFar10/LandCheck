@@ -11,7 +11,7 @@ Română și engleză. Baza: PRD secțiunea 21 (pași și minute), draftul din P
 - [ ] Clic o dată pe o zonă albastră, apoi **Clear selection**. Panoul spune „Select a mapped area to see its evidence."
 - [ ] Pagina Copernicus EMSR758 e deschisă în al doilea tab; fallback-ul (#56) în al treilea.
 - [ ] Autentificare cu un cod de invitație nou, dacă aplicația cere (#74/#75). **[VERIFIC după merge]**
-- [ ] Stratul Sentinel-1 propriu (#69) e oprit la start; îl pornești la pasul 10, fără nicio cifră din el. Stratul de stabilitate a terenului e oprit la start; îl pornești la pasul 8. Cele opt straturi „Summer vegetation (NDVI)" (2018–2025) rămân oprite tot demo-ul.
+- [ ] Stratul Sentinel-1 propriu (#69) e oprit la start; îl pornești la pasul 10, fără nicio cifră din el. Stratul de stabilitate a terenului e oprit la start; îl pornești la pasul 8. Cele opt straturi „Summer vegetation (NDVI)" (2018–2025) și „Flood extent, Land Check Sentinel-1 (14 Oct 2016)" rămân oprite tot demo-ul.
 - [ ] Un om vorbește, unul conduce mouse-ul.
 
 ## Pașii
@@ -55,7 +55,7 @@ Dacă rămâi fără timp: sari peste pasul 10 (stratul Sentinel-1, opțional), 
 
 ## Ce lipsește sau nu pot confirma
 
-1. **Aplicația rulată.** Raul a verificat pe `dev` la 73ec843 (v1) cifrele 131, 108 și 237, textele din panou și locurile de clic. De atunci `dev` are v2 (#67) și apoi v3 (#88, cu cele opt straturi de vegetație de vară). În #88, locurile de clic de la pașii 4, 6, 7 și 8 au fost verificate pe v3, prin API și în aplicația pornită local: pasul 4 „Flooding observed on 2024-09-15.", pasul 6 „No flooding mapped in this acquisition…", pasul 7 „No data for this area…" (fără rândul „Land use: not assessed"), pasul 8 −4,2 mm/an în `E580800_N5031800`. Coordonatele de la pașii 4, 6 și 7 sunt **aproximative**: alese din date (pasul 4 în zona de 141 ha, la ~240 m de margine; pasul 6 la ~3,8 km de orice zonă CEMS; pasul 7 la ~1,6 km la est de acoperirea tuturor straturilor), nu din poziția satelor, pe care nu am putut-o verifica. Alex confirmă (#87). Rămâne de repetat pe aplicația deployată, după #74, #75 și #85 (aspect, autentificare, tile-uri de la zoom 8).
+1. **Aplicația rulată.** Raul a verificat pe `dev` la 73ec843 (v1) cifrele 131, 108 și 237, textele din panou și locurile de clic. De atunci `dev` are v2 (#67) și apoi v3 (#88, cu cele opt straturi de vegetație de vară și stratul Sentinel-1 din octombrie 2016). În #88, locurile de clic de la pașii 4, 6, 7 și 8 au fost verificate pe v3, prin API și în aplicația pornită local: pasul 4 „Flooding observed on 2024-09-15.", pasul 6 „No flooding mapped in this acquisition…", pasul 7 „No data for this area…" (fără rândul „Land use: not assessed"), pasul 8 −4,2 mm/an în `E580800_N5031800`. Coordonatele de la pașii 4, 6 și 7 sunt **aproximative**: alese din date (pasul 4 în zona de 141 ha, la ~240 m de margine; pasul 6 la ~3,8 km de orice zonă CEMS; pasul 7 la ~1,6 km la est de acoperirea tuturor straturilor), nu din poziția satelor, pe care nu am putut-o verifica. Alex confirmă (#87). Rămâne de repetat pe aplicația deployată, după #74, #75 și #85 (aspect, autentificare, tile-uri de la zoom 8).
 2. **Starea #52 (testul căii de demo).** Nu pot citi issue-urile #52 și #54 prin API (doar git). #54 depinde de el: confirmă că e închis și că adresa deployată e cea din demo.
 3. **Stratul S1 propriu (#69).** Alex a decis să-l arătăm, ca pas opțional (pasul 10). Fără cifre din el: pragurile nu sunt validate, iar acordul cu CEMS First Estimate nu e validare independentă (aceeași imagine Sentinel-1; manifestul `pechea-s1-flood/v1`). Titlul exact al stratului și că apare în listă după #67 sunt **[VERIFIC]**.
 4. **Limba.** Alex a decis să existe ambele variante complete (română mai sus, engleză la secțiunea „English version"). Textele din aplicație rămân în engleză și în varianta română.
@@ -73,7 +73,7 @@ Same steps, times and sources as the Romanian table above. Everything marked [VE
 - [ ] Click a blue area once, then **Clear selection**. The panel says "Select a mapped area to see its evidence."
 - [ ] The Copernicus EMSR758 page is open in a second tab; the fallback (#56) in a third.
 - [ ] Sign in with a fresh invite code if the app asks (#74/#75). [VERIFY after merge]
-- [ ] The team Sentinel-1 layer (#69) is off at the start; switch it on at step 10, with no number from it. The ground stability layer is off at the start; switch it on at step 8. The eight "Summer vegetation (NDVI)" layers (2018-2025) stay off for the whole demo.
+- [ ] The team Sentinel-1 layer (#69) is off at the start; switch it on at step 10, with no number from it. The ground stability layer is off at the start; switch it on at step 8. The eight "Summer vegetation (NDVI)" layers (2018-2025) and "Flood extent, Land Check Sentinel-1 (14 Oct 2016)" stay off for the whole demo.
 - [ ] One person speaks, one drives the mouse.
 
 | # | Time | Do (driver) | Everyone sees | Say (English) |

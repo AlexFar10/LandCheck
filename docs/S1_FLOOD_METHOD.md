@@ -209,8 +209,8 @@ descending. No CEMS product exists for it, so there is no reference map. The map
 water, all in the lowest quarter of the terrain, with nothing mapped higher up the valley where the
 September 2024 map has water. The scene is 1 to 2 days after the peak. Layer
 `flood_s1_pechea_20161014`, not visible by default, in its own dataset,
-`datasets/pechea-s1-flood-2016/v1`. The API serves one dataset, so showing it needs a merged
-dataset (`landcheck.ingest.merge_datasets`, Section 5).
+`datasets/pechea-s1-flood-2016/v1`. The API serves one dataset, so `landcheck.ingest.merge_datasets`
+(Section 5) copies the layer into `datasets/pilot-pechea/v3` (#88).
 
 ## 7. Full-resolution raster for the PDF map (issues #86, #89)
 

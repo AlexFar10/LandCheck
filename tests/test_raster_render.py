@@ -28,6 +28,7 @@ from landcheck.api.main import _RENDER_STATUS  # noqa: E402
 from landcheck.api.main import create_app  # noqa: E402
 from landcheck.api.raster_render import RasterRenderer, RenderError  # noqa: E402
 from landcheck.dataset_files import write_dataset  # noqa: E402
+from landcheck.grid import zone_cell_id  # noqa: E402
 from tests.test_rasters import LAYER, LEGEND, MANIFEST, ORIGIN, layer, tif  # noqa: E402
 
 # The test raster: 20 x 10 pixels of 20 m. Class 1 on the left half, class 2 on the top right,
@@ -319,9 +320,10 @@ def test_the_route_says_busy_with_503(client, monkeypatch):
     assert response.json()["error"]["code"] == "RENDER_BUSY"
 
 
-# The committed Sentinel-1 flood raster (pechea-s1-flood/v2), at the largest image size.
+# The committed Sentinel-1 flood raster (pechea-s1-flood/v3, masked by #105), at the largest
+# image size.
 
-S1_DIR = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v2"
+S1_DIR = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v3"
 S1_LAYER = "flood_s1_pechea_20240914"
 
 
@@ -450,24 +452,22 @@ def test_the_s1_raster_agrees_with_the_cells_a_click_selects():
     n_valid = np.bincount(inverse)
     n_water = np.bincount(inverse, weights=(data[valid] == water))
     geojson = json.loads((S1_DIR / "layers" / f"{S1_LAYER}.geojson").read_text())
-    zones = {f["id"].rsplit("-", 1)[1]: f["properties"] for f in geojson["features"]}
+    zones = {zone_cell_id(f["id"]): f["properties"] for f in geojson["features"]}
     left_out = set()
     for key, valid_px, water_px in zip(ids.tolist(), n_valid.tolist(), n_water.tolist()):
         cell_id = f"E{key // 10**8}_N{key % 10**8}"
         props = zones.get(cell_id)
         if props is None:
-            if water_px:
-                left_out.add(cell_id)
+            left_out.add(cell_id)  # any class pixel, water or not, where a click finds no cell
             continue
         if water_px:
             assert props["coverage_status"] == "observed", cell_id
             assert props["measurement"] == pytest.approx(100 * water_px / valid_px, abs=0.01)
         else:
             assert props["coverage_status"] == "not_observed", cell_id
-    # Known: two cells on the scene's top edge have water pixels but under half their area in
-    # the scene, so the zone rule leaves them out. Issue #105 masks their pixels in the next
-    # version of the dataset. Until then, no other cell may disagree.
-    assert left_out == {"E553600_N5065200", "E553800_N5065200"}
+    # v2 had class pixels in 243 cells the zone rule leaves out, two of them with water on the
+    # scene's top edge. v3 sets them to nodata (#105), so no pixel is drawn without its cell.
+    assert left_out == set()
 
 
 def test_a_full_size_image_holds_the_pixels_about_once():

@@ -967,7 +967,8 @@ Routes that cost more than a normal request have limits, so one client cannot us
 
 - **Rule:** sliding windows. A request takes a slot in every window of its route before any work starts, under one lock, so parallel requests cannot all pass. When any window is full it gets 429 `TOO_MANY_REQUESTS` with `Retry-After`, and takes nothing.
 - **Client:** the last `X-Forwarded-For` entry, which the proxy in front of the app adds, or the socket address without the header. A client can add entries before it but cannot choose it. The overall limits hold whoever the client is.
-- **Sign-in first:** with `LANDCHECK_AUTH=on`, a request without a session gets 401 before the limit, so it takes no slot.
+- **Sign-in first:** with `LANDCHECK_AUTH=on`, a request without a session gets 401 before the limit, so it takes no slot. A signed-in request that then fails validation (400 or 404) has already taken its slot, because the limit runs before the route checks its parameters (Alex's review of #109).
+- **Proxy:** the per-client key assumes one proxy, Coolify's, in front of the app. If another proxy or CDN is added in front of it, the last `X-Forwarded-For` entry becomes that proxy's address and all clients share one per-client window. The overall limits still hold. Such a setup needs the key changed.
 - **Geocoder:** the overall limits stay below the OpenCage free trial, 2,500 requests a day and 1 a second ([pricing](https://opencagedata.com/pricing), checked December 6). A paid plan needs new numbers (D-14).
 - **Memory:** counts are kept in memory by the one API worker (`landcheck/api/limits.py`) and reset on restart. Windows whose requests have all expired are dropped.
 - **Map:** a 429 on a raster tile shows the layer as failed, like any tile error. At these limits one analyst never reaches it.

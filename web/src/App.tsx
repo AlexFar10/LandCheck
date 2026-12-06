@@ -19,6 +19,8 @@ import { LayerPanel } from './LayerPanel'
 import { EvidencePanel } from './EvidencePanel'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
+import { SearchBox } from './SearchBox'
+import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
 import type { Evidence, Health, Layer, Selection } from './types'
 
@@ -129,6 +131,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [selection, setSelection] = useState<Selection | null>(null)
   const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
   const [retryCount, setRetryCount] = useState(0)
+    // Where address search last sent the map. A new object each time, so the map moves again.
+  const [flyTo, setFlyTo] = useState<{ lng: number; lat: number } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -185,6 +189,18 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     if (next !== null) setEvidence({ status: 'loading' })
   }
 
+  // A searched address opens the evidence of its point, like a click on the map (#70).
+  const selectPlace = (place: FoundPlace) => {
+    setFlyTo({ lng: place.lng, lat: place.lat })
+    select({ kind: 'point', lng: place.lng, lat: place.lat, label: place.label })
+  }
+
+  // A search that finds nothing clears the place of an earlier search, so its evidence is not
+  // taken for the new address. A place clicked on the map stays.
+  const clearSearchedPlace = () => {
+    setSelection((prev) => (prev?.kind === 'point' && prev.label ? null : prev))
+  }
+
   const retryEvidence = () => {
     setEvidence({ status: 'loading' })
     setRetryCount((n) => n + 1)
@@ -234,7 +250,9 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           </div>
         </div>
         {/* Address search goes here (#70). */}
-        <div className="min-w-0 px-4" />
+        <div className="relative min-w-0 px-4">
+          <SearchBox onFound={selectPlace} onMiss={clearSearchedPlace} />
+        </div>
         <div className="flex min-w-0 items-center justify-end gap-3 px-4">
           {account && (
             <div className="flex min-w-0 items-center gap-1.5">
@@ -278,6 +296,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             visible={visible}
             selectedId={selectedId}
             point={selection?.kind === 'point' ? selection : null}
+            flyTo={flyTo}
             onSelect={(id, layerId) => select({ kind: 'zone', id, layerId })}
             onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
             onLayerError={markLayerFailed}
@@ -301,6 +320,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             visible={visible}
             failed={failed}
             place={selection?.kind === 'point' ? selection : null}
+            placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
             onClear={() => select(null)}
           />

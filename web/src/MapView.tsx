@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibreMap, Marker, NavigationControl, ScaleControl } from 'maplibre-gl'
-import type { PointLike } from 'maplibre-gl'
-import './maplibre-worker'
-import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from './basemap'
-import { escapeHtml } from './format'
+import { useEffect, useRef, useState } from "react";
+import {
+  Map as MapLibreMap,
+  Marker,
+  NavigationControl,
+  ScaleControl,
+} from "maplibre-gl";
+import type { PointLike } from "maplibre-gl";
+import "./maplibre-worker";
+import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM } from "./basemap";
+import { escapeHtml } from "./format";
 import {
   COVERAGE_COLOR,
   COVERAGE_DASH,
@@ -15,32 +20,36 @@ import {
   zoneColor,
   zoneLineOpacity,
   zoneOpacity,
-} from './legendStyle'
-import { MapLoading } from './MapLoading'
-import { ZONES_PREFIX, reportUnclassified } from './reportUnclassified'
-import { tileUrl } from './tiles'
-import type { Layer } from './types'
+} from "./legendStyle";
+import { MapLoading } from "./MapLoading";
+import { ZONES_PREFIX, reportUnclassified } from "./reportUnclassified";
+import { tileUrl } from "./tiles";
+import type { Layer } from "./types";
 
-const SELECTED_COLOR = '#111827'
+const SELECTED_COLOR = "#111827";
+// Close enough to see the 200 m cells around a searched address.
+const SEARCH_ZOOM = 15;
 /** Raster tile sources and layers, for layers drawn from their full-resolution raster. */
-const RASTER_PREFIX = 'raster-'
+const RASTER_PREFIX = "raster-";
 
 interface Props {
-  layers: Layer[]
-  visible: Record<string, boolean>
-  selectedId: string | null
+  layers: Layer[];
+  visible: Record<string, boolean>;
+  selectedId: string | null;
   /** A clicked place that has no zone. */
-  point?: { lng: number; lat: number } | null
-  onSelect: (zoneId: string, layerId: string) => void
-  onSelectPoint: (lng: number, lat: number) => void
+  point?: { lng: number; lat: number } | null;
+  /** A place found by address search. The map moves there each time this object changes. */
+  flyTo?: { lng: number; lat: number } | null;
+  onSelect: (zoneId: string, layerId: string) => void;
+  onSelectPoint: (lng: number, lat: number) => void;
   /** A layer's tiles could not be loaded. `status` is the HTTP status when the server answered. */
-  onLayerError: (layerId: string, status?: number) => void
+  onLayerError: (layerId: string, status?: number) => void;
   /** A visible layer started or finished loading the tiles for the area on screen. */
-  onLayerLoading?: (layerId: string, loading: boolean) => void
+  onLayerLoading?: (layerId: string, loading: boolean) => void;
   /** Titles of the visible layers whose tiles are still arriving. */
-  loadingTitles?: string[]
+  loadingTitles?: string[];
   /** Whether the loaded tiles of a visible layer hold a zone it draws grey (isUnclassified). */
-  onUnclassified?: (layerId: string, present: boolean) => void
+  onUnclassified?: (layerId: string, present: boolean) => void;
 }
 
 /**
@@ -54,16 +63,17 @@ function reportLayerLoading(
   onChange: (layerId: string, loading: boolean) => void,
 ) {
   for (const id of Object.keys(instance.getStyle()?.sources ?? {})) {
-    if (!id.startsWith(ZONES_PREFIX)) continue
-    const layerId = id.slice(ZONES_PREFIX.length)
+    if (!id.startsWith(ZONES_PREFIX)) continue;
+    const layerId = id.slice(ZONES_PREFIX.length);
     // A layer drawn from its raster is loading until both its cells and its raster tiles are in.
-    const raster = `${RASTER_PREFIX}${layerId}`
+    const raster = `${RASTER_PREFIX}${layerId}`;
     const loaded =
-      instance.isSourceLoaded(id) && (!instance.getSource(raster) || instance.isSourceLoaded(raster))
-    const loading = Boolean(visible[layerId]) && !loaded
-    if (Boolean(reported[layerId]) === loading) continue
-    reported[layerId] = loading
-    onChange(layerId, loading)
+      instance.isSourceLoaded(id) &&
+      (!instance.getSource(raster) || instance.isSourceLoaded(raster));
+    const loading = Boolean(visible[layerId]) && !loaded;
+    if (Boolean(reported[layerId]) === loading) continue;
+    reported[layerId] = loading;
+    onChange(layerId, loading);
   }
 }
 
@@ -76,6 +86,7 @@ export function MapView({
   visible,
   selectedId,
   point = null,
+  flyTo = null,
   onSelect,
   onSelectPoint,
   onLayerError,
@@ -83,34 +94,39 @@ export function MapView({
   loadingTitles = [],
   onUnclassified = () => {},
 }: Props) {
-  const container = useRef<HTMLDivElement>(null)
-  const map = useRef<MapLibreMap | null>(null)
+  const container = useRef<HTMLDivElement>(null);
+  const map = useRef<MapLibreMap | null>(null);
   // The click handler is registered once, so it reads the latest callbacks from here.
-  const onSelectRef = useRef(onSelect)
-  const onSelectPointRef = useRef(onSelectPoint)
-  const onLayerErrorRef = useRef(onLayerError)
-  const onLayerLoadingRef = useRef(onLayerLoading)
-  const onUnclassifiedRef = useRef(onUnclassified)
+  const onSelectRef = useRef(onSelect);
+  const onSelectPointRef = useRef(onSelectPoint);
+  const onLayerErrorRef = useRef(onLayerError);
+  const onLayerLoadingRef = useRef(onLayerLoading);
+  const onUnclassifiedRef = useRef(onUnclassified);
   // The layers, the visible ones, and what was last reported about them, for the event handlers.
-  const layersRef = useRef(layers)
-  const visibleRef = useRef(visible)
-  const loadingRef = useRef<Record<string, boolean>>({})
-  const unclassifiedRef = useRef<Record<string, boolean>>({})
-  const [ready, setReady] = useState(false)
+  const layersRef = useRef(layers);
+  const visibleRef = useRef(visible);
+  const loadingRef = useRef<Record<string, boolean>>({});
+  const unclassifiedRef = useRef<Record<string, boolean>>({});
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    onSelectRef.current = onSelect
-    onSelectPointRef.current = onSelectPoint
-    onLayerErrorRef.current = onLayerError
-    onLayerLoadingRef.current = onLayerLoading
-    onUnclassifiedRef.current = onUnclassified
-  }, [onSelect, onSelectPoint, onLayerError, onLayerLoading, onUnclassified])
+    onSelectRef.current = onSelect;
+    onSelectPointRef.current = onSelectPoint;
+    onLayerErrorRef.current = onLayerError;
+    onLayerLoadingRef.current = onLayerLoading;
+    onUnclassifiedRef.current = onUnclassified;
+  }, [onSelect, onSelectPoint, onLayerError, onLayerLoading, onUnclassified]);
 
   const reportLoading = (instance: MapLibreMap) =>
-    reportLayerLoading(instance, visibleRef.current, loadingRef.current, onLayerLoadingRef.current)
+    reportLayerLoading(
+      instance,
+      visibleRef.current,
+      loadingRef.current,
+      onLayerLoadingRef.current,
+    );
 
   useEffect(() => {
-    if (!container.current) return
+    if (!container.current) return;
     const instance = new MapLibreMap({
       container: container.current,
       style: BASEMAP_STYLE,
@@ -118,62 +134,76 @@ export function MapView({
       zoom: PILOT_ZOOM,
       // Expanded, so the basemap attribution stays visible.
       attributionControl: { compact: false },
-    })
+    });
     // Top right, clear of the sample label at the top centre.
-    instance.addControl(new NavigationControl(), 'top-right')
+    instance.addControl(new NavigationControl(), "top-right");
     // Under the zoom buttons. At the bottom the attribution line can run under it.
-    instance.addControl(new ScaleControl(), 'top-right')
+    instance.addControl(new ScaleControl(), "top-right");
     // Zone fill layers currently on the map. Only these are clickable.
     const zoneFillIds = () =>
       instance
         .getStyle()
         .layers.map((l) => l.id)
-        .filter((id) => id.startsWith(ZONES_PREFIX) && id.endsWith('-fill'))
+        .filter((id) => id.startsWith(ZONES_PREFIX) && id.endsWith("-fill"));
 
     const zoneAt = (point: PointLike) => {
-      const ids = zoneFillIds()
-      if (ids.length === 0) return undefined
-      return instance.queryRenderedFeatures(point, { layers: ids })[0]
-    }
+      const ids = zoneFillIds();
+      if (ids.length === 0) return undefined;
+      return instance.queryRenderedFeatures(point, { layers: ids })[0];
+    };
 
-    instance.on('click', (e) => {
-      const hit = zoneAt(e.point)
+    instance.on("click", (e) => {
+      const hit = zoneAt(e.point);
       if (hit && hit.sourceLayer) {
         // Each tile layer is named after its dataset layer.
-        onSelectRef.current(String(hit.properties.zone_id), hit.sourceLayer)
+        onSelectRef.current(String(hit.properties.zone_id), hit.sourceLayer);
       } else {
         // No zone here. The API says whether the layers looked at this place.
-        const { lng, lat } = e.lngLat.wrap()
-        onSelectPointRef.current(lng, lat)
+        const { lng, lat } = e.lngLat.wrap();
+        onSelectPointRef.current(lng, lat);
       }
-    })
+    });
 
     // Double-clicking a zone selects it like a single click. Without this the map also zooms, and
     // the next click at the same place can hit something else.
-    instance.on('dblclick', (e) => {
-      if (zoneAt(e.point)) e.preventDefault()
-    })
+    instance.on("dblclick", (e) => {
+      if (zoneAt(e.point)) e.preventDefault();
+    });
 
     // Pointer cursor over zones, so it is clear they can be clicked.
-    instance.on('mousemove', (e) => {
-      instance.getCanvas().style.cursor = zoneAt(e.point) ? 'pointer' : ''
-    })
+    instance.on("mousemove", (e) => {
+      instance.getCanvas().style.cursor = zoneAt(e.point) ? "pointer" : "";
+    });
     // A tile that fails to load marks its layer as not assessed, never as empty.
-    instance.on('error', (e) => {
-      const { sourceId, error } = e as { sourceId?: string; error?: { status?: number } }
+    instance.on("error", (e) => {
+      const { sourceId, error } = e as {
+        sourceId?: string;
+        error?: { status?: number };
+      };
       if (sourceId?.startsWith(ZONES_PREFIX)) {
-        onLayerErrorRef.current(sourceId.slice(ZONES_PREFIX.length), error?.status)
+        onLayerErrorRef.current(
+          sourceId.slice(ZONES_PREFIX.length),
+          error?.status,
+        );
       }
       if (sourceId?.startsWith(RASTER_PREFIX)) {
-        onLayerErrorRef.current(sourceId.slice(RASTER_PREFIX.length), error?.status)
+        onLayerErrorRef.current(
+          sourceId.slice(RASTER_PREFIX.length),
+          error?.status,
+        );
       }
-    })
+    });
     // Tiles start loading when a layer is switched on and whenever the view moves.
-    for (const event of ['sourcedataloading', 'sourcedata', 'idle', 'error'] as const) {
-      instance.on(event, () => reportLoading(instance))
+    for (const event of [
+      "sourcedataloading",
+      "sourcedata",
+      "idle",
+      "error",
+    ] as const) {
+      instance.on(event, () => reportLoading(instance));
     }
     // Once the tiles on screen have arrived, check what they hold for the legend.
-    instance.on('idle', () =>
+    instance.on("idle", () =>
       reportUnclassified(
         instance,
         layersRef.current,
@@ -181,141 +211,172 @@ export function MapView({
         unclassifiedRef.current,
         onUnclassifiedRef.current,
       ),
-    )
-    instance.once('load', () => setReady(true))
-    map.current = instance
+    );
+    instance.once("load", () => setReady(true));
+    map.current = instance;
     return () => {
-      instance.remove()
-      map.current = null
-    }
-  }, [])
+      instance.remove();
+      map.current = null;
+    };
+  }, []);
 
   useEffect(() => {
-    visibleRef.current = visible
-    layersRef.current = layers
-    const instance = map.current
-    if (!instance || !ready) return
+    visibleRef.current = visible;
+    layersRef.current = layers;
+    const instance = map.current;
+    if (!instance || !ready) return;
     const draw = () => {
       // The legend shows the same outlines, so a line on the map can be matched to its layer.
-      const dashes = outlineDashes(layers)
+      const dashes = outlineDashes(layers);
       for (const layer of layers) {
-        const coverageId = `coverage-${layer.id}`
-        const zonesId = `zones-${layer.id}`
+        const coverageId = `coverage-${layer.id}`;
+        const zonesId = `zones-${layer.id}`;
 
         if (!instance.getSource(coverageId)) {
-          instance.addSource(coverageId, { type: 'geojson', data: layer.coverage })
+          instance.addSource(coverageId, {
+            type: "geojson",
+            data: layer.coverage,
+          });
           instance.addLayer({
             id: coverageId,
-            type: 'line',
+            type: "line",
             source: coverageId,
             paint: {
-              'line-color': COVERAGE_COLOR,
-              'line-width': OUTLINE_WIDTH,
-              'line-dasharray': COVERAGE_DASH,
+              "line-color": COVERAGE_COLOR,
+              "line-width": OUTLINE_WIDTH,
+              "line-dasharray": COVERAGE_DASH,
             },
-          })
+          });
         }
 
         if (!instance.getSource(zonesId)) {
           // One colour per legend class, from the classification each tile feature carries.
           // The legend names each of them.
-          const color = zoneColor(layer)
-          const dash = dashes[layer.id]
+          const color = zoneColor(layer);
+          const dash = dashes[layer.id];
           // Shown on the map while the layer is visible (FR-20).
-          const attribution = escapeHtml(layer.attribution)
+          const attribution = escapeHtml(layer.attribution);
           instance.addSource(zonesId, {
-            type: 'vector',
+            type: "vector",
             tiles: [tileUrl(layer.tiles.url)],
             minzoom: layer.tiles.minzoom,
             maxzoom: layer.tiles.maxzoom,
             attribution,
-          })
-          const sourceLayer = layer.tiles.source_layer
+          });
+          const sourceLayer = layer.tiles.source_layer;
           // A grid layer with a raster is drawn from its source pixels (PRD 12.11). Its cells stay
           // above it, invisible, so a click still selects the cell the evidence quotes.
           if (drawsRaster(layer) && layer.raster) {
-            const rasterId = `${RASTER_PREFIX}${layer.id}`
+            const rasterId = `${RASTER_PREFIX}${layer.id}`;
             instance.addSource(rasterId, {
-              type: 'raster',
+              type: "raster",
               tiles: [tileUrl(layer.raster.tiles)],
               tileSize: 256,
               minzoom: layer.tiles.minzoom,
               maxzoom: layer.tiles.maxzoom,
-            })
+            });
             instance.addLayer({
               id: rasterId,
-              type: 'raster',
+              type: "raster",
               source: rasterId,
               // Nearest neighbour keeps each source pixel square when zoomed past the tiles.
-              paint: { 'raster-opacity': RASTER_OPACITY, 'raster-resampling': 'nearest' },
-            })
+              paint: {
+                "raster-opacity": RASTER_OPACITY,
+                "raster-resampling": "nearest",
+              },
+            });
           }
           instance.addLayer({
             id: `${zonesId}-fill`,
-            type: 'fill',
+            type: "fill",
             source: zonesId,
-            'source-layer': sourceLayer,
+            "source-layer": sourceLayer,
             // No antialiasing, so neighbouring grid cells leave no seams. Outlines are a separate layer.
             paint: {
-              'fill-color': color,
-              'fill-opacity': zoneOpacity(layer),
-              'fill-antialias': false,
+              "fill-color": color,
+              "fill-opacity": zoneOpacity(layer),
+              "fill-antialias": false,
             },
-          })
+          });
           // Polygon layers get an outline per zone. Grid layers get none: at the start zoom an
           // outline round every 200 m cell would cover the map in lines. The selected cell
           // still gets its outline below.
           if (!isGridLayer(layer)) {
             instance.addLayer({
               id: `${zonesId}-line`,
-              type: 'line',
+              type: "line",
               source: zonesId,
-              'source-layer': sourceLayer,
+              "source-layer": sourceLayer,
               paint: {
-                'line-color': color,
-                'line-width': OUTLINE_WIDTH,
-                'line-opacity': zoneLineOpacity,
-                ...(dash ? { 'line-dasharray': dash } : {}),
+                "line-color": color,
+                "line-width": OUTLINE_WIDTH,
+                "line-opacity": zoneLineOpacity,
+                ...(dash ? { "line-dasharray": dash } : {}),
               },
-            })
+            });
           }
           instance.addLayer({
             id: `${zonesId}-selected`,
-            type: 'line',
+            type: "line",
             source: zonesId,
-            'source-layer': sourceLayer,
-            filter: ['==', ['get', 'zone_id'], ''],
-            paint: { 'line-color': SELECTED_COLOR, 'line-width': 4 },
-          })
+            "source-layer": sourceLayer,
+            filter: ["==", ["get", "zone_id"], ""],
+            paint: { "line-color": SELECTED_COLOR, "line-width": 4 },
+          });
         }
 
         // Hiding changes how a layer is drawn, not its data, so a layout property is enough.
-        const visibility = visible[layer.id] ? 'visible' : 'none'
-        const rasterId = `${RASTER_PREFIX}${layer.id}`
-        for (const id of [coverageId, rasterId, `${zonesId}-fill`, `${zonesId}-line`, `${zonesId}-selected`]) {
+        const visibility = visible[layer.id] ? "visible" : "none";
+        const rasterId = `${RASTER_PREFIX}${layer.id}`;
+        for (const id of [
+          coverageId,
+          rasterId,
+          `${zonesId}-fill`,
+          `${zonesId}-line`,
+          `${zonesId}-selected`,
+        ]) {
           // A grid layer has no -line layer, and only a layer with a raster has a raster layer.
-          if (instance.getLayer(id)) instance.setLayoutProperty(id, 'visibility', visibility)
+          if (instance.getLayer(id))
+            instance.setLayoutProperty(id, "visibility", visibility);
         }
         // Only the selected zone passes this filter. '' matches nothing.
-        instance.setFilter(`${zonesId}-selected`, ['==', ['get', 'zone_id'], selectedId ?? ''])
+        instance.setFilter(`${zonesId}-selected`, [
+          "==",
+          ["get", "zone_id"],
+          selectedId ?? "",
+        ]);
       }
-    }
-    draw()
+    };
+    draw();
     // A layer switched off stops loading at once; one switched on reports when its tiles start.
-    reportLoading(instance)
-  }, [ready, layers, visible, selectedId])
+    reportLoading(instance);
+  }, [ready, layers, visible, selectedId]);
 
   // Marks a clicked place that has no zone. It lets clicks through to the map.
   useEffect(() => {
-    const instance = map.current
-    if (!instance || !point) return
-    const marker = new Marker({ color: SELECTED_COLOR }).setLngLat([point.lng, point.lat])
-    marker.getElement().style.pointerEvents = 'none'
-    marker.addTo(instance)
+    const instance = map.current;
+    if (!instance || !point) return;
+    const marker = new Marker({ color: SELECTED_COLOR }).setLngLat([
+      point.lng,
+      point.lat,
+    ]);
+    marker.getElement().style.pointerEvents = "none";
+    marker.addTo(instance);
     return () => {
-      marker.remove()
-    }
-  }, [point])
+      marker.remove();
+    };
+  }, [point]);
+
+  // Moves to a searched address, without zooming out if the map is already closer.
+  // MapLibre skips the animation when the user prefers reduced motion.
+  useEffect(() => {
+    const instance = map.current;
+    if (!instance || !flyTo) return;
+    instance.flyTo({
+      center: [flyTo.lng, flyTo.lat],
+      zoom: Math.max(instance.getZoom(), SEARCH_ZOOM),
+    });
+  }, [flyTo]);
 
   // The parent holds the map and the overlays drawn on it, such as the sample label.
   return (
@@ -323,5 +384,5 @@ export function MapView({
       <div ref={container} className="map h-full w-full" data-testid="map" />
       <MapLoading titles={loadingTitles} />
     </>
-  )
+  );
 }

@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     # Comma-separated browser origins allowed to call the API. Empty in production, where the
     # web app is served from the same origin. Local dev uses the Vite proxy, so no CORS either.
     cors_origins: str = ""
+    # OpenCage API key for address search (PRD decision D-14). Secret: only in .env, never with
+    # a VITE_ prefix. Empty means address search answers GEOCODER_UNAVAILABLE and nothing else changes.
+    geocoder_key: SecretStr = SecretStr("")
 
     # Sign-in (PRD Section 12.8). "off" keeps every route public, as in development, CI and the
     # offline demo. "on" needs the variables below; the app refuses to start without them.

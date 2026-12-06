@@ -19,6 +19,7 @@ Land Check is a map-first geographic hazard screening tool for insurance agencie
 | Scientific method and data background | [`docs/deep-research-report.md`](docs/deep-research-report.md) |
 | Python module contract | [`README.md`](README.md) |
 | Layer format, cell grid and coverage rules for every dataset | [`docs/LAYER_FORMAT.md`](docs/LAYER_FORMAT.md) |
+| Web app design rules: keep the shadcn components, layout, colours, motion | [`docs/DESIGN.md`](docs/DESIGN.md) |
 | Pull, set up and run the project | [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md) |
 | Coolify deployment, rollback and CI | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 | Task for the agent on the VPS | [`docs/VPS_AGENT_TASK.md`](docs/VPS_AGENT_TASK.md) |

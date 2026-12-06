@@ -1,7 +1,7 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
-import { DISCLAIMER } from './copy'
+import { COVERAGE_LEGEND, DISCLAIMER } from './copy'
 
 // MapLibre needs WebGL, which jsdom lacks. This stand-in offers a way to select a zone, to
 // click a place without one, and to fail a layer's tiles as the real map reports it.
@@ -125,6 +125,31 @@ describe('App', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('keeps API and dataset versions out of the header (#110)', async () => {
+    const health = {
+      status: 'ok',
+      version: '0.1.0',
+      git_commit: 'abc',
+      dataset_id: 'pilot-pechea',
+      dataset_version: 'v2',
+      sample: false,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.endsWith('/api/v1/layers')) return json(layersBody)
+        if (url.endsWith('/health')) return json(health)
+        return json({}, 404)
+      }),
+    )
+    render(<App />)
+    await screen.findByRole('checkbox', { name: layersBody.layers[0].title })
+    const header = screen.getByRole('heading', { level: 1, name: 'Land Check' }).closest('header')!
+    expect(header).toHaveTextContent('Land Check')
+    expect(header).not.toHaveTextContent(/API ok|0\.1\.0|pilot-pechea/)
+  })
+
   it('shows the legend for the visible layers and updates it with the checkboxes', async () => {
     vi.stubGlobal(
       'fetch',
@@ -138,15 +163,16 @@ describe('App', () => {
     )
     render(<App />)
     const title = layersBody.layers[0].title
-    const legend = await screen.findByRole('group')
-    expect(within(legend).getByText(title)).toBeInTheDocument()
+    // Each switched-on layer shows its legend in its card, and the coverage line under the cards.
+    expect(await screen.findByRole('list', { name: `Legend: ${title}` })).toBeInTheDocument()
+    expect(screen.getByText(COVERAGE_LEGEND)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('checkbox', { name: title }))
-    expect(within(legend).queryByText(title)).not.toBeInTheDocument()
-    expect(within(legend).getByText('Switch on a layer to see its legend.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: `Legend: ${title}` })).not.toBeInTheDocument()
+    expect(screen.queryByText(COVERAGE_LEGEND)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('checkbox', { name: title }))
-    expect(within(legend).getByText(title)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: `Legend: ${title}` })).toBeInTheDocument()
   })
 
   it('shows a clear error when the API is not reachable', async () => {

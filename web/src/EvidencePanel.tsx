@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Disclosure } from '@/components/Disclosure'
 import { ExternalLink } from '@/components/ExternalLink'
 import { SourceTag } from '@/components/SourceTag'
 import { StatusBadge } from '@/components/StatusBadge'
@@ -28,6 +29,8 @@ interface Props {
 }
 
 const EYEBROW = 'text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase'
+const DETAILS =
+  'grid grid-cols-[108px_minmax(0,1fr)] gap-x-3 text-[13px] leading-[18px] [&>*]:border-b [&>*]:border-border-soft [&>*]:py-[7px] [&>dt]:text-[12.5px] [&>dt]:text-muted-foreground [&>dd]:min-w-0 [&>dd]:break-words'
 
 export function EvidencePanel({
   evidence,
@@ -65,24 +68,33 @@ export function EvidencePanel({
           </Alert>
         ) : (
           // Screen readers announce changes in here, e.g. "Loading evidence...".
-          <div aria-live="polite" className="flex flex-col gap-4">
-            {evidence.status === 'idle' && <Idle />}
-            {evidence.status === 'loading' && <Loading />}
-            {evidence.status === 'loaded' && <ZoneEvidence zone={evidence.zone} layers={layers} />}
-            {evidence.status === 'point' && (
-              <PointEvidence
-                response={evidence.response}
-                layers={layers}
-                visible={visible}
-                failed={failed}
-                place={place}
-              />
-            )}
+          <div aria-live="polite">
+            {/* A new key for new evidence, so it fades in. */}
+            <div key={contentKey(evidence, place)} className="fade-in flex flex-col gap-4">
+              {evidence.status === 'idle' && <Idle />}
+              {evidence.status === 'loading' && <Loading />}
+              {evidence.status === 'loaded' && <ZoneEvidence zone={evidence.zone} layers={layers} />}
+              {evidence.status === 'point' && (
+                <PointEvidence
+                  response={evidence.response}
+                  layers={layers}
+                  visible={visible}
+                  failed={failed}
+                  place={place}
+                />
+              )}
+            </div>
           </div>
         )}
       </div>
     </aside>
   )
+}
+
+function contentKey(evidence: Evidence, place: { lng: number; lat: number } | null): string {
+  if (evidence.status === 'loaded') return `zone:${String(evidence.zone.id)}`
+  if (evidence.status === 'point' && place) return `point:${place.lng},${place.lat}`
+  return evidence.status
 }
 
 function Idle() {
@@ -130,6 +142,7 @@ function Loading() {
 function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
   const p = zone.properties
   const layer = layers.find((l) => l.id === p.layer_id)
+  const module = moduleTitle(p.hazard_type)
   // 0 is a real measurement and is shown. Only null becomes "Not available".
   const measurement = p.measurement === null ? null : `${p.measurement} ${p.unit}`
   return (
@@ -140,8 +153,8 @@ function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
         </Alert>
       )}
       <div className="flex flex-col gap-2.5">
-        <h3 className={EYEBROW}>{moduleTitle(p.hazard_type)}</h3>
-        {layer && <p className="text-[13px] leading-[18px] font-medium">{layer.title}</p>}
+        <p className={EYEBROW}>{module}</p>
+        <h3 className="text-[15px] leading-5 font-semibold">{layer?.title ?? module}</h3>
         <div className="flex flex-wrap gap-1.5">
           <StatusBadge status={p.coverage_status} />
           <SourceTag item={p} />
@@ -151,13 +164,18 @@ function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
         </p>
       </div>
 
-      <dl className="grid grid-cols-[108px_minmax(0,1fr)] gap-x-3 text-[13px] leading-[18px] [&>*]:border-b [&>*]:border-border-soft [&>*]:py-[7px] [&>dt]:text-[12.5px] [&>dt]:text-muted-foreground [&>dd]:min-w-0 [&>dd]:break-words">
+      <dl className={DETAILS}>
         <dt>Classification</dt>
         <dd>{displayValue(p.classification)}</dd>
         <dt>Measurement</dt>
         <dd>{displayValue(measurement)}</dd>
-        <dt>Observed</dt>
-        <dd className="font-mono text-[12.5px]">{p.observation_date}</dd>
+        {/* An observed zone's sentence already says its date. */}
+        {p.coverage_status !== 'observed' && (
+          <>
+            <dt>Date</dt>
+            <dd className="font-mono text-[12.5px]">{p.observation_date}</dd>
+          </>
+        )}
         {layer && (
           <>
             <dt>Sensor</dt>
@@ -167,12 +185,6 @@ function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
         <dt>Source</dt>
         <dd>
           <ExternalLink href={p.source_url}>{p.source_name}</ExternalLink>
-        </dd>
-        <dt>Zone</dt>
-        <dd className="font-mono text-xs">{String(zone.id)}</dd>
-        <dt>Method</dt>
-        <dd className="font-mono text-xs">
-          {p.method_version} · dataset {p.dataset_version}
         </dd>
       </dl>
 
@@ -190,13 +202,22 @@ function ZoneEvidence({ zone, layers }: { zone: ZoneDetail; layers: Layer[] }) {
           ))}
         </ul>
       </section>
-      <section className="flex flex-col gap-1.5">
-        <h4 className="text-[13px] font-semibold">Citation</h4>
-        <div className="flex flex-col gap-1.5 rounded-lg border bg-subtle px-3 py-2.5">
-          <p className="text-xs leading-[18px] text-ink-2">{p.attribution}</p>
-          <CopyButton text={p.attribution} />
+      <Disclosure label="Citation and technical details">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5 rounded-lg border bg-subtle px-3 py-2.5">
+            <p className="text-xs leading-[18px] text-ink-2">{p.attribution}</p>
+            <CopyButton text={p.attribution} />
+          </div>
+          <dl className={DETAILS}>
+            <dt>Zone</dt>
+            <dd className="font-mono text-xs">{String(zone.id)}</dd>
+            <dt>Method</dt>
+            <dd className="font-mono text-xs">
+              {p.method_version} · dataset {p.dataset_version}
+            </dd>
+          </dl>
         </div>
-      </section>
+      </Disclosure>
     </>
   )
 }
@@ -288,6 +309,7 @@ function PointEvidence({
   )
 }
 
+/** A layer's answer for the clicked place. Its date, source and method open on click. */
 function LayerStatus({ layer, status }: { layer: Layer; status: CoverageStatus }) {
   return (
     <section aria-label={layer.title} className="flex flex-col gap-2 rounded-lg border bg-background p-3">
@@ -299,15 +321,20 @@ function LayerStatus({ layer, status }: { layer: Layer; status: CoverageStatus }
       <p className="text-sm leading-5 font-medium">
         {statusMessage(layer.hazard_type, status, layer.observation_date)}
       </p>
-      <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs leading-[18px] text-muted-foreground">
-        <span className="font-mono text-[11.5px]">{layer.observation_date}</span>
-        <span aria-hidden="true">·</span>
-        <ExternalLink href={layer.source_url}>{layer.source_name}</ExternalLink>
-        <span aria-hidden="true">·</span>
-        <span className="font-mono text-[11.5px]">
-          {layer.method_version} · dataset {layer.dataset_version}
-        </span>
-      </p>
+      <Disclosure label="Details">
+        <dl className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-2 gap-y-1 text-[12.5px] leading-[18px] [&>dt]:text-muted-foreground [&>dd]:min-w-0 [&>dd]:break-words">
+          <dt>Date</dt>
+          <dd className="font-mono text-xs">{layer.observation_date}</dd>
+          <dt>Source</dt>
+          <dd>
+            <ExternalLink href={layer.source_url}>{layer.source_name}</ExternalLink>
+          </dd>
+          <dt>Method</dt>
+          <dd className="font-mono text-xs">
+            {layer.method_version} · dataset {layer.dataset_version}
+          </dd>
+        </dl>
+      </Disclosure>
     </section>
   )
 }

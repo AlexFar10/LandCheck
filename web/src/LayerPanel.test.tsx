@@ -46,7 +46,8 @@ describe('LayerPanel', () => {
   it('lists layers from the API with date and source link', () => {
     render(<LayerPanel health={health} layers={[layer]} error={null} {...noToggle} />)
     expect(screen.getByText(layer.title)).toBeInTheDocument()
-    expect(screen.getByText('2000-01-01')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: `Details: ${layer.title}` }))
+    expect(screen.getByText('2000-01-01')).toBeVisible()
     expect(screen.getByRole('link', { name: layer.source_name })).toHaveAttribute(
       'href',
       layer.source_url,
@@ -131,16 +132,35 @@ describe('LayerPanel', () => {
     }
   })
 
-  it('opens the meaning and limitations of default layers and lets the others be opened', () => {
-    const hidden = { ...layer, id: 'hidden', title: 'Hidden layer', default_visible: false, meaning: 'Hidden meaning.' }
-    render(<LayerPanel health={null} layers={[layer, hidden]} error={null} {...noToggle} />)
-    const [open, closed] = screen.getAllByRole('button', { name: 'Meaning and limitations' })
-    expect(open).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByText(layer.meaning)).toBeVisible()
-    expect(closed).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('Hidden meaning.')).not.toBeVisible()
-    fireEvent.click(closed)
-    expect(screen.getByText('Hidden meaning.')).toBeVisible()
+  it('shows only the title and tag until the details are opened', () => {
+    const other = { ...layer, id: 'other', title: 'Other layer', meaning: 'Other meaning.' }
+    render(<LayerPanel health={null} layers={[layer, other]} error={null} {...noToggle} />)
+    const first = screen.getByRole('button', { name: `Details: ${layer.title}` })
+    const second = screen.getByRole('button', { name: `Details: ${other.title}` })
+    for (const button of [first, second]) expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText(layer.meaning)).not.toBeVisible()
+    expect(screen.getByText('Other meaning.')).not.toBeVisible()
+    for (const method of screen.getAllByText('fixture-0 · dataset fixture-0', { selector: 'span' }))
+      expect(method).not.toBeVisible()
+
+    fireEvent.click(second)
+    expect(second).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Other meaning.')).toBeVisible()
+    expect(screen.getByText(layer.meaning)).not.toBeVisible()
+    fireEvent.click(second)
+    expect(screen.getByText('Other meaning.')).not.toBeVisible()
+  })
+
+  it('folds a module section away and opens it again', () => {
+    render(<LayerPanel health={null} layers={[layer]} error={null} {...noToggle} />)
+    const fold = screen.getByRole('button', { name: 'Flood' })
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('checkbox', { name: layer.title })).toBeInTheDocument()
+    fireEvent.click(fold)
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('checkbox', { name: layer.title })).not.toBeInTheDocument()
+    fireEvent.click(fold)
+    expect(screen.getByRole('checkbox', { name: layer.title })).toBeInTheDocument()
   })
 
   it('says when a visible layer is still loading its map data', () => {
@@ -183,14 +203,18 @@ describe('LayerPanel', () => {
     expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
   })
 
-  it('shows a grid layer swatch as a fill without an outline, and a polygon layer with one', () => {
-    const cells: Layer = { ...layer, id: 'cells', title: 'Cells', grid_id: 'galati-utm35n-200m-v1' }
-    render(<LayerPanel health={health} layers={[layer, cells]} error={null} {...noToggle} />)
-    expect(screen.getByTitle('Fill on the map').querySelector('rect')?.getAttribute('stroke')).toBe(
-      'none',
+  it('does not show a failed layer\'s legend, only its error', () => {
+    render(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        failed={{ [layer.id]: true }}
+        onToggle={() => {}}
+      />,
     )
-    expect(
-      screen.getByTitle('Outline on the map').querySelector('rect')?.getAttribute('stroke'),
-    ).not.toBe('none')
+    expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: `Legend: ${layer.title}` })).not.toBeInTheDocument()
   })
 })

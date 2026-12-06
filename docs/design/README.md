@@ -28,3 +28,5 @@
 | `14-google-invite-step-1440.jpg` | A new Google account enters its invite code |
 | `76-grid-no-outlines.jpg` | Grid cells before and after #76: an outline round every 200 m cell, then fills without outlines. Summer vegetation 2018 with the CEMS delineation, from a 13-layer test merge |
 | `76-grid-selected-cell.jpg` | A selected grid cell keeps its outline |
+| `110-zone-selected-1440.jpg` | After #110 (`pilot-pechea/v2`, December 6): the layers sidebar with a layer's details open and two layers on, each with its legend in its row, and a flood zone selected with one title |
+| `110-place-selected-1440.jpg` | After #110: a clicked place, with a layer's date, source and method opened under "Details" |

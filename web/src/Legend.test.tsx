@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { COVERAGE_LEGEND } from './copy'
-import { Legend } from './Legend'
+import { CoverageLegend, LayerLegend } from './Legend'
+import { LayerPanel } from './LayerPanel'
 import type { Layer } from './types'
 
 const base: Omit<Layer, 'id' | 'title' | 'default_visible'> = {
@@ -37,6 +38,18 @@ const monitoring: Layer = {
 }
 const layers = [delineation, monitoring]
 
+// The layer panel shows each switched-on layer's legend in its card.
+const panel = (shown: Layer[], visible: Record<string, boolean>, unclassified = {}) => (
+  <LayerPanel
+    health={null}
+    layers={shown}
+    error={null}
+    visible={visible}
+    unclassified={unclassified}
+    onToggle={() => {}}
+  />
+)
+
 describe('Legend', () => {
   it('names the grey only once the map reports an unclassified zone of the layer', () => {
     const ground: Layer = {
@@ -49,34 +62,36 @@ describe('Legend', () => {
         { label: 'Rising', color: '#542788' },
       ],
     }
-    const { rerender } = render(<Legend layers={[ground]} visible={{ ground: true }} />)
+    const { rerender } = render(<LayerLegend layer={ground} dash={null} />)
     expect(screen.queryByText('Not classified')).not.toBeInTheDocument()
-    rerender(<Legend layers={[ground]} visible={{ ground: true }} unclassified={{ ground: true }} />)
+    rerender(<LayerLegend layer={ground} dash={null} unclassified />)
     expect(screen.getByText('Not classified')).toBeInTheDocument()
-    rerender(<Legend layers={[ground]} visible={{ ground: true }} unclassified={{ ground: false }} />)
+    rerender(<LayerLegend layer={ground} dash={null} unclassified={false} />)
     expect(screen.queryByText('Not classified')).not.toBeInTheDocument()
   })
 
-  it('lists only the layers that are switched on, with a text label for each colour', () => {
-    render(<Legend layers={layers} visible={{ del: true }} />)
-    expect(screen.getByText(delineation.title)).toBeInTheDocument()
-    expect(screen.queryByText(monitoring.title)).not.toBeInTheDocument()
-    expect(screen.getByText('Mapped as flooded')).toBeInTheDocument()
+  it('shows a legend only in the cards of switched-on layers, with a text label for each colour', () => {
+    render(panel(layers, { del: true }))
+    expect(screen.getByRole('list', { name: `Legend: ${delineation.title}` })).toHaveTextContent(
+      'Mapped as flooded',
+    )
+    expect(screen.queryByRole('list', { name: `Legend: ${monitoring.title}` })).toBeNull()
+    expect(screen.getAllByText('Mapped as flooded')).toHaveLength(1)
     expect(screen.getByText(COVERAGE_LEGEND)).toBeInTheDocument()
   })
 
   it('follows the layer checkboxes', () => {
-    const { rerender } = render(<Legend layers={layers} visible={{ del: true }} />)
-    rerender(<Legend layers={layers} visible={{ del: true, monit: true }} />)
-    expect(screen.getByText(monitoring.title)).toBeInTheDocument()
+    const { rerender } = render(panel(layers, { del: true }))
+    rerender(panel(layers, { del: true, monit: true }))
     expect(screen.getAllByText('Mapped as flooded')).toHaveLength(2)
 
-    rerender(<Legend layers={layers} visible={{ del: false, monit: true }} />)
-    expect(screen.queryByText(delineation.title)).not.toBeInTheDocument()
+    rerender(panel(layers, { del: false, monit: true }))
+    expect(screen.queryByRole('list', { name: `Legend: ${delineation.title}` })).toBeNull()
+    expect(screen.getByRole('list', { name: `Legend: ${monitoring.title}` })).toBeInTheDocument()
   })
 
   it('draws two layers of the same colour with different outlines', () => {
-    render(<Legend layers={layers} visible={{ del: true, monit: true }} />)
+    render(panel(layers, { del: true, monit: true }))
     const rects = document.querySelectorAll('.legend rect')
     expect(rects).toHaveLength(2)
     expect(rects[0].getAttribute('fill')).toBe(rects[1].getAttribute('fill'))
@@ -85,15 +100,15 @@ describe('Legend', () => {
     )
   })
 
-  it('asks to switch on a layer when none is visible', () => {
-    render(<Legend layers={layers} visible={{}} />)
-    expect(screen.getByText('Switch on a layer to see its legend.')).toBeInTheDocument()
+  it('shows no coverage line while no layer is switched on', () => {
+    render(panel(layers, {}))
+    expect(document.querySelectorAll('.legend')).toHaveLength(0)
     expect(screen.queryByText(COVERAGE_LEGEND)).not.toBeInTheDocument()
   })
 
-  it('shows nothing before the layers have loaded', () => {
-    const { container } = render(<Legend layers={[]} visible={{}} />)
-    expect(container).toBeEmptyDOMElement()
+  it('says that outside the coverage line is not safe', () => {
+    render(<CoverageLegend />)
+    expect(screen.getByText(COVERAGE_LEGEND)).toBeInTheDocument()
   })
 
   it('labels grid classes and never calls a class safe or low risk', () => {
@@ -109,14 +124,13 @@ describe('Legend', () => {
         { label: 'Rising (positive mm/year)', color: '#2166AC' },
       ],
     }
-    render(<Legend layers={[ground]} visible={{ ground: true }} />)
-    const items = within(screen.getByRole('group')).getAllByRole('listitem')
+    render(<LayerLegend layer={ground} dash={null} />)
+    const items = screen.getAllByRole('listitem')
     expect(items.map((item) => item.textContent)).toEqual(
       expect.arrayContaining(ground.legend.map((entry) => expect.stringContaining(entry.label))),
     )
-    const text = screen.getByRole('group').textContent ?? ''
-    expect(text).not.toMatch(/low risk/i)
-    expect(text.replace(COVERAGE_LEGEND, '')).not.toMatch(/safe/i)
+    const text = screen.getByRole('list').textContent ?? ''
+    expect(text).not.toMatch(/low risk|safe/i)
   })
 
   it('shows a not_observed entry faint and without an outline, as the map draws it', () => {
@@ -130,10 +144,9 @@ describe('Legend', () => {
         { label: 'In the scene, no water mapped', color: '#64748b', coverage_status: 'not_observed' },
       ],
     }
-    render(<Legend layers={[s1]} visible={{ s1: true }} />)
-    const legend = screen.getByRole('group')
-    expect(within(legend).getByText('Water mapped in the cell')).toBeInTheDocument()
-    expect(within(legend).getByText('In the scene, no water mapped')).toBeInTheDocument()
+    render(<LayerLegend layer={s1} dash={null} />)
+    expect(screen.getByText('Water mapped in the cell')).toBeInTheDocument()
+    expect(screen.getByText('In the scene, no water mapped')).toBeInTheDocument()
     const [water, noWater] = document.querySelectorAll('.legend rect')
     expect(water.getAttribute('stroke')).toBe('#0e7490')
     expect(noWater.getAttribute('stroke')).toBe('none')
@@ -151,7 +164,7 @@ describe('Legend', () => {
       grid_id: 'galati-utm35n-200m-v1',
       legend: [{ label: 'Arable land', color: '#ca8a04' }],
     }
-    render(<Legend layers={[cells, delineation]} visible={{ cells: true, del: true }} />)
+    render(panel([cells, delineation], { cells: true, del: true }))
     const [cell, polygon] = document.querySelectorAll('.legend rect')
     expect(cell.getAttribute('stroke')).toBe('none')
     expect(Number(cell.getAttribute('fill-opacity'))).toBeGreaterThan(
@@ -174,13 +187,7 @@ describe('Legend', () => {
         tiles: '/api/v1/tiles/s1/{z}/{x}/{y}.png',
       },
     }
-    render(
-      <Legend
-        layers={[s1, delineation]}
-        visible={{ s1: true, del: true }}
-        unclassified={{ s1: true }}
-      />,
-    )
+    render(panel([s1, delineation], { s1: true, del: true }, { s1: true }))
     expect(
       screen.getAllByText('Drawn from the 10 m source pixels. A click selects the grid cell.'),
     ).toHaveLength(1)

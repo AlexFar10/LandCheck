@@ -13,8 +13,8 @@ interface Props {
 export function MapLoading({ titles }: Props) {
   if (titles.length === 0) return null
   const text = titles.length === 1 ? `Loading ${titles[0]}…` : `Loading ${titles.length} layers…`
-  // Top right, under the zoom buttons and the scale, so it never covers the legend (top left) or
-  // the sample label (top centre).
+  // Top right, under the zoom buttons and the scale, so it never covers the sample label (top
+  // centre).
   return (
     <div
       className="map-loading pointer-events-none absolute top-[132px] right-2.5 z-10 flex max-w-[calc(100%-320px)] items-center gap-2 rounded-full border bg-background/95 px-3 py-1.5 text-xs whitespace-nowrap text-ink-2 shadow-md"

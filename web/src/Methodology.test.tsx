@@ -32,7 +32,7 @@ const layer: Layer = {
 }
 
 const openDialog = () => {
-  const button = screen.getByRole('button', { name: 'Methodology and sources' })
+  const button = screen.getByRole('button', { name: 'Sources' })
   fireEvent.click(button)
   return button
 }
@@ -43,7 +43,7 @@ describe('Methodology', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     openDialog()
 
-    const dialog = screen.getByRole('dialog', { name: 'Methodology and sources' })
+    const dialog = screen.getByRole('dialog', { name: 'Sources and method' })
     expect(dialog).toHaveTextContent(DISCLAIMER)
     const section = within(dialog).getByRole('region', { name: layer.title })
     for (const text of ['2000-01-01', 'Not available', 'test-0 · dataset v0', layer.attribution, layer.meaning, 'Test limitation.', 'Sample'])

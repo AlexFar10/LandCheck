@@ -19,8 +19,8 @@ import type { Layer } from './types'
 
 const HEADING = 'text-[15px] leading-5 font-semibold'
 
-/** The printed page (PRD LC-34): the map, its legend, the evidence of each visible layer, the
- * credits and the disclaimer. Every value comes from the API, as in the evidence panel. */
+/** The printed page (PRD LC-34): the disclaimer, the map, its legend, the evidence of each visible
+ * layer and the credits. Every value comes from the API, as in the evidence panel. */
 export function ExportReport({ report }: { report: Report }) {
   const { place, address, evidence, layers, map } = report
   const dashes = outlineDashes(layers)
@@ -96,7 +96,7 @@ export function ExportReport({ report }: { report: Report }) {
             className="flex flex-col gap-4 [&>.keep-with-next]:border-t [&>.keep-with-next]:pt-4"
           >
             {zones.map((zone) => (
-              <ZoneEvidence key={String(zone.id)} zone={zone} layers={layers} expanded />
+              <ZoneEvidence key={String(zone.id)} zone={zone} layers={layers} printed />
             ))}
             {zones.length === 0 && <LayerWithoutZone layer={layer} status={status} />}
           </section>
@@ -124,8 +124,6 @@ export function ExportReport({ report }: { report: Report }) {
             <li>Address search by OpenCage, using data © OpenStreetMap contributors (ODbL)</li>
           )}
         </ul>
-        {/* In the credits' section, so it is never alone on the last page. */}
-        <p className="mt-2 border-t pt-3 font-medium">{DISCLAIMER}</p>
       </section>
     </article>
   )

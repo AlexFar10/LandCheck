@@ -220,8 +220,6 @@ describe('the report', () => {
       const evidence = within(report).getByRole('region', { name: `Layer ${id}` })
       expect(evidence).toHaveTextContent(`Meaning ${id}`)
       expect(evidence).toHaveTextContent(`Limitation ${id}`)
-      expect(evidence).toHaveTextContent(`Citation ${id}`)
-      expect(evidence).toHaveTextContent('dataset v9')
       expect(evidence).toHaveTextContent('2024-09-15')
       expect(within(evidence).getByRole('link', { name: `Source ${id}` })).toHaveAttribute(
         'href',
@@ -231,13 +229,35 @@ describe('the report', () => {
     }
     expect(credits).toHaveTextContent('OpenStreetMap')
     expect(report).not.toHaveTextContent('Layer hidden')
-    expect(report).toHaveTextContent(DISCLAIMER)
+    // Once, at the top.
+    expect(within(report).getAllByText(DISCLAIMER)).toHaveLength(1)
+    expect(within(report).getByText(DISCLAIMER).closest('header')).not.toBeNull()
     expect(report).toHaveTextContent('45.6050° N, 27.7050° E')
     expect(report).toHaveTextContent(isoDate(new Date()))
     expect(report).not.toHaveTextContent('SAMPLE DATA')
     expect(report).not.toHaveTextContent('OpenCage')
     // Nothing in it needs a click.
     expect(within(report).queryByRole('button')).toBeNull()
+  })
+
+  it('leaves the citation and technical details to the evidence panel', async () => {
+    serve()
+    const report = await exportReport()
+    // With a zone (cems) and without one (s1). The credits hold each citation once.
+    for (const id of [CEMS, S1, GROUND])
+      expect(within(report).getAllByText(`Citation ${id}`)).toHaveLength(1)
+    expect(report).not.toHaveTextContent('Citation and technical details')
+    expect(report).not.toHaveTextContent('cems-1')
+    expect(report).not.toHaveTextContent('cems-ingest-0.1')
+    expect(report).not.toHaveTextContent('dataset v9')
+
+    const panel = screen.getByRole('complementary', { name: 'Evidence' })
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'Citation and technical details', hidden: true }),
+    )
+    expect(panel).toHaveTextContent('Citation cems')
+    expect(panel).toHaveTextContent('Zonecems-1')
+    expect(panel).toHaveTextContent('cems-ingest-0.1 · dataset v9')
   })
 
   it('prints null as "Not available", 0 as 0, and never calls a place safe', async () => {

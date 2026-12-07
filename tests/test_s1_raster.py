@@ -268,3 +268,75 @@ def test_a_fresh_layer_keeps_its_legend(source, tmp_path):
     meta = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
     assert meta["legend"] == list(s1_cells.LEGEND)
     assert "legend_marked" not in meta["provenance"]
+
+
+# The committed October 2016 layer (#127): v2 is v1 plus the raster from the mask AlexFar10 shared
+# on #86, with the #76 legend. The mask itself is not in the repo, so these tests check the raster
+# against the published cells and the numbers v1 recorded from the mask.
+LAYER_2016 = "flood_s1_pechea_20161014"
+V1_2016 = REPO_ROOT / "datasets" / "pechea-s1-flood-2016" / "v1"
+V2_2016 = REPO_ROOT / "datasets" / "pechea-s1-flood-2016" / "v2"
+
+
+def test_committed_2016_v2_keeps_v1_cells_and_texts():
+    v1, v2 = load_dataset(V1_2016), load_dataset(V2_2016)
+    old, new = v1.layers[LAYER_2016].meta, v2.layers[LAYER_2016].meta
+    assert v2.manifest.dataset_version == "v2"
+    assert old.raster is None and new.raster is not None
+    for field in ("title", "meaning", "limitations", "attribution", "observation_date"):
+        assert getattr(new, field) == getattr(old, field)
+    assert new.default_visible is False
+    assert {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v2.zones.items()
+    } == {
+        k: (z.properties.coverage_status, z.properties.measurement)
+        for k, (z, _) in v1.zones.items()
+    }
+    assert len(v2.zones) == 15_119
+    # The provenance v1 recorded stays, and the raster names the mask it came from.
+    for key, value in old.provenance.items():
+        assert new.provenance[key] == value
+    assert new.provenance["raster_from_mask"]["mask_sha256"] == old.provenance["mask_sha256"]
+
+
+def test_committed_2016_v2_has_the_coverage_status_legend():
+    # v1 had the pre-#76 legend, so the map could not colour its cells (#127).
+    old = load_dataset(V1_2016).layers[LAYER_2016].meta
+    new = load_dataset(V2_2016).layers[LAYER_2016].meta
+    assert all(e.coverage_status is None for e in old.legend)
+    assert [e.model_dump() for e in new.legend] == list(s1_cells.LEGEND)
+    assert [c.legend_label for c in new.raster.classes] == [
+        "Water mapped in the cell",
+        "In the scene, no water mapped",
+    ]
+    assert "legend_marked" in new.provenance
+
+
+def test_committed_2016_v2_raster_gives_the_published_cells():
+    from landcheck.grid import load_grid
+    from landcheck.rasters import check_raster
+
+    meta = json.loads((V2_2016 / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
+    features = json.loads((V2_2016 / "layers" / f"{LAYER_2016}.geojson").read_text("utf-8"))[
+        "features"
+    ]
+    raster = (V2_2016 / "rasters" / f"{LAYER_2016}.tif").read_bytes()
+    zone_cells = set(s1_raster._published_cells(features))
+    assert s1_raster._cells_of(raster, meta["grid_id"]) == s1_raster._published_cells(features)
+    # No classified pixel outside a cell with a zone (#105).
+    check_raster(raster, meta["raster"], load_grid(meta["grid_id"]), zone_cells)
+
+
+def test_committed_2016_v2_raster_holds_the_mask_water_inside_the_layer_cells():
+    v1 = json.loads((V1_2016 / "manifest.json").read_text(encoding="utf-8"))["layers"][0]
+    data = pixels((V2_2016 / "rasters" / f"{LAYER_2016}.tif").read_bytes())
+    water = int((data == s1_raster.WATER).sum())
+    nodata = int((data == 0).sum())
+    # 26,336 water pixels (263.36 ha at 10 m). The mask has 263.59 ha: the other 23 pixels lie
+    # in the 243 cells the layer leaves out under min_valid_share, which are nodata here, as are
+    # all their pixels.
+    assert water == 26_336
+    assert round(water * 0.01, 2) <= v1["provenance"]["mask_water_ha"]
+    assert v1["provenance"]["cells_below_min_valid_share"] == 243
+    assert nodata > v1["provenance"]["mask_nodata_pixels"]

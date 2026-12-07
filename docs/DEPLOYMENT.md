@@ -117,7 +117,7 @@ Runtime environment variables:
 | Variable | Value |
 |---|---|
 | `PORT` | `3000` |
-| `LANDCHECK_DATASET_DIR` | Leave unset. The image sets it to the packaged pilot dataset, `/app/datasets/pilot-pechea/v3`. |
+| `LANDCHECK_DATASET_DIR` | Leave unset. The image sets it to the packaged pilot dataset, `/app/datasets/pilot-pechea/v4`. |
 | `LANDCHECK_AUTH` | `off` (the default) or `on` for sign-in (PRD Section 12.8) |
 
 With `LANDCHECK_AUTH=on`, also set the variables below. The app refuses to start if one is missing, and names the variable, never its value.

@@ -54,17 +54,17 @@ Tick a box only after seeing the feature work on the deployed app with the demo 
 
 ### 4. The layers in the data
 
-The deployed app serves `pilot-pechea` **v2**. **v3** adds the land-use and 2016 layers and is pending in #101 (waits for istef1's approval).
+The deployed app serves `pilot-pechea` **v3** (#101, deployed December 7): v2 plus the land-use and October 2016 layers. **v4** (#128) is merged into `dev` and reaches the app at the next redeploy. It is v3 with the October 2016 layer drawn from its 10 m pixels. Check the version on `/health`.
 
 | Layer title (as in the app) | Module | Date | Sensor | Drawn as | In |
 |---|---|---|---|---|---|
-| Flood extent, first estimate (14 Sep 2024) | Flood | 2024-09-14 | Sentinel-1 | CEMS polygons | v2, v3 |
-| Flood extent, delineation (15 Sep 2024), **on by default** | Flood | 2024-09-15 | PAZ | CEMS polygons | v2, v3 |
-| Flood extent, monitoring 1 (17 Sep 2024) | Flood | 2024-09-17 | COSMO-SkyMed Second Generation | CEMS polygons | v2, v3 |
-| Flood extent, Land Check Sentinel-1 (14 Sep 2024) | Flood | 2024-09-14 | Sentinel-1 | 10 m raster in v3 (#98, #101), 200 m cells in v2 | v2, v3 |
-| Flood extent, Land Check Sentinel-1 (14 Oct 2016) | Flood | 2016-10-14 | Sentinel-1 | 200 m cells | v3 |
-| Ground movement, vertical (EGMS 2020-2025) | Ground stability | up to 2025-11-25 | Sentinel-1 (EGMS) | 200 m cells | v2, v3 |
-| Summer vegetation (NDVI), 2018 to 2025, one layer a year | Land use | 31 August of each year | Sentinel-2 MSI | 200 m cells | v3 |
+| Flood extent, first estimate (14 Sep 2024) | Flood | 2024-09-14 | Sentinel-1 | CEMS polygons | v2 to v4 |
+| Flood extent, delineation (15 Sep 2024), **on by default** | Flood | 2024-09-15 | PAZ | CEMS polygons | v2 to v4 |
+| Flood extent, monitoring 1 (17 Sep 2024) | Flood | 2024-09-17 | COSMO-SkyMed Second Generation | CEMS polygons | v2 to v4 |
+| Flood extent, Land Check Sentinel-1 (14 Sep 2024) | Flood | 2024-09-14 | Sentinel-1 | 10 m raster from v3 (#98, #101), 200 m cells in v2 | v2 to v4 |
+| Flood extent, Land Check Sentinel-1 (14 Oct 2016) | Flood | 2016-10-14 | Sentinel-1 | 10 m raster in v4 (#128), grey 200 m cells in v3 | v3, v4 |
+| Ground movement, vertical (EGMS 2020-2025) | Ground stability | up to 2025-11-25 | Sentinel-1 (EGMS) | 200 m cells | v2 to v4 |
+| Summer vegetation (NDVI), 2018 to 2025, one layer a year | Land use | 31 August of each year | Sentinel-2 MSI | 200 m cells | v3, v4 |
 
 Facts from `datasets/pilot-pechea/v*/manifest.json`. Only the 15 September layer is on when the app opens.
 
@@ -91,12 +91,13 @@ Facts from `datasets/pilot-pechea/v*/manifest.json`. Only the 15 September layer
 ### 7. Our own Sentinel-1 flood map (C5, #25, #26, #98)
 
 - [ ] **Live**, off by default. "Flood extent, Land Check Sentinel-1 (14 Sep 2024)", tagged "Land Check analysis" in orange.
-- [ ] With v3 (#101) the map draws it as the 10 m raster, not 200 m cells. The evidence still comes from the 200 m cell.
+- [ ] Since v3 (#101) the map draws it from the 10 m raster, not 200 m cells. The evidence still comes from the 200 m cell.
+- [ ] "Flood extent, Land Check Sentinel-1 (14 Oct 2016)", off by default, is the same method on the October 2016 flood. It has no reference map. In v4 (#128) it is drawn from its 10 m pixels; in v3 its cells are grey. It is not in the walkthrough: mention it only if asked, with its limitations.
 - **Say:** "We made this layer ourselves from Sentinel-1 radar. It is a comparison layer, not a validated result." Its agreement with the CEMS first estimate is **not independent validation**, because both come from the same image ([`S1_FLOOD_METHOD.md`](S1_FLOOD_METHOD.md) Section 3).
 
 ### 8. Land use: summer vegetation (C4, #28, #88)
 
-- [ ] **Pending #101.** Eight layers, one a year from 2018 to 2025, off by default. Each 200 m cell has a vegetation class from the summer NDVI median.
+- [ ] **Live since v3 (#101).** Eight layers, one a year from 2018 to 2025, off by default. Each 200 m cell has a vegetation class from the summer NDVI median.
 - **Say:** "A vegetation class per cell and year from Sentinel-2." Do not call it a land-use map or a risk.
 
 ### 9. Address search (LC-33, #70, #112)
@@ -143,7 +144,7 @@ Facts from `datasets/pilot-pechea/v*/manifest.json`. Only the 15 September layer
 
 ### The day before (December 10)
 
-- [ ] `pilot-pechea` v3 (#101) is merged and deployed, or the team has decided to demo on v2. The walkthrough's layer steps depend on it.
+- [ ] `pilot-pechea` v4 (#128) is deployed: `/health` reports `"dataset_version":"v4"`. The walkthrough's layer steps depend on it.
 - [ ] The full demo path is tested on the deployed app by someone other than the presenter (#52).
 - [ ] The walkthrough is rehearsed twice by two people, with real times in its table (#54).
 - [ ] `main` holds the release and the deployed app reports the expected commit and dataset version on `/health` (#55).
@@ -204,11 +205,11 @@ A deck of about 10 slides that frames the live demo. The live demo is the centre
 
 ## What the walkthrough needs to change
 
-`DEMO_WALKTHROUGH.md` was written on the earlier screens. Before the rehearsal (#54):
+`DEMO_WALKTHROUGH.md` was written on the earlier screens. Before the rehearsal (#54). PR #126 (Alex) covers items 2, 5 and 6, adds a landmark for the Galați cell, and waits for Ceca's review:
 
 1. **"Dataset pilot-pechea v2" in the left panel** is gone (#110). Check the dataset on `/health` instead, or by the layers listed.
 2. **Feature counts** (131, 108, 237) are no longer on the layer cards. Either drop them from the script or say them as facts from the Copernicus product, not from the screen.
 3. **Step 3, "the credit on the map":** the map shows the OpenStreetMap credit. The Copernicus citation is in the evidence panel's "Citation and technical details" and in "Sources".
-4. **Step 7, "Land use is not assessed":** true on v2. With v3 (#101) land use has layers, and they are off by default, so the panel will not say "not assessed" for land use.
+4. **Step 7, "Land use is not assessed":** true on v2 only. From v3 land use has layers, off by default, so the panel does not say "not assessed" for land use.
 5. **New steps to add, after step 8:** an address search (Section 9 above) and the PDF export (Section 10), as PRD 21 already plans at 4:00. Keep the slot at about 5 minutes by dropping the optional step 10 if needed.
 6. **Sign-in** is now required (D-16): sign in before the session starts.

@@ -15,7 +15,7 @@ says "no data", which never means "safe".
 
 ## What the app shows
 
-The container serves one precomputed dataset, `datasets/pilot-pechea/v3`. A click never starts
+The container serves one precomputed dataset, `datasets/pilot-pechea/v4`. A click never starts
 satellite processing.
 
 | Layer | Source | On at start |
@@ -50,7 +50,7 @@ python3 -m venv --copies .venv && . .venv/bin/activate
 pip install -e ".[dev,ingest,landuse]"   # the API, plus what the full test suite needs (as CI)
 
 # API on http://127.0.0.1:3000, OpenAPI docs at /docs
-LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v3 \
+LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v4 \
   uvicorn landcheck.api.main:app --reload --host 127.0.0.1 --port 3000
 
 # Web app on http://127.0.0.1:5173. It proxies /api and /health to the API.
@@ -101,9 +101,9 @@ Every dataset uses the shared layer format in [docs/LAYER_FORMAT.md](docs/LAYER_
 
 | Folder | Contents |
 |---|---|
-| `datasets/pilot-pechea/v1`, `v2`, `v3` | v3 is the served dataset. v2 = v1's three CEMS layers, the EGMS ground layer and the Sentinel-1 layer. v3 = v2 with the Sentinel-1 layer from `pechea-s1-flood/v3`, plus the October 2016 and summer vegetation layers |
+| `datasets/pilot-pechea/v1` to `v4` | v4 is the served dataset. v2 = v1's three CEMS layers, the EGMS ground layer and the Sentinel-1 layer. v3 = v2 with the Sentinel-1 layer from `pechea-s1-flood/v3`, plus the October 2016 and summer vegetation layers. v4 = v3 with the October 2016 layer from `pechea-s1-flood-2016/v2` |
 | `datasets/pechea-s1-flood/v1`, `v2`, `v3` | Our September 2024 Sentinel-1 flood layer. v2 adds its 10 m raster. v3 masks the raster and has the #76 legend: use v3 |
-| `datasets/pechea-s1-flood-2016/v1` | Our October 2016 Sentinel-1 flood layer |
+| `datasets/pechea-s1-flood-2016/v1`, `v2` | Our October 2016 Sentinel-1 flood layer. v2 adds its 10 m raster and the #76 legend: use v2 |
 | `datasets/pechea-landuse/v1` | Summer vegetation (NDVI) classes, 2018 to 2025 |
 | `datasets/pilot-pechea/context`, `ground` | Inputs: DEM, JRC water occurrence, rain, the EGMS point extract |
 

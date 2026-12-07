@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     # HTTP port. PORT has no LANDCHECK_ prefix because the platform (Coolify) sets it.
     port: int = Field(default=3000, validation_alias=AliasChoices("PORT"))
     # Dataset folder in the PRD Section 7.4 layout. Unset means the bundled sample fixture.
-    # The container image sets it to the packaged pilot dataset (datasets/pilot-pechea/v1).
+    # The container image sets it to the packaged pilot dataset (datasets/pilot-pechea/v4).
     dataset_dir: Path | None = None
     # Comma-separated browser origins allowed to call the API. Empty in production, where the
     # web app is served from the same origin. Local dev uses the Vite proxy, so no CORS either.

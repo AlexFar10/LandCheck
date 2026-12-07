@@ -2,7 +2,7 @@
 
 Covers everything under `datasets/pilot-pechea/`. Licence terms were read on 2026-12-01. These notices apply to the data only, not to the code in this repository.
 
-## Copernicus EMS flood extents (`v1/`, `v2/`, `v3/`)
+## Copernicus EMS flood extents (`v1/` to `v4/`)
 
 - Copernicus Emergency Management Service (© 2024 European Union), [EMSR758] Pechea (AOI03): First Estimate Product
 - Copernicus Emergency Management Service (© 2024 European Union), [EMSR758] Pechea (AOI03): Delineation
@@ -12,7 +12,7 @@ Contains modified Copernicus Service information [2024]. Changes by Land Check: 
 
 Terms: https://mapping.emergency.copernicus.eu/terms-and-conditions/
 
-## Land Check Sentinel-1 flood extent, 14 September 2024 (`v2/` and `v3/`, `layers/flood_s1_pechea_20240914.geojson`)
+## Land Check Sentinel-1 flood extent, 14 September 2024 (`v2/` to `v4/`, `layers/flood_s1_pechea_20240914.geojson`)
 
 Land Check processing of Copernicus Sentinel-1 data (© European Union, ESA), accessed through Google Earth Engine. Permanent water removed with JRC Global Surface Water v1.5 (© European Commission JRC), credited in full in the JRC section below.
 
@@ -22,27 +22,29 @@ Scenes: `S1A_IW_GRDH_1SDV_20240902T042150_20240902T042215_055481_06C4C3_060D` (b
 
 Changes by Land Check: VV band only, cut to the Pechea area, Lee speckle filter, water mapped by change detection against 2 September 2024 (event below -18 dB and a drop of at least 3 dB), permanent water (JRC occurrence of 50% or more) and patches under 0.5 ha removed, then the share of water per 200 m grid cell computed, with cells under 50% valid radar data left out. Method and unvalidated thresholds: `docs/S1_FLOOD_METHOD.md`.
 
-`v3/` takes this layer from `datasets/pechea-s1-flood/v3/` and adds its 10 m raster (`v3/rasters/flood_s1_pechea_20240914.tif`). Changes by Land Check for the raster: the same water mask the cells are counted from, stored as water mapped or no water mapped, with pixels in cells the layer leaves out set to nodata.
+`v3/` and `v4/` take this layer from `datasets/pechea-s1-flood/v3/` with its 10 m raster (`rasters/flood_s1_pechea_20240914.tif`). Changes by Land Check for the raster: the same water mask the cells are counted from, stored as water mapped or no water mapped, with pixels in cells the layer leaves out set to nodata.
 
-## Land Check Sentinel-1 flood extent, 14 October 2016 (`v3/layers/flood_s1_pechea_20161014.geojson`)
+## Land Check Sentinel-1 flood extent, 14 October 2016 (`v3/` and `v4/`, `layers/flood_s1_pechea_20161014.geojson`)
 
-Copied from `datasets/pechea-s1-flood-2016/v1/`. Land Check processing of Copernicus Sentinel-1 data (© European Union, ESA), accessed through Google Earth Engine. Permanent water removed with JRC Global Surface Water v1.5 (© European Commission JRC), credited in full in the JRC section below.
+`v3/` copies it from `datasets/pechea-s1-flood-2016/v1/`, `v4/` from `datasets/pechea-s1-flood-2016/v2/`. Land Check processing of Copernicus Sentinel-1 data (© European Union, ESA), accessed through Google Earth Engine. Permanent water removed with JRC Global Surface Water v1.5 (© European Commission JRC), credited in full in the JRC section below.
 
 Contains modified Copernicus Sentinel data [2016].
 
 Scenes: `S1A_IW_GRDH_1SDV_20161002T042113_20161002T042138_013306_015354_534D` (before) and `S1A_IW_GRDH_1SDV_20161014T042113_20161014T042138_013481_0158DA_20CE` (event).
 
-Changes by Land Check: the same processing and unvalidated thresholds as the September 2024 layer, with 2 October 2016 as the before scene. No raster yet. No reference map exists for this event.
+Changes by Land Check: the same processing and unvalidated thresholds as the September 2024 layer, with 2 October 2016 as the before scene. No reference map exists for this event.
 
-## EGMS Ortho ground motion, 2020-2025 (`ground/`, `v2/`, `v3/`)
+`v4/` adds its 10 m raster (`v4/rasters/flood_s1_pechea_20161014.tif`), made the same way as the September 2024 raster: the water mask the cells are counted from, stored as water mapped or no water mapped, with pixels in cells the layer leaves out set to nodata.
+
+## EGMS Ortho ground motion, 2020-2025 (`ground/`, `v2/` to `v4/`)
 
 Generated using European Union's Copernicus Land Monitoring Service information; https://doi.org/10.2909/4a14a29b-7db7-40e4-81ad-df3aa8dfbc6f (vertical) and https://doi.org/10.2909/4778163b-23bb-4403-af70-7accbc56e7d3 (east-west).
 
 Changes by Land Check: cut to the pilot zone, vertical and east-west joined by point, coordinates converted to WGS84, time series removed.
 
-Changes by Land Check for the ground stability layer in `v2/` and `v3/` (`layers/ground_egms_ortho_vertical_2020_2025.geojson` and `cells/`): vertical component only, the median of the point velocities per 200 m grid cell, cells with fewer than `min_points` (2) points left out, limited to Galați city (WGS84 box 27.9436, 45.3913, 28.2114, 45.6086).
+Changes by Land Check for the ground stability layer in `v2/` to `v4/` (`layers/ground_egms_ortho_vertical_2020_2025.geojson` and `cells/`): vertical component only, the median of the point velocities per 200 m grid cell, cells with fewer than `min_points` (2) points left out, limited to Galați city (WGS84 box 27.9436, 45.3913, 28.2114, 45.6086).
 
-## Copernicus Sentinel-2 L2A, summer NDVI 2018-2025 (`v3/layers/landuse_ndvi_summer_*_v1.geojson`)
+## Copernicus Sentinel-2 L2A, summer NDVI 2018-2025 (`v3/` and `v4/`, `layers/landuse_ndvi_summer_*_v1.geojson`)
 
 Copied from `datasets/pechea-landuse/v1/`. Notices from `datasets/pechea-landuse/ATTRIBUTION.md`:
 
@@ -102,3 +104,7 @@ Changes by Land Check: cut to the pilot area and September 2024, converted to CS
 ## No endorsement
 
 Land Check is not endorsed by the European Union, ESA, the data providers or ANM.
+
+## Pilot dataset v4 (`v4/`)
+
+`v4/` is the same merge as `v3/`, with `pechea-s1-flood-2016/v2` in place of `pechea-s1-flood-2016/v1` (#127). The October 2016 layer gains its 10 m raster, and its legend entries are marked with `coverage_status` so the map can colour its cells. Its cells, values and texts are unchanged. The other 13 layers, `coverage.geojson` and `cells/` are as in `v3/`, except each zone's `dataset_version` (now `v4`) and each layer's `provenance.copied_from`. The notices above for each source still apply to its layers in `v4/`.

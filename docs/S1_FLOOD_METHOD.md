@@ -210,7 +210,9 @@ water, all in the lowest quarter of the terrain, with nothing mapped higher up t
 September 2024 map has water. The scene is 1 to 2 days after the peak. Layer
 `flood_s1_pechea_20161014`, not visible by default, in its own dataset,
 `datasets/pechea-s1-flood-2016/v1`. The API serves one dataset, so `landcheck.ingest.merge_datasets`
-(Section 5) copies the layer into `datasets/pilot-pechea/v3` (#88).
+(Section 5) copies the layer into `datasets/pilot-pechea/v3` (#88). `datasets/pechea-s1-flood-2016/v2`
+adds its 10 m raster (Section 7) and the #76 legend, and `datasets/pilot-pechea/v4` serves that
+version (#127).
 
 ## 7. Full-resolution raster for the PDF map (issues #86, #89)
 

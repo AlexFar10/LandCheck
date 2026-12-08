@@ -13,7 +13,10 @@ Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwin
 ## Layout
 
 - A 56 px header with the app name and pilot, the address-search slot (#70) and, with sign-in on, the account and "Sign out".
-- Three columns: the layers sidebar (320 px), the map, and the evidence panel (360 px). Below 900 px they stack: map, evidence, layers.
+- Three columns: the layers sidebar (320 px), the map, and the evidence panel (360 px). Below 900 px the map comes first, then an Evidence/Layers switch (two buttons with `aria-pressed`) and the chosen panel. Selecting a place switches to Evidence.
+- The address remembers the view after `#`: the selected place (and zone), and the layers when they differ from the defaults (`viewLink.ts`). A reload or a shared link opens the same view. The fragment never reaches the server, and a searched address's text is never stored, only its point (#70).
+- Esc clears the selection, except in the search box or a dialog. Over the map, the cursor is a pointer on a zone and a crosshair elsewhere, because any place can be clicked.
+- Until a place is selected, a small white hint on the map (top left, like the map controls) says to click a place or search an address.
 - A footer with the screening disclaimer and a small "Sources" button that opens the sources and method dialog (FR-22).
 - No API, version or dataset status line in the header. Versions belong to the evidence they describe: each layer's details and each zone's technical details show its method and dataset version (traceability rule).
 
@@ -52,6 +55,7 @@ It is styled like a quiet sidebar menu:
   - A switched-off row is transparent and turns muted on hover.
 - **Legend in the row.** A switched-on layer shows its legend (swatch and label for each colour, FR-04) in its row. The coverage-boundary line is explained once, under the sections, while any layer is on. There is no separate legend box on the map.
 - **Details.** Date, sensor, source link, meaning, limitations, and method with the dataset version. They are closed by default.
+- **Year series.** Layers that are one product in different years (titles ending in ", 2018" and so on, same hazard type) share one card: the title without the year, and a four-column year picker of small buttons. The picked year is filled dark while the series is on, and outlined with a dark border while it is off. One year is on the map at a time. The legend and details are the picked year's (`series.ts`).
 - Loading and failure messages show in the row of the layer they concern.
 
 ## Evidence panel
@@ -60,7 +64,9 @@ It is styled like a quiet sidebar menu:
 - **Each fact said once.** An observed zone's sentence already gives its date, so the details list does not repeat it. A not-observed zone lists the date.
 - **Visible:** classification, measurement ("Not available" for null, never 0), sensor, source, what it means, and limitations.
 - **One click away:** "Citation and technical details" holds the citation with its copy button, the zone ID, and the method and dataset version.
-- **A clicked place without a zone:** one card per visible layer, with its status badge and sentence. Its date, source and method sit behind "Details". A module with no layer gets a dashed "Not assessed" card.
+- **Before a selection:** the prompt, then three numbered steps (switch on layers, click a place or search, read and export), then "How to read the evidence".
+- **A clicked place without a zone:** one card per visible layer, with its status badge and sentence. Its date, source and method sit behind "Details". Under them, "Not on the map:" and one short row per switched-off layer (a series counts once, with its picked year): its title, its status badge and an eye button that shows it on the map. A module with no layer gets a dashed "Not assessed" card.
+- **A clicked zone:** its evidence, then "Other layers at this place", the same module list for the clicked point without the zone's own layer.
 - **Export PDF.** An outline button in the panel's header, shown while a place's evidence is loaded and a layer is on. A dialog says the PDF is being prepared, or that it failed.
 
 ## PDF export
@@ -78,6 +84,9 @@ Short and quiet. Nothing moves for long, and nothing moves at all for people who
 | New evidence in the panel | Fades in, 200 ms (`.fade-in`) |
 | A layer row switched on or hovered | Background and shadow change, 200 ms |
 | The sources dialog | Overlay fades and the dialog grows from 97 %, 180 ms |
+| The map hint appears | Fades in and slides 4 px down, 180 ms |
+| Other layers at a zone's place are loading | Grey placeholder rows shaped like the list, pulsing (`animate-pulse`); still under reduced motion |
+| A button is pressed | Scales to 98.5 % while held, 90 ms, back in 150 ms (`scale`, not `transform`) |
 
 The keyframes are in `web/src/index.css`. They animate the separate `translate` and `scale` properties, so they never fight a component's own `transform`.
 

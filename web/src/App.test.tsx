@@ -17,7 +17,11 @@ vi.mock("./MapView", () => ({
     onLayerError,
     onLayerLoading,
   }: {
-    onSelect: (zoneId: string, layerId: string) => void;
+    onSelect: (
+      zoneId: string,
+      layerId: string,
+      at?: { lng: number; lat: number },
+    ) => void;
     onSelectPoint: (lng: number, lat: number) => void;
     onLayerError: (layerId: string) => void;
     onLayerLoading: (layerId: string, loading: boolean) => void;
@@ -30,6 +34,17 @@ vi.mock("./MapView", () => ({
         }
       >
         Select test zone
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          onSelect("sample_flood_history_v0-0001", "sample_flood_history_v0", {
+            lng: 27.8,
+            lat: 45.6,
+          })
+        }
+      >
+        Select test zone at a place
       </button>
       <button type="button" onClick={() => onSelectPoint(27.8, 45.6)}>
         Click empty map
@@ -443,17 +458,189 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("reports only visible layers for a clicked place", async () => {
+  it("lists a switched-off layer's answer for a clicked place and can switch it on", async () => {
     api(coverage("full"));
     render(<App />);
     const box = await screen.findByRole("checkbox");
     fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
     await screen.findByText(NOT_OBSERVED);
     fireEvent.click(box);
+    // The full card goes, and a short row still gives the layer's status at this place.
     expect(screen.queryByText(NOT_OBSERVED)).not.toBeInTheDocument();
     expect(
       screen.getByText("Switch on a layer to see its evidence here."),
     ).toBeInTheDocument();
+    const off = screen.getByRole("list", {
+      name: "Flood: layers off on the map",
+    });
+    expect(off).toHaveTextContent(layersBody.layers[0].title);
+    expect(off).toHaveTextContent("Not observed");
+    fireEvent.click(
+      within(off).getByRole("button", {
+        name: `Show on map: ${layersBody.layers[0].title}`,
+      }),
+    );
+    expect(box).toBeChecked();
+    expect(screen.getByText(NOT_OBSERVED)).toBeInTheDocument();
+  });
+
+  it("shows the other layers at the place clicked inside a zone", async () => {
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select test zone at a place" }),
+    );
+    await screen.findByText("Flooding observed on 2000-01-01.");
+    const other = await screen.findByRole("region", {
+      name: "Other layers at this place",
+    });
+    // The selected zone's own layer is not repeated. The modules without a layer say so.
+    expect(other).not.toHaveTextContent(layersBody.layers[0].title);
+    expect(within(other).getByRole("region", { name: "Land use" })).toHaveTextContent(
+      "This module has not been assessed here.",
+    );
+    expect(pointCalls()).toHaveLength(1);
+  });
+
+  it("says so when the other layers at a zone's place cannot be loaded", async () => {
+    api(null);
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select test zone at a place" }),
+    );
+    await screen.findByText("Flooding observed on 2000-01-01.");
+    expect(
+      await screen.findByText(
+        "The other layers could not be loaded for this place.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("asks nothing more for a zone selected without a place", async () => {
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Select test zone" }));
+    await screen.findByText("Flooding observed on 2000-01-01.");
+    expect(
+      screen.queryByRole("region", { name: "Other layers at this place" }),
+    ).not.toBeInTheDocument();
+    expect(pointCalls()).toHaveLength(0);
+  });
+
+  it("keeps the place and the layers in the address, and opens them again from it", async () => {
+    api(coverage("full"));
+    const { unmount } = render(<App />);
+    const box = await screen.findByRole("checkbox");
+    expect(window.location.hash).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    await screen.findByText(NOT_OBSERVED);
+    expect(window.location.hash).toBe("#at=27.8,45.6");
+    fireEvent.click(box);
+    expect(window.location.hash).toBe("#at=27.8,45.6&layers=");
+    unmount();
+
+    // A reload: the same place opens, with the layer still off.
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    expect(await screen.findByRole("checkbox")).not.toBeChecked();
+    expect(
+      await screen.findByRole("list", { name: "Flood: layers off on the map" }),
+    ).toHaveTextContent("Not observed");
+    expect(String(pointCalls()[0][0])).toContain("27.79");
+  });
+
+  it("opens a link pasted into the open tab", async () => {
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    expect(pointCalls()).toHaveLength(0);
+    // Only the fragment changes, so the page does not reload (#130 review).
+    window.location.hash = "#at=27.75,45.64";
+    expect(
+      await screen.findByText("45.6400° N, 27.7500° E"),
+    ).toBeInTheDocument();
+    expect(String(pointCalls().at(-1)?.[0])).toContain("27.74");
+  });
+
+  it("shows the year picked in the layer panel in the evidence, and switches on that year", async () => {
+    const ndvi = (year: string) => ({
+      ...layersBody.layers[0],
+      id: `ndvi_${year}`,
+      title: `Summer vegetation (NDVI), ${year}`,
+      hazard_type: "land_use",
+      default_visible: false,
+      observation_date: `${year}-08-31`,
+      sample: false,
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers"))
+        return json({ layers: [...layersBody.layers, ndvi("2018"), ndvi("2025")] });
+      if (url.includes("/api/v1/zones?")) return json(coverage("full"));
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findAllByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "2018" }));
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    const row = await screen.findByRole("list", { name: "Land use: layers off on the map" });
+    expect(row).toHaveTextContent("Summer vegetation (NDVI), 2018");
+    expect(row).not.toHaveTextContent("2025");
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Show on map: Summer vegetation (NDVI), 2018" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Summer vegetation (NDVI)" }),
+    ).toBeChecked();
+    expect(screen.getByRole("button", { name: "2018" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("clears the selection with Esc", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    await screen.findByText(NOT_OBSERVED);
+    // Esc in the search box belongs to the search box.
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    expect(screen.getByText(NOT_OBSERVED)).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(
+      screen.getByText("Select a mapped area to see its evidence."),
+    ).toBeInTheDocument();
+  });
+
+  it("hints where to click until a place is selected", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const HINT = /Click anywhere on the map, or search an address/;
+    expect(screen.getByText(HINT)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it("switches between evidence and layers on a narrow screen, and opens the evidence on a click", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const panel = screen.getByRole("group", { name: "Panel" });
+    const evidenceTab = within(panel).getByRole("button", { name: "Evidence" });
+    const layersTab = within(panel).getByRole("button", { name: "Layers" });
+    const evidence = screen.getByRole("complementary", { name: "Evidence" });
+    const layers = screen.getByRole("complementary", { name: "Layers" });
+    expect(evidenceTab).toHaveAttribute("aria-pressed", "true");
+    expect(layers.parentElement).toHaveClass("max-[900px]:hidden");
+    fireEvent.click(layersTab);
+    expect(layersTab).toHaveAttribute("aria-pressed", "true");
+    expect(evidence.parentElement).toHaveClass("max-[900px]:hidden");
+    expect(layers.parentElement).not.toHaveClass("max-[900px]:hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(evidenceTab).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows the error for a clicked place when the request fails", async () => {

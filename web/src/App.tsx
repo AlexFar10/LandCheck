@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { InfoIcon, LogOutIcon } from 'lucide-react'
+import { InfoIcon, LogOutIcon, MousePointerClickIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { NEW_TAB_NOTE_ID } from '@/components/ExternalLink'
 import { LogoMark } from '@/components/LogoMark'
 import {
@@ -16,13 +17,14 @@ import {
 import { SignIn } from './SignIn'
 import { isSignInReason, type SignInReason } from './signInReason'
 import { LayerPanel } from './LayerPanel'
-import { EvidencePanel } from './EvidencePanel'
+import { EvidencePanel, type Around } from './EvidencePanel'
 import { ExportPdf } from './ExportPdf'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
 import { SearchBox } from './SearchBox'
 import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
+import { formatViewHash, parseViewHash, type ViewState } from './viewLink'
 import type { Evidence, Health, Layer, Place, Selection } from './types'
 
 function sameSelection(a: Selection | null, b: Selection | null): boolean {
@@ -80,6 +82,16 @@ export default function App() {
     return true
   }, [])
 
+  // A link pasted into this tab changes only the fragment, so the page does not reload. The app
+  // writes its own hash with replaceState, which fires no hashchange, so every hashchange comes
+  // from outside: open the view it names by starting the workspace again from the new hash.
+  const [viewKey, setViewKey] = useState(0)
+  useEffect(() => {
+    const onHashChange = () => setViewKey((n) => n + 1)
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
   const [signOutFailed, setSignOutFailed] = useState(false)
   const onSignOut = () => {
     signOut()
@@ -104,6 +116,7 @@ export default function App() {
     )
   return (
     <Workspace
+      key={viewKey}
       account={auth.kind === 'signed_in' ? auth.account : null}
       onSignOut={onSignOut}
       signOutFailed={signOutFailed}
@@ -120,7 +133,16 @@ interface WorkspaceProps {
   onAuthError: (err: unknown) => boolean
 }
 
+/** The selection a link opens with: a zone at its place, else the place itself. */
+function linkedSelection(view: ViewState): Selection | null {
+  if (view.zone) return { kind: 'zone', id: view.zone.id, layerId: view.zone.layerId }
+  if (view.at) return { kind: 'point', lng: view.at.lng, lat: view.at.lat }
+  return null
+}
+
 function Workspace({ account, onSignOut, signOutFailed, onAuthError }: WorkspaceProps) {
+  // A reload or a shared link opens the same place and layers (viewLink.ts).
+  const [linked] = useState(() => parseViewHash(window.location.hash))
   const [health, setHealth] = useState<Health | null>(null)
   const [layers, setLayers] = useState<Layer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -129,13 +151,21 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [loading, setLoading] = useState<Record<string, boolean>>({})
   // Layers whose loaded tiles hold a zone drawn grey, so the legend can name that grey.
   const [unclassified, setUnclassified] = useState<Record<string, boolean>>({})
-  const [selection, setSelection] = useState<Selection | null>(null)
+  // The year picked for each series while it is off, shared by the layer and evidence panels.
+  const [pickedYears, setPickedYears] = useState<Record<string, string>>({})
+  const [selection, setSelection] = useState<Selection | null>(() => linkedSelection(linked))
   // Where the user last clicked. In a large zone, other layers differ from place to place.
-  const [place, setPlace] = useState<Place | null>(null)
-  const [evidence, setEvidence] = useState<Evidence>({ status: 'idle' })
+  const [place, setPlace] = useState<Place | null>(linked.at)
+  const [evidence, setEvidence] = useState<Evidence>(() =>
+    linkedSelection(linked) ? { status: 'loading' } : { status: 'idle' },
+  )
+  // For a selected zone: the other layers at the place clicked inside it.
+  const [around, setAround] = useState<Around | null>(linked.zone ? { status: 'loading' } : null)
+  // Below 900 px the evidence and the layers share the space under the map.
+  const [narrowTab, setNarrowTab] = useState<'evidence' | 'layers'>('evidence')
   const [retryCount, setRetryCount] = useState(0)
     // Where address search last sent the map. A new object each time, so the map moves again.
-  const [flyTo, setFlyTo] = useState<{ lng: number; lat: number } | null>(null)
+  const [flyTo, setFlyTo] = useState<{ lng: number; lat: number } | null>(linked.at)
 
   useEffect(() => {
     let cancelled = false
@@ -145,7 +175,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         if (cancelled) return
         // The zones themselves come as vector tiles, which the map loads for the area on screen.
         setLayers(response.layers)
-        setVisible(Object.fromEntries(response.layers.map((layer) => [layer.id, layer.default_visible])))
+        // A link's layers replace the defaults. Ids the API no longer serves are ignored.
+        const on = linked.layers
+        setVisible(
+          Object.fromEntries(
+            response.layers.map((layer) => [layer.id, on ? on.includes(layer.id) : layer.default_visible]),
+          ),
+        )
       })
       .catch((err: unknown) => {
         if (cancelled || onAuthError(err)) return
@@ -160,7 +196,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     return () => {
       cancelled = true
     }
-  }, [onAuthError])
+  }, [onAuthError, linked])
 
   useEffect(() => {
     if (selection === null) return
@@ -184,11 +220,67 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       cancelled = true
     }
   }, [selection, retryCount, onAuthError])
+  // A click inside a zone also asks what every other layer says about that place.
+  const zoneLng = selection?.kind === 'zone' && place ? place.lng : null
+  const zoneLat = selection?.kind === 'zone' && place ? place.lat : null
+  useEffect(() => {
+    if (zoneLng === null || zoneLat === null) return
+    let cancelled = false
+    getZonesAt(zoneLng, zoneLat)
+      .then((response) => {
+        if (!cancelled) setAround({ status: 'loaded', response })
+      })
+      .catch((err: unknown) => {
+        if (cancelled || onAuthError(err)) return
+        setAround({ status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [zoneLng, zoneLat, retryCount, onAuthError])
+  // The address bar follows the view, without adding history entries. Layers are written only when
+  // they differ from the defaults, so a fresh start keeps a clean address.
+  useEffect(() => {
+    if (layers === null) return
+    const on = layers.filter((layer) => visible[layer.id]).map((layer) => layer.id)
+    const isDefault = layers.every((layer) => Boolean(visible[layer.id]) === layer.default_visible)
+    const hash = formatViewHash({
+      at: place && selection ? place : null,
+      zone: selection?.kind === 'zone' ? { id: selection.id, layerId: selection.layerId } : null,
+      layers: isDefault ? null : on,
+    })
+    if (hash === window.location.hash) return
+    const url = new URL(window.location.href)
+    url.hash = hash
+    window.history.replaceState(window.history.state, '', url)
+  }, [layers, visible, place, selection])
+
+  // Esc clears the selection, unless it is closing a dialog or editing the search box.
+  useEffect(() => {
+    if (selection === null) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, [role="dialog"]')) return
+      if (document.querySelector('[role="dialog"]')) return
+      setSelection(null)
+      setPlace(null)
+      setAround(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selection])
+
   // Loading starts in the event that causes it, not in the effect.
   // Clicking what is already selected changes nothing, so it must not start loading.
   // `at` is where in a zone the user clicked. A point is its own place.
   const select = (next: Selection | null, at: Place | null = null) => {
-    setPlace(next?.kind === 'point' ? { lng: next.lng, lat: next.lat } : at)
+    const nextPlace = next?.kind === 'point' ? { lng: next.lng, lat: next.lat } : at
+    const samePlace = selection?.kind === 'zone' && nextPlace?.lng === place?.lng && nextPlace?.lat === place?.lat
+    if (next?.kind !== 'zone' || !nextPlace) setAround(null)
+    else if (!samePlace) setAround({ status: 'loading' })
+    setPlace(nextPlace)
+    if (next !== null) setNarrowTab('evidence')
     if (sameSelection(next, selection)) return
     setSelection(next)
     if (next !== null) setEvidence({ status: 'loading' })
@@ -208,6 +300,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
 
   const retryEvidence = () => {
     setEvidence({ status: 'loading' })
+    if (around) setAround({ status: 'loading' })
     setRetryCount((n) => n + 1)
   }
 
@@ -280,7 +373,32 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       </header>
 
       <div className="grid min-h-0 grid-cols-[320px_minmax(0,1fr)_360px] max-[900px]:grid-cols-1">
-        <div className="min-h-0 border-r max-[900px]:order-3 max-[900px]:border-t max-[900px]:border-r-0">
+        {/* Below 900 px: one switch under the map instead of a long scroll past both panels. */}
+        <div
+          role="group"
+          aria-label="Panel"
+          className="order-2 hidden gap-1 border-t bg-background px-4 py-2 max-[900px]:flex"
+        >
+          {(['evidence', 'layers'] as const).map((tab) => (
+            <Button
+              key={tab}
+              type="button"
+              size="sm"
+              variant={narrowTab === tab ? 'default' : 'outline'}
+              aria-pressed={narrowTab === tab}
+              className="flex-1"
+              onClick={() => setNarrowTab(tab)}
+            >
+              {tab === 'evidence' ? 'Evidence' : 'Layers'}
+            </Button>
+          ))}
+        </div>
+        <div
+          className={cn(
+            'min-h-0 border-r max-[900px]:order-3 max-[900px]:border-t max-[900px]:border-r-0',
+            narrowTab !== 'layers' && 'max-[900px]:hidden',
+          )}
+        >
           <LayerPanel
             health={health}
             layers={layers}
@@ -290,6 +408,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             loading={loading}
             unclassified={unclassified}
             onToggle={setLayerVisible}
+            picked={pickedYears}
+            onPick={(id, layerId) => setPickedYears((prev) => ({ ...prev, [id]: layerId }))}
           />
         </div>
         <main
@@ -309,6 +429,12 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             loadingTitles={loadingTitles}
             onUnclassified={setLayerUnclassified}
           />
+          {selection === null && layers !== null && layers.length > 0 && (
+            <p className="map-hint pointer-events-none absolute top-3 left-3 z-10 flex max-w-[calc(100%-5rem)] items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 text-[12.5px] leading-[18px] text-ink-2 shadow-md">
+              <MousePointerClickIcon aria-hidden="true" className="size-4 shrink-0" />
+              Click anywhere on the map, or search an address, to see what each source says there.
+            </p>
+          )}
           {isSample && (
             // The layer panel announces sample data. This only marks the map.
             <div aria-hidden="true" className="pointer-events-none absolute inset-1.5 z-10 rounded-md border-2 border-dashed border-sample">
@@ -318,7 +444,12 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             </div>
           )}
         </main>
-        <div className="min-h-0 border-l max-[900px]:order-2 max-[900px]:border-t max-[900px]:border-l-0">
+        <div
+          className={cn(
+            'min-h-0 border-l max-[900px]:order-3 max-[900px]:border-t max-[900px]:border-l-0',
+            narrowTab !== 'evidence' && 'max-[900px]:hidden',
+          )}
+        >
           <EvidencePanel
             evidence={shownEvidence}
             layers={layers ?? []}
@@ -328,6 +459,9 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
             onClear={() => select(null)}
+            onShowLayer={(id) => setLayerVisible(id, true)}
+            around={selection?.kind === 'zone' ? (around ?? undefined) : undefined}
+            picked={pickedYears}
             actions={
               place &&
               (shownEvidence.status === 'loaded' || shownEvidence.status === 'point') &&

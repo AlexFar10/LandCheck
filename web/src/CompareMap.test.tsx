@@ -42,6 +42,8 @@ const layer = (id: string, title: string, method_version: string, attribution: s
     source_name: `${title} source`,
     attribution,
     observation_date: '2024-09-14',
+    legend: [{ label: `${title} mapped`, color: '#1d4ed8' }],
+    grid_id: null,
   }) as Layer
 
 const cems = layer('cems', 'Flood extent, delineation', 'cems-ingest-1', 'Copernicus EMS credit')
@@ -95,6 +97,16 @@ describe('CompareMap', () => {
     expect(screen.getByText(`${s1.title} source`)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Right'), { target: { value: 'fep' } })
     expect(props.onPair).toHaveBeenCalledWith({ left: 'cems', right: 'fep' })
+  })
+
+  it("shows the legend of both compared layers, whatever the sidebar has on (FR-04)", () => {
+    setup()
+    expect(screen.getByRole('list', { name: 'Legend: Flood extent, delineation' })).toHaveTextContent(
+      'Flood extent, delineation mapped',
+    )
+    expect(
+      screen.getByRole('list', { name: 'Legend: Flood extent, Land Check Sentinel-1' }),
+    ).toHaveTextContent('Flood extent, Land Check Sentinel-1 mapped')
   })
 
   it('moves the divider with the arrow keys, Home and End, inside the map', () => {

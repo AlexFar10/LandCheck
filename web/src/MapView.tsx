@@ -22,7 +22,7 @@ import {
   zoneLineOpacity,
   zoneOpacity,
 } from "./legendStyle";
-import { FLIGHT } from "./motion";
+import { FLIGHT, flightDuration } from "./motion";
 import { cameraOf, type Camera } from "./camera";
 import { MapLoading } from "./MapLoading";
 import { ZONES_PREFIX, reportUnclassified } from "./reportUnclassified";
@@ -421,10 +421,15 @@ export function MapView({
     const skip = skipFirstFlight.current;
     skipFirstFlight.current = false;
     if (!instance || !flyTo || skip) return;
+    const from = instance.getCenter();
     instance.flyTo({
       center: [flyTo.lng, flyTo.lat],
       zoom: SEARCH_ZOOM,
       ...FLIGHT,
+      duration: flightDuration(
+        { lng: from.lng, lat: from.lat, zoom: instance.getZoom() },
+        { lng: flyTo.lng, lat: flyTo.lat, zoom: SEARCH_ZOOM },
+      ),
     });
   }, [flyTo]);
 

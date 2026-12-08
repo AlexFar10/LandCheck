@@ -9,16 +9,16 @@
 | What is it? | A map-first hazard screening tool: click a place, see the documented hazards with their source, date, meaning and limitations |
 | Who is it for? | Insurance analysts deciding what to inspect |
 | What sets it apart? | It never calls an empty map "safe". It keeps "observed", "not observed" and "no data" apart, and every value shows its source, date and method |
-| Most impressive claim | One click gives the evidence: what was seen, when, by which source. And our own Sentinel-1 flood maps, drawn from 10 m pixels |
+| Most impressive claim | One click gives every layer's answer for a place: what was seen, when, by which source, and which layers saw nothing. Two sources can be compared side by side |
 | Visual hook | The line "A blank map is not a safe map." on dark slate |
-| Real UI shown | The deployed app (v4), captured at 2× and signed in, with the account swapped for `analyst@insurer.example` |
+| Real UI shown | The app from `dev` with #130, #134, #136, #139 and #140 merged, on dataset v4, captured at 2× and signed in, with the account swapped for `analyst@insurer.example` |
 | Tone | Polished: long holds, soft fades, calm music |
 | Share caption | See `share-copy.txt` |
 
 **Data rules followed:**
-- Every number on screen comes from the app: "Flooding observed on 2024-09-15", 11.75 %, 70.5 %, −5.7 mm/year, 0.221 NDVI.
+- Every number on screen comes from the app at capture time. The first cut showed "Flooding observed on 2024-09-15", −5.7 mm/year (the cell the "Micro 14, Galați" search found) and 0.221 NDVI. The second cut pastes coordinates, so its Galați cell and value can differ: use what the new screenshots show.
 - No "safe", no risk score.
-- Our own layers carry their caveats: thresholds not validated, no reference map for 2016.
+- Our own layers carry their caveats: thresholds not validated.
 - The server address, the real account and personal data never appear.
 
 ## Visual identity
@@ -26,22 +26,36 @@
 - **Fonts and colours:** the app's own. IBM Plex Sans and Plex Mono; slate `#0f172a` primary; white; muted `#475569`; orange `#c2410c` only for "Land Check analysis". Never green.
 - **Captions:** a dark slate card at the bottom left, white Plex Sans 600, with a slate-300 line under it.
 
-## Storyboard (96 BPM, bar = 2.5 s; cuts and clicks on beats)
+## Storyboard, second cut (96 BPM, bar = 2.5 s; cuts and clicks on beats)
+
+The second cut follows the screens from #130 to #140:
+- one click lists every layer's answer for the place;
+- switched-off layers fold into a tally;
+- the year picker;
+- side-by-side compare;
+- Google Maps links in the search box;
+- the copy-link button.
+
+The Sentinel-1 2016 scene and the separate "no data" click from the first cut are dropped to make room. Both are still in git history.
 
 | # | Time | Scene | On screen | Caption |
 |---|---|---|---|---|
 | 1 Hook | 0.0–5.0 | Dark slate | "A blank map is not a safe map." then "It might just be a place nobody looked." | — |
-| 2 Reveal | 5.0–10.0 | White title, then the app | "Land Check", "Map-first hazard screening for insurance analysts", "Pilot · Pechea, Galați County". At 7.5 the real home screen settles in | "Copernicus EMS flood maps of the September 2024 floods" |
-| 3 Evidence | 10.0–17.5 | Home → click a flood area (11.25) → push in on the evidence panel | "Flooding observed on 2024-09-15", source, limitations | "One click: what was seen, when, and by which source." |
-| 4 The rule | 17.5–27.5 | Click inside coverage (18.75) → panel; click outside (23.75) → panel | "No flooding mapped in this acquisition. This does not mean the area is safe." / "No data for this area…" | "Nothing mapped is not the same as safe." / "No data is never low risk." |
-| 5a Our Sentinel-1 map | 27.5–32.5 | Pechea village, raster layer, click a water patch (28.75) | Observed 11.75 % | "Our own Sentinel-1 flood map, drawn from 10 m pixels" / "Land Check analysis · thresholds not yet validated" |
-| 5b 2016 | 32.5–37.5 | October 2016 layer, clicked (33.125) | Observed 70.5 % | "The October 2016 flood, from the Sentinel-1 archive" / "No reference map exists for this event" |
-| 5c Vegetation | 37.5–42.5 | Summer vegetation 2024 over the pilot zone | 0.221 NDVI | "Summer vegetation from Sentinel-2, 2018 to 2025" / "One layer per summer" |
-| 6a Search | 42.5–47.5 | Typing "Micro 14, Galați" (42.8–44.6), click Search (45.0) → Galați ground cells | "Area around 800245 Galați", ground "Observed" | "Search an address. Ground movement from EGMS, 2020–2025." |
-| 6b PDF | 47.5–55.0 | Click Export PDF (48.125) → the report slides up and scrolls to the evidence | "−5.7 mm/year", limitations | "Export the evidence as a PDF report" |
-| 7 Outro | 55.0–60.0 | Dark slate | "Land Check", "Every value traced to its source, date and method.", "Copernicus EMS · EGMS · Sentinel-1 · Sentinel-2", "Screening only. Not an underwriting decision." | — |
+| 2 Reveal | 5.0–10.0 | White title, then the app | "Land Check", "Map-first hazard screening for insurance analysts", "Pilot · Pechea, Galați County". At 7.5 the real home screen settles in, with the map's eased flight to the pilot | "Copernicus EMS flood maps of the September 2024 floods" |
+| 3 One click, every layer | 10.0–17.5 | Click a flood area (11.25) → push in on the evidence panel, then scroll to "Other layers at this place" and open the "more flood layers" tally (15.0) | "Flooding observed on 2024-09-15", source, then the other layers with their badges | "One click: what every source says about this place." |
+| 4 The rule | 17.5–25.0 | Click a field inside the coverage with every layer off (18.75) → the tally of "Not observed" badges and the line under it | "Not observed, No data and Not assessed do not mean the area is safe." | "Nothing mapped is not the same as safe." |
+| 5 Compare | 25.0–32.5 | Click "Compare" (25.625): the Copernicus delineation (15 Sep 2024) on the left, our Sentinel-1 map (14 Sep 2024) on the right. Drag the divider across the village (27.5–30.0) | Both layer names in the pickers, the credits line under the map | "Compare two sources side by side." / "Land Check analysis · thresholds not yet validated" |
+| 6 Years | 32.5–37.5 | Summer vegetation on, click year 2018 then 2024 in the year picker (33.125, 34.375); the evidence row follows the year | The year buttons and the vegetation value of the clicked cell | "Summer vegetation from Sentinel-2, 2018 to 2025, one year at a time." |
+| 7 Search | 37.5–45.0 | Paste a Google Maps link with coordinates in central Galați into the search box (38.125), press Enter (39.375) → the map flies to the Galați ground cells | "Area around 45.4359° N, 28.0343° E", ground "Observed" | "Search an address, or paste a Google Maps link. Ground movement from EGMS, 2020–2025." |
+| 8 Share | 45.0–55.0 | Click the link button, "Copy link to this view" (45.625), and hold on the "Link copied" toast. Then Export PDF (48.125) → the report slides up and scrolls to the evidence | "Link copied", then the report with the cell's ground movement value and its limitations | "Send a colleague the exact view, or export the evidence as a PDF." |
+| 9 Outro | 55.0–60.0 | Dark slate | "Land Check", "Every value traced to its source, date and method.", "Copernicus EMS · EGMS · Sentinel-1 · Sentinel-2", "Screening only. Not an underwriting decision." | — |
 
-Scene durations: 5 + 5 + 7.5 + 10 + 5 + 5 + 5 + 5 + 7.5 + 5 = **60 s**.
+Scene durations: 5 + 5 + 7.5 + 7.5 + 7.5 + 5 + 7.5 + 10 + 5 = **60 s**.
+
+**Before capturing:**
+- The Google Maps link must contain only coordinates: no place name of a person, and no share or short link.
+- The copy-link toast shows no server address. Crop the browser's address bar out of every shot, as before.
+- `capture.js`, `capture-pechea.js` and `compose.html` still make the first cut. They need new shots and caption times for this table.
 
 ## Music
 

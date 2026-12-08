@@ -103,7 +103,7 @@ export function EvidencePanel({
       aria-labelledby="evidence-heading"
       className="flex h-full min-h-0 flex-col bg-background"
     >
-      <header className="flex h-[52px] flex-none items-center justify-between gap-2 border-b pr-3 pl-4">
+      <header data-tour="evidence-actions" className="flex h-[52px] flex-none items-center justify-between gap-2 border-b pr-3 pl-4">
         <h2 id="evidence-heading" className="text-[15px] font-semibold">
           Evidence
         </h2>

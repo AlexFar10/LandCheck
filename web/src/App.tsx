@@ -90,6 +90,16 @@ export default function App() {
     return true
   }, [])
 
+  // A link pasted into this tab changes only the fragment, so the page does not reload. The app
+  // writes its own hash with replaceState, which fires no hashchange, so every hashchange comes
+  // from outside: open the view it names by starting the workspace again from the new hash.
+  const [viewKey, setViewKey] = useState(0)
+  useEffect(() => {
+    const onHashChange = () => setViewKey((n) => n + 1)
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
+
   const [signOutFailed, setSignOutFailed] = useState(false)
   const onSignOut = () => {
     signOut()
@@ -114,6 +124,7 @@ export default function App() {
     )
   return (
     <Workspace
+      key={viewKey}
       account={auth.kind === 'signed_in' ? auth.account : null}
       onSignOut={onSignOut}
       signOutFailed={signOutFailed}
@@ -148,6 +159,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [loading, setLoading] = useState<Record<string, boolean>>({})
   // Layers whose loaded tiles hold a zone drawn grey, so the legend can name that grey.
   const [unclassified, setUnclassified] = useState<Record<string, boolean>>({})
+  // The year picked for each series while it is off, shared by the layer and evidence panels.
+  const [pickedYears, setPickedYears] = useState<Record<string, string>>({})
   const [selection, setSelection] = useState<Selection | null>(() => linkedSelection(linked))
   // Where the user last clicked. In a large zone, other layers differ from place to place.
   const [place, setPlace] = useState<Place | null>(linked.at)
@@ -465,6 +478,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
                 ? () => setCompare((prev) => (prev ? null : defaultPair(layers, visible)))
                 : undefined
             }
+            picked={pickedYears}
+            onPick={(id, layerId) => setPickedYears((prev) => ({ ...prev, [id]: layerId }))}
           />
         </div>
         <main
@@ -541,6 +556,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
               setHighlight((prev) => ({ id, n: (prev?.n ?? 0) + 1 }))
             }}
             around={selection?.kind === 'zone' ? (around ?? undefined) : undefined}
+            picked={pickedYears}
             actions={
               place &&
               (shownEvidence.status === 'loaded' || shownEvidence.status === 'point') && (

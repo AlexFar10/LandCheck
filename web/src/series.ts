@@ -55,8 +55,21 @@ export function groupSeries(layers: Layer[]): LayerItem[] {
   return items
 }
 
-/** The year a series shows: the one switched on, else the latest. */
-export function shownIndex(series: LayerSeries, visible: Record<string, boolean>): number {
+/** A series' key in the picked years, stable while the layer list stays the same. */
+export function seriesId(series: LayerSeries): string {
+  return `${series.layers[0].hazard_type}|${series.title}`
+}
+
+/** The year a series shows: the one switched on, else the year picked in the layer panel, else
+ * the latest. The layer panel and the evidence panel both use this, so they never disagree.
+ * `picked` maps a series id to the layer of the picked year. */
+export function shownIndex(
+  series: LayerSeries,
+  visible: Record<string, boolean>,
+  picked: Record<string, string> = {},
+): number {
   const on = series.layers.findIndex((layer) => visible[layer.id])
-  return on >= 0 ? on : series.layers.length - 1
+  if (on >= 0) return on
+  const chosen = series.layers.findIndex((layer) => layer.id === picked[seriesId(series)])
+  return chosen >= 0 ? chosen : series.layers.length - 1
 }

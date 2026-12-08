@@ -29,6 +29,10 @@ export const SEARCH_MESSAGES = {
     'The address you type is sent to OpenCage (data © OpenStreetMap contributors) to find it on the map. Land Check does not log or store it. A pasted Google Maps link or coordinates are read in your browser: only the point is used, as with a click on the map.',
 }
 
+// Under the layers listed for a place, whenever one of them has an empty status (#130 review).
+export const EMPTY_STATUS_NOTE =
+  'Not observed, No data and Not assessed do not mean the area is safe.'
+
 // Shown above the evidence of a clicked or searched point (PRD 21, issue #70).
 export const AREA_NOTE =
   'This describes the area around the point. It is not a finding about one property.'

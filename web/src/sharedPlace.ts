@@ -26,10 +26,32 @@ function valid(lat: number, lng: number): Place | null {
   return { lng, lat }
 }
 
-/** "45.61, 27.80" (Google's order: latitude first), or "45.61° N, 27.80° E" as the app writes it. */
+/** Degrees, minutes and seconds as Google shows a pin: 45°37'46.9"N, or 45°36'N. */
+const DMS = String.raw`(\d{1,3})\s*°\s*(?:(\d{1,2}(?:\.\d+)?)\s*['′]\s*(?:(\d{1,2}(?:\.\d+)?)\s*(?:"|″|'')\s*)?)?([NSEW])`
+
+function fromDms(degrees: string, minutes: string | undefined, seconds: string | undefined, hemisphere: string): number {
+  const value = Number(degrees) + Number(minutes ?? 0) / 60 + Number(seconds ?? 0) / 3600
+  return /[SW]/i.test(hemisphere) ? -value : value
+}
+
+/**
+ * Coordinates, latitude first as Google gives them:
+ * - "45.61, 27.80", or "45.61 27.80" with a space (both numbers need decimals then);
+ * - "45,61 27,80", with decimal commas;
+ * - "45.61° N, 27.80° E" as the app writes it;
+ * - "45°37'46.9"N 27°48'07.9"E" or "45°36'N 27°48'E" as Google shows a pin.
+ */
 function parseCoordinates(text: string): Place | null {
   const plain = new RegExp(String.raw`^(${NUMBER})\s*,\s*(${NUMBER})$`).exec(text)
   if (plain) return valid(Number(plain[1]), Number(plain[2]))
+  const spaced = /^([-+]?\d{1,2}\.\d+)\s+([-+]?\d{1,3}\.\d+)$/.exec(text)
+  if (spaced) return valid(Number(spaced[1]), Number(spaced[2]))
+  const commas = /^([-+]?\d{1,2}),(\d+)\s+([-+]?\d{1,3}),(\d+)$/.exec(text)
+  if (commas) return valid(Number(`${commas[1]}.${commas[2]}`), Number(`${commas[3]}.${commas[4]}`))
+  const dms = new RegExp(String.raw`^${DMS}\s*,?\s*${DMS}$`, 'i').exec(text)
+  if (dms && /[NS]/i.test(dms[4]) && /[EW]/i.test(dms[8])) {
+    return valid(fromDms(dms[1], dms[2], dms[3], dms[4]), fromDms(dms[5], dms[6], dms[7], dms[8]))
+  }
   const hemi = new RegExp(
     String.raw`^(\d{1,2}(?:\.\d+)?)\s*°?\s*([NS])\s*,?\s*(\d{1,3}(?:\.\d+)?)\s*°?\s*([EW])$`,
     'i',
@@ -44,8 +66,9 @@ function parseCoordinates(text: string): Place | null {
 
 function isGoogleMaps(url: URL): boolean {
   const host = url.hostname.toLowerCase()
-  // google.com, google.ro, google.co.uk and so on, with or without www or maps.
-  const google = /^(?:www\.|maps\.)?google\.[a-z.]{2,6}$/.test(host)
+  // google.com, google.ro, google.co.uk, google.com.br and so on, with or without www or maps.
+  // Not google.ab.cd: after "google." comes com, a country code, or co. or com. and a country code.
+  const google = /^(?:www\.|maps\.)?google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(host)
   return google && (host.startsWith('maps.') || url.pathname.startsWith('/maps'))
 }
 
@@ -55,7 +78,9 @@ function isShortLink(url: URL): boolean {
 }
 
 /** The point a full Google Maps link names. The pin (!3d…!4d…) comes first, then a searched
- * or shared point (q, query, ll, …), then the centre of the view (@lat,lng). */
+ * or shared point (q, query, ll, …), then the centre of the view (@lat,lng).
+ * A place opened after a search carries two pins: the earlier search first, the place last.
+ * So the last pin is the place (#139 review). */
 function parseGoogleMaps(url: URL): Place | null {
   let text = url.pathname + url.search + url.hash
   try {
@@ -63,7 +88,8 @@ function parseGoogleMaps(url: URL): Place | null {
   } catch {
     // A malformed escape: read the link as it is.
   }
-  const pin = new RegExp(String.raw`!3d(${NUMBER})!4d(${NUMBER})`).exec(text)
+  const pins = [...text.matchAll(new RegExp(String.raw`!3d(${NUMBER})!4d(${NUMBER})`, 'g'))]
+  const pin = pins.at(-1)
   if (pin) return valid(Number(pin[1]), Number(pin[2]))
   for (const key of ['q', 'query', 'll', 'destination', 'center', 'daddr']) {
     const value = url.searchParams.get(key)

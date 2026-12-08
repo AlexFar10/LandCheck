@@ -26,6 +26,7 @@ type SearchState =
   | { status: 'too_long' }
   | { status: 'short_link' }
   | { status: 'no_place' }
+  | { status: 'layers_loading' }
 
 // The same limits as the API (landcheck/api/main.py).
 const MIN_CHARS = 3
@@ -57,6 +58,8 @@ function message(state: SearchState): string | null {
       return SEARCH_MESSAGES.shortLink
     case 'no_place':
       return SEARCH_MESSAGES.noPlace
+    case 'layers_loading':
+      return SEARCH_MESSAGES.layersLoading
   }
 }
 
@@ -95,7 +98,13 @@ export function SearchBox({ onFound, onMiss = () => {}, hasData }: Props) {
       }
       const { lng, lat } = shared.place
       const label = formatPlace(shared.place)
-      if (hasData && !hasData(lng, lat)) {
+      // Until the layers arrive, nothing says whether the point is inside the data (#139 review).
+      if (!hasData) {
+        setState({ status: 'layers_loading' })
+        onMiss()
+        return
+      }
+      if (!hasData(lng, lat)) {
         setState({ status: 'outside', label })
         onMiss()
         return

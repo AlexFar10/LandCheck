@@ -25,6 +25,7 @@ export function bboxOf(geometry: Geometry): BBox {
   const ys = points.map((p) => p[1])
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
 }
+
 /** Whether a ring (first point repeated last, or not) contains the point, by ray casting. */
 function ringContains(ring: Position[], lng: number, lat: number): boolean {
   let inside = false

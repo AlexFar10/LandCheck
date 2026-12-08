@@ -170,7 +170,7 @@ describe('SearchBox with a place pasted from Google Maps', () => {
   it('reads plain coordinates', () => {
     const fetchMock = answer(() => json({}, 500))
     const onFound = vi.fn()
-    render(<SearchBox onFound={onFound} />)
+    render(<SearchBox onFound={onFound} hasData={() => true} />)
     searchFor('45.61, 27.80')
     expect(fetchMock).not.toHaveBeenCalled()
     expect(onFound).toHaveBeenCalledWith({ lng: 27.8, lat: 45.61, label: '45.6100° N, 27.8000° E' })
@@ -185,6 +185,27 @@ describe('SearchBox with a place pasted from Google Maps', () => {
     expect(onFound).not.toHaveBeenCalled()
     expect(onMiss).toHaveBeenCalled()
     expect(screen.getByText(SEARCH_MESSAGES.outside('44.4300° N, 26.1000° E'))).toBeInTheDocument()
+  })
+
+  it('waits for the layers before saying whether a pasted place has data', () => {
+    const fetchMock = answer(() => json({}, 500))
+    const onFound = vi.fn()
+    const onMiss = vi.fn()
+    render(<SearchBox onFound={onFound} onMiss={onMiss} />)
+    searchFor('45.61, 27.80')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(onFound).not.toHaveBeenCalled()
+    expect(onMiss).toHaveBeenCalled()
+    expect(screen.getByText(SEARCH_MESSAGES.layersLoading)).toBeInTheDocument()
+  })
+
+  it("reads coordinates in Google's degrees and minutes in the browser", () => {
+    const fetchMock = answer(() => json({}, 500))
+    const onFound = vi.fn()
+    render(<SearchBox onFound={onFound} hasData={() => true} />)
+    searchFor("45°36'N 27°48'E")
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(onFound).toHaveBeenCalledWith({ lng: 27.8, lat: 45.6, label: '45.6000° N, 27.8000° E' })
   })
 
   it('asks for the full link instead of following a short one', () => {

@@ -22,11 +22,12 @@ export const SEARCH_MESSAGES = {
   tooLong: 'Type at most 200 characters.',
   shortLink:
     'Short Google Maps links cannot be read here. Open the link, then copy the full link from the address bar, or the coordinates of the pin.',
+  layersLoading: 'The map is still loading, so Land Check cannot yet say whether it has data here. Try again in a moment.',
   noPlace:
     'No coordinates were found in this link. Paste a Google Maps link to a pin, coordinates such as 45.61, 27.80, or an address.',
   // Privacy requirement (PRD Section 13) and the provider credit (D-14).
   privacy:
-    'The address you type is sent to OpenCage (data © OpenStreetMap contributors) to find it on the map. Land Check does not log or store it. A pasted Google Maps link or coordinates are read in your browser: only the point is used, as with a click on the map.',
+    'The address you type is sent to OpenCage (data © OpenStreetMap contributors) to find it on the map. Land Check does not log or store it. A pasted Google Maps link, or coordinates such as 45.61, 27.80 or 45°36′N 27°48′E, are read in your browser: only the point is used, as with a click on the map.',
 }
 
 // Under the layers listed for a place, whenever one of them has an empty status (#130 review).

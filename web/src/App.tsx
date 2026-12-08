@@ -29,6 +29,7 @@ import { SHEET_ROWS, type Sheet } from './sheet'
 import { SheetHandle } from './SheetHandle'
 import { Methodology } from './Methodology'
 import { SearchBox } from './SearchBox'
+import { covers } from './geo'
 import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
 import { formatViewHash, initialViewHash, parseViewHash, type ViewState } from './viewLink'
@@ -377,7 +378,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </div>
         {/* Address search goes here (#70). */}
         <div className="relative min-w-0 px-4">
-          <SearchBox onFound={selectPlace} onMiss={clearSearchedPlace} />
+          <SearchBox
+            onFound={selectPlace}
+            onMiss={clearSearchedPlace}
+            hasData={
+              layers ? (lng, lat) => layers.some((layer) => covers(layer.coverage, lng, lat)) : undefined
+            }
+          />
         </div>
         <div className="flex min-w-0 items-center justify-end gap-3 px-4">
           {account && (

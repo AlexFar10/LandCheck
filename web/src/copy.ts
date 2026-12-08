@@ -19,9 +19,14 @@ export const SEARCH_MESSAGES = {
     'Address search is not available right now. You can still find the place on the map.',
   tooMany: 'Too many searches in a short time. Wait a moment and try again.',
   tooShort: 'Type at least 3 characters.',
+  tooLong: 'Type at most 200 characters.',
+  shortLink:
+    'Short Google Maps links cannot be read here. Open the link, then copy the full link from the address bar, or the coordinates of the pin.',
+  noPlace:
+    'No coordinates were found in this link. Paste a Google Maps link to a pin, coordinates such as 45.61, 27.80, or an address.',
   // Privacy requirement (PRD Section 13) and the provider credit (D-14).
   privacy:
-    'The address you type is sent to OpenCage (data © OpenStreetMap contributors) to find it on the map. Land Check does not log or store it.',
+    'The address you type is sent to OpenCage (data © OpenStreetMap contributors) to find it on the map. Land Check does not log or store it. A pasted Google Maps link or coordinates are read in your browser: only the point is used, as with a click on the map.',
 }
 
 // Shown above the evidence of a clicked or searched point (PRD 21, issue #70).

@@ -4,6 +4,8 @@ import { SearchIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ApiError, geocode } from './api'
 import { SEARCH_MESSAGES } from './copy'
+import { formatPlace } from './format'
+import { parseSharedPlace } from './sharedPlace'
 import { Kbd } from '@/components/ui/kbd'
 
 export interface FoundPlace {
@@ -21,10 +23,15 @@ type SearchState =
   | { status: 'unavailable' }
   | { status: 'too_many' }
   | { status: 'too_short' }
+  | { status: 'too_long' }
+  | { status: 'short_link' }
+  | { status: 'no_place' }
 
 // The same limits as the API (landcheck/api/main.py).
 const MIN_CHARS = 3
 const MAX_CHARS = 200
+// A pasted Google Maps link can be far longer than an address. It is read here, not sent.
+const MAX_PASTE = 4096
 
 function message(state: SearchState): string | null {
   switch (state.status) {
@@ -44,6 +51,12 @@ function message(state: SearchState): string | null {
       return SEARCH_MESSAGES.tooShort
     case 'too_many':
       return SEARCH_MESSAGES.tooMany
+    case 'too_long':
+      return SEARCH_MESSAGES.tooLong
+    case 'short_link':
+      return SEARCH_MESSAGES.shortLink
+    case 'no_place':
+      return SEARCH_MESSAGES.noPlace
   }
 }
 
@@ -52,13 +65,16 @@ interface Props {
   onFound: (place: FoundPlace) => void
   /** A search that found nothing to show, so the app clears the place of an earlier search. */
   onMiss?: () => void
+  /** Whether Land Check has data at a point, like the API's in_pilot. Used for a pasted link or
+   * coordinates, which skip the geocoder. Absent while the layers are loading. */
+  hasData?: (lng: number, lat: number) => boolean
 }
 
 /**
  * Address search (issue #70). Every outcome other than onFound only shows a message here, and
  * calls onMiss so the evidence of an earlier search is not read as the answer to this one.
  */
-export function SearchBox({ onFound, onMiss = () => {} }: Props) {
+export function SearchBox({ onFound, onMiss = () => {}, hasData }: Props) {
   const [query, setQuery] = useState('')
   const [state, setState] = useState<SearchState>({ status: 'idle' })
   // Only the latest search may change the state, so a slow earlier answer cannot overwrite it.
@@ -67,6 +83,31 @@ export function SearchBox({ onFound, onMiss = () => {} }: Props) {
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     const q = query.trim()
+    // A Google Maps link or coordinates: read here, never sent to the geocoder (#70).
+    const shared = parseSharedPlace(q)
+    if (shared) {
+      // A slower address search still running must not overwrite this answer.
+      ++latest.current
+      if (shared.kind !== 'place') {
+        setState({ status: shared.kind })
+        onMiss()
+        return
+      }
+      const { lng, lat } = shared.place
+      const label = formatPlace(shared.place)
+      if (hasData && !hasData(lng, lat)) {
+        setState({ status: 'outside', label })
+        onMiss()
+        return
+      }
+      setState({ status: 'found', label })
+      onFound({ lng, lat, label })
+      return
+    }
+    if (q.length > MAX_CHARS) {
+      setState({ status: 'too_long' })
+      return
+    }
     if (q.length < MIN_CHARS) {
       setState({ status: 'too_short' })
       return
@@ -115,8 +156,8 @@ export function SearchBox({ onFound, onMiss = () => {} }: Props) {
           aria-keyshortcuts="/"
           type="search"
           value={query}
-          maxLength={MAX_CHARS}
-          placeholder="Search an address, e.g. Strada Principală, Pechea"
+          maxLength={MAX_PASTE}
+          placeholder="Search an address or paste a Google Maps link"
           autoComplete="off"
           onChange={(event) => setQuery(event.target.value)}
           className="peer h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 pr-8 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"

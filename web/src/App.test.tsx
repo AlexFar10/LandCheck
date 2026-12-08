@@ -853,6 +853,25 @@ describe("address search (#70)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
   }
 
+  it("opens a place pasted from Google Maps inside the data, and says when one is outside", async () => {
+    const fetchMock = api(() => json({}, 500));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    searchFor("https://www.google.com/maps/@45.60,27.85,15z");
+    const evidence = screen.getByRole("complementary", { name: "Evidence" });
+    expect(
+      await within(evidence).findByText(AREA_NOTE, { exact: false }),
+    ).toHaveTextContent("Area around 45.6000° N, 27.8500° E.");
+    expect(window.location.hash).toBe("#at=27.85,45.6");
+    // The link itself never leaves the browser: only the point is asked about.
+    const sent = fetchMock.mock.calls.map(([u]) => String(u));
+    expect(sent.some((u) => u.includes("geocode") || u.includes("google"))).toBe(false);
+    searchFor("44.43, 26.10");
+    expect(
+      await screen.findByText(SEARCH_MESSAGES.outside("44.4300° N, 26.1000° E")),
+    ).toBeInTheDocument();
+  });
+
   it("opens the evidence of the area around a found address", async () => {
     const fetchMock = api(() =>
       json({ lng: 27.77, lat: 45.62, label: LABEL, in_pilot: true }),

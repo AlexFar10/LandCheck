@@ -149,3 +149,67 @@ describe('SearchBox', () => {
     expect(screen.getByText(/sent to OpenCage/)).toHaveTextContent('does not log or store it')
   })
 })
+describe('SearchBox with a place pasted from Google Maps', () => {
+  const LINK = 'https://www.google.com/maps/place/Pechea/@45.63,27.79,14z/data=!4m6!3m5!8m2!3d45.6334!4d27.8011'
+
+  it('reads the pin from the link in the browser, without calling the geocoder', () => {
+    const fetchMock = answer(() => json({}, 500))
+    const onFound = vi.fn()
+    render(<SearchBox onFound={onFound} hasData={() => true} />)
+    searchFor(LINK)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(onFound).toHaveBeenCalledWith({ lng: 27.8011, lat: 45.6334, label: '45.6334° N, 27.8011° E' })
+    expect(screen.getByText(SEARCH_MESSAGES.found('45.6334° N, 27.8011° E'))).toBeInTheDocument()
+  })
+
+  it('accepts a link longer than an address may be', () => {
+    render(<SearchBox onFound={() => {}} />)
+    expect(screen.getByLabelText('Search an address')).toHaveAttribute('maxLength', '4096')
+  })
+
+  it('reads plain coordinates', () => {
+    const fetchMock = answer(() => json({}, 500))
+    const onFound = vi.fn()
+    render(<SearchBox onFound={onFound} />)
+    searchFor('45.61, 27.80')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(onFound).toHaveBeenCalledWith({ lng: 27.8, lat: 45.61, label: '45.6100° N, 27.8000° E' })
+  })
+
+  it('says a pasted place is outside the data, without calling it safe', () => {
+    answer(() => json({}, 500))
+    const onFound = vi.fn()
+    const onMiss = vi.fn()
+    render(<SearchBox onFound={onFound} onMiss={onMiss} hasData={() => false} />)
+    searchFor('44.43, 26.10')
+    expect(onFound).not.toHaveBeenCalled()
+    expect(onMiss).toHaveBeenCalled()
+    expect(screen.getByText(SEARCH_MESSAGES.outside('44.4300° N, 26.1000° E'))).toBeInTheDocument()
+  })
+
+  it('asks for the full link instead of following a short one', () => {
+    const fetchMock = answer(() => json({}, 500))
+    const onMiss = vi.fn()
+    render(<SearchBox onFound={() => {}} onMiss={onMiss} />)
+    searchFor('https://maps.app.goo.gl/AbC123xyz')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(onMiss).toHaveBeenCalled()
+    expect(screen.getByText(SEARCH_MESSAGES.shortLink)).toBeInTheDocument()
+  })
+
+  it('never sends a link it cannot read to the geocoder', () => {
+    const fetchMock = answer(() => json({}, 500))
+    render(<SearchBox onFound={() => {}} />)
+    searchFor('https://www.google.com/maps/place/Pechea')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByText(SEARCH_MESSAGES.noPlace)).toBeInTheDocument()
+  })
+
+  it('still refuses an address longer than the API takes', () => {
+    const fetchMock = answer(() => json({}, 500))
+    render(<SearchBox onFound={() => {}} />)
+    searchFor('Strada '.repeat(40))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByText(SEARCH_MESSAGES.tooLong)).toBeInTheDocument()
+  })
+})

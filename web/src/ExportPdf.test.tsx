@@ -274,7 +274,8 @@ describe('the report', () => {
       'No flooding mapped in this acquisition. This does not mean the area is safe.',
     )
     expect(region('Layer s1')).toHaveTextContent('MeasurementNot available')
-    expect(region('Land use')).toHaveTextContent('This layer has not been assessed here.')
+    expect(region('Land use')).toHaveTextContent('This module has not been assessed here.')
+    expect(region('Land use')).not.toHaveTextContent('This layer')
     expect(report).not.toHaveTextContent(/low risk|is safe\b(?<!does not mean the area is safe)/i)
   })
 

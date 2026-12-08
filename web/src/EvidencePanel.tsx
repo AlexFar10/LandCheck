@@ -14,7 +14,13 @@ import { Disclosure } from "@/components/Disclosure";
 import { ExternalLink } from "@/components/ExternalLink";
 import { SourceTag } from "@/components/SourceTag";
 import { StatusBadge } from "@/components/StatusBadge";
-import { MODULES, moduleTitle, pointStatus, statusMessage } from "./evidence";
+import {
+  MODULE_NOT_ASSESSED,
+  MODULES,
+  moduleTitle,
+  pointStatus,
+  statusMessage,
+} from "./evidence";
 import { groupSeries, shownIndex } from "./series";
 import { displayValue, formatPlace } from "./format";
 import { AREA_NOTE, EMPTY_STATUS_NOTE } from "./copy";
@@ -675,11 +681,9 @@ function OtherLayersHere({
 
 /** A module that has no layer. */
 export function ModuleNotAssessed({ title }: { title: string }) {
-  const hazardType =
-    MODULES.find((m) => m.title === title)?.hazardType ?? title;
   return (
     <ModuleCard title={title} badge={<StatusBadge status="not_assessed" />}>
-      {statusMessage(hazardType, "not_assessed", "")}
+      {MODULE_NOT_ASSESSED}
     </ModuleCard>
   );
 }

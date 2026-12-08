@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test-setup.ts'],
+      // Room for several 5 s waits (src/test-setup.ts) on a slow build server (#115).
+      testTimeout: 20_000,
     },
   }
 })

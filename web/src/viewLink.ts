@@ -1,0 +1,56 @@
+import type { Place } from './types'
+
+/** What the address bar remembers, so a reload or a shared link opens the same view.
+ * It lives in the fragment (after #), which the browser never sends to the server, so the place
+ * stays out of access logs (#70). A searched address's text is never stored, only its point. */
+export interface ViewState {
+  /** The selected place. */
+  at: Place | null
+  /** The selected zone, when the place was clicked inside one. */
+  zone: { id: string; layerId: string } | null
+  /** The layers on the map, when they differ from the default. Null: use the defaults. */
+  layers: string[] | null
+}
+
+const EMPTY: ViewState = { at: null, zone: null, layers: null }
+
+function parsePlace(value: string | null): Place | null {
+  if (!value) return null
+  const parts = value.split(',')
+  if (parts.length !== 2) return null
+  const [lng, lat] = parts.map(Number)
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null
+  if (lng < -180 || lng > 180 || lat < -90 || lat > 90) return null
+  return { lng, lat }
+}
+
+/** Reads a fragment such as "#at=27.8,45.63&layers=a,b". Anything it does not understand is
+ * ignored, so a bad link opens the default view instead of failing. */
+export function parseViewHash(hash: string): ViewState {
+  const params = new URLSearchParams(hash.replace(/^#/, ''))
+  if ([...params.keys()].length === 0) return EMPTY
+  const at = parsePlace(params.get('at'))
+  const zoneId = params.get('zone')
+  const layerId = params.get('layer')
+  const layers = params.has('layers')
+    ? (params.get('layers') ?? '').split(',').filter((id) => id.length > 0)
+    : null
+  return {
+    at,
+    // A zone without its place cannot be shown with the other layers there, so it needs both.
+    zone: at && zoneId && layerId ? { id: zoneId, layerId } : null,
+    layers,
+  }
+}
+
+/** About 1 m at the pilot's latitude: enough to land in the same zone. */
+const round = (value: number) => Number(value.toFixed(5))
+
+export function formatViewHash(view: ViewState): string {
+  const parts: string[] = []
+  if (view.at) parts.push(`at=${round(view.at.lng)},${round(view.at.lat)}`)
+  if (view.at && view.zone)
+    parts.push(`zone=${encodeURIComponent(view.zone.id)}`, `layer=${encodeURIComponent(view.zone.layerId)}`)
+  if (view.layers) parts.push(`layers=${view.layers.map(encodeURIComponent).join(',')}`)
+  return parts.length > 0 ? `#${parts.join('&')}` : ''
+}

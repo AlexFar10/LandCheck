@@ -174,7 +174,8 @@ export function MapView({
 
     // Pointer cursor over zones, so it is clear they can be clicked.
     instance.on("mousemove", (e) => {
-      instance.getCanvas().style.cursor = zoneAt(e.point) ? "pointer" : "";
+      // A crosshair elsewhere: any place can be clicked, not only a zone.
+      instance.getCanvas().style.cursor = zoneAt(e.point) ? "pointer" : "crosshair";
     });
     // A tile that fails to load marks its layer as not assessed, never as empty.
     instance.on("error", (e) => {

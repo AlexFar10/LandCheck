@@ -151,8 +151,10 @@ def test_a_broken_input_stops_the_run(ground, tmp_path):
 
 PILOT_V2 = REPO_ROOT / "datasets" / "pilot-pechea" / "v2"
 PILOT_V3 = REPO_ROOT / "datasets" / "pilot-pechea" / "v3"
+PILOT_V4 = REPO_ROOT / "datasets" / "pilot-pechea" / "v4"
 S1_2024_V3 = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v3"
 S1_2016_V1 = REPO_ROOT / "datasets" / "pechea-s1-flood-2016" / "v1"
+S1_2016_V2 = REPO_ROOT / "datasets" / "pechea-s1-flood-2016" / "v2"
 LANDUSE_V1 = REPO_ROOT / "datasets" / "pechea-landuse" / "v1"
 S1_2024 = "flood_s1_pechea_20240914"
 S1_2016 = "flood_s1_pechea_20161014"
@@ -180,7 +182,7 @@ def _sha256(path: Path) -> str:
 
 def test_the_dataset_the_container_serves_loads_and_lists_all_layers():
     # The Dockerfile's LANDCHECK_DATASET_DIR is what the demo shows, so it must exist, load and
-    # list every layer on /api/v1/layers. Issue #88: pilot-pechea/v3, 14 layers.
+    # list every layer on /api/v1/layers. Issue #127: pilot-pechea/v4, 14 layers.
     from fastapi.testclient import TestClient
 
     from landcheck.api.config import Settings
@@ -192,7 +194,7 @@ def test_the_dataset_the_container_serves_loads_and_lists_all_layers():
         if line.startswith("ENV LANDCHECK_DATASET_DIR=")
     )
     path = REPO_ROOT / line.split("=", 1)[1].strip().removeprefix("/app/")
-    assert path == PILOT_V3
+    assert path == PILOT_V4
     client = TestClient(create_app(Settings(dataset_dir=path, cors_origins="")))
     response = client.get("/api/v1/layers")
     assert response.status_code == 200
@@ -202,16 +204,25 @@ def test_the_dataset_the_container_serves_loads_and_lists_all_layers():
     assert not any(layer["sample"] for layer in layers)
 
 
-def test_pilot_v3_copies_every_layer_and_records_where_it_came_from():
-    # Issue #88: v3 = pilot-pechea/v2 + pechea-s1-flood/v3 + pechea-s1-flood-2016/v1 +
-    # pechea-landuse/v1, merged with --replace flood_s1_pechea_20240914.
-    dataset = load_dataset(PILOT_V3)
+@pytest.mark.parametrize(
+    ("pilot", "sources"),
+    [
+        # Issue #88: v3 = pilot-pechea/v2 + pechea-s1-flood/v3 + pechea-s1-flood-2016/v1 +
+        # pechea-landuse/v1, merged with --replace flood_s1_pechea_20240914.
+        (PILOT_V3, (PILOT_V2, S1_2024_V3, S1_2016_V1, LANDUSE_V1)),
+        # Issue #127: v4 is the same merge with pechea-s1-flood-2016/v2, which adds the raster.
+        (PILOT_V4, (PILOT_V2, S1_2024_V3, S1_2016_V2, LANDUSE_V1)),
+    ],
+    ids=["v3", "v4"],
+)
+def test_pilot_copies_every_layer_and_records_where_it_came_from(pilot, sources):
+    dataset = load_dataset(pilot)
     assert not dataset.manifest.sample
-    assert dataset.manifest.dataset_version == "v3"
+    assert dataset.manifest.dataset_version == pilot.name
     assert set(dataset.layers) == PILOT_V3_LAYERS
-    v3 = {layer["layer_id"]: layer for layer in _manifest(PILOT_V3)["layers"]}
+    v3 = {layer["layer_id"]: layer for layer in _manifest(pilot)["layers"]}
     checked = set()
-    for source in (PILOT_V2, S1_2024_V3, S1_2016_V1, LANDUSE_V1):
+    for source in sources:
         source_manifest = _manifest(source)
         for layer in source_manifest["layers"]:
             if source == PILOT_V2 and layer["layer_id"] == S1_2024:
@@ -244,17 +255,17 @@ def test_pilot_v3_has_the_sentinel1_raster_and_legend_of_pechea_s1_flood_v3():
     assert [entry["coverage_status"] for entry in layer["legend"]] == ["observed", "not_observed"]
 
 
-def test_pilot_v3_shows_only_the_delineation_layer_at_start():
+@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4], ids=["v3", "v4"])
+def test_pilot_shows_only_the_delineation_layer_at_start(pilot):
     # The demo script (docs/DEMO_WALKTHROUGH.md) opens on the 15 Sep 2024 delineation only.
-    visible = [
-        layer["title"] for layer in _manifest(PILOT_V3)["layers"] if layer["default_visible"]
-    ]
+    visible = [layer["title"] for layer in _manifest(pilot)["layers"] if layer["default_visible"]]
     assert visible == ["Flood extent, delineation (15 Sep 2024)"]
 
 
-def test_pilot_v3_vegetation_layers_keep_their_own_wording():
+@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4], ids=["v3", "v4"])
+def test_pilot_vegetation_layers_keep_their_own_wording(pilot):
     # Summer vegetation, not land use, not risk (#81, AGENTS.md rule 3).
-    for layer in _manifest(PILOT_V3)["layers"]:
+    for layer in _manifest(pilot)["layers"]:
         if layer["layer_id"] not in LANDUSE:
             continue
         assert layer["hazard_type"] == "land_use"
@@ -265,13 +276,61 @@ def test_pilot_v3_vegetation_layers_keep_their_own_wording():
         assert "Not a hazard or risk level." in layer["limitations"]
 
 
-def test_pilot_v3_layers_record_the_thresholds_they_were_built_with():
+@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4], ids=["v3", "v4"])
+def test_pilot_layers_record_the_thresholds_they_were_built_with(pilot):
     # Version note in the #67 review: each layer keeps the config/thresholds.yaml version it was
     # built with. Sentinel-1 2024 "0.2" (#69) and 2016 "0.4" (#86), land use "0.3" (#81), ground
     # "0.4" (#78). The CEMS layers use no thresholds.
     expected = {GROUND: "0.4", S1_2024: "0.2", S1_2016: "0.4", **dict.fromkeys(LANDUSE, "0.3")}
-    for layer in _manifest(PILOT_V3)["layers"]:
+    for layer in _manifest(pilot)["layers"]:
         assert layer["provenance"].get("thresholds_version") == expected.get(layer["layer_id"])
+
+
+def _features(root: Path, layer_id: str) -> list[dict]:
+    """A layer's features without dataset_version, the one property a merge rewrites."""
+    features = json.loads((root / "layers" / f"{layer_id}.geojson").read_text(encoding="utf-8"))
+    return [
+        {**f, "properties": {k: v for k, v in f["properties"].items() if k != "dataset_version"}}
+        for f in features["features"]
+    ]
+
+
+def test_pilot_v4_is_v3_with_the_2016_raster_and_legend():
+    # Issue #127: only the October 2016 layer changes, and only by its raster, its legend and the
+    # provenance that records them. Its cells, and every other layer, stay as in v3.
+    v3 = {layer["layer_id"]: layer for layer in _manifest(PILOT_V3)["layers"]}
+    v4 = {layer["layer_id"]: layer for layer in _manifest(PILOT_V4)["layers"]}
+    assert list(v4) == list(v3)  # the same order on /api/v1/layers and in the sources dialog
+    for layer_id, old in v3.items():
+        new = v4[layer_id]
+        changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
+        expected = {"output_sha256"}
+        if layer_id == S1_2016:
+            expected |= {"raster", "legend", "provenance"}
+        assert changed == expected, layer_id
+        assert _features(PILOT_V4, layer_id) == _features(PILOT_V3, layer_id), layer_id
+    assert (PILOT_V4 / "coverage.geojson").read_bytes() == (
+        PILOT_V3 / "coverage.geojson"
+    ).read_bytes()
+    for side in ("cells", "rasters"):
+        for path in (PILOT_V3 / side).iterdir():
+            assert (PILOT_V4 / side / path.name).read_bytes() == path.read_bytes()
+
+
+def test_pilot_v4_has_the_2016_raster_and_legend_of_pechea_s1_flood_2016_v2():
+    # The map and the PDF draw both Sentinel-1 layers from their 10 m pixels (#97, #100, #127).
+    layers = {x["layer_id"]: x for x in _manifest(PILOT_V4)["layers"]}
+    for layer_id, source in ((S1_2024, S1_2024_V3), (S1_2016, S1_2016_V2)):
+        raster = PILOT_V4 / "rasters" / f"{layer_id}.tif"
+        assert raster.read_bytes() == (source / "rasters" / raster.name).read_bytes()
+        assert layers[layer_id]["raster"]["sha256"] == _sha256(raster)
+        assert layers[layer_id]["raster"]["resolution_m"] == 10.0
+        statuses = [entry["coverage_status"] for entry in layers[layer_id]["legend"]]
+        assert statuses == ["observed", "not_observed"]
+    assert sorted(p.name for p in (PILOT_V4 / "rasters").iterdir()) == [
+        f"{S1_2016}.tif",
+        f"{S1_2024}.tif",
+    ]
 
 
 def test_layers_endpoint_on_pilot_v2_lists_ground_and_sentinel1():

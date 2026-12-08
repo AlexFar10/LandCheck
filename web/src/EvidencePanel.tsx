@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
   CheckIcon,
   CopyIcon,
+  EyeIcon,
   MapPinIcon,
   MousePointerClickIcon,
   RotateCwIcon,
@@ -13,9 +14,16 @@ import { Disclosure } from "@/components/Disclosure";
 import { ExternalLink } from "@/components/ExternalLink";
 import { SourceTag } from "@/components/SourceTag";
 import { StatusBadge } from "@/components/StatusBadge";
-import { MODULES, moduleTitle, pointStatus, statusMessage } from "./evidence";
+import {
+  MODULE_NOT_ASSESSED,
+  MODULES,
+  moduleTitle,
+  pointStatus,
+  statusMessage,
+} from "./evidence";
+import { groupSeries, shownIndex } from "./series";
 import { displayValue, formatPlace } from "./format";
-import { AREA_NOTE } from "./copy";
+import { AREA_NOTE, EMPTY_STATUS_NOTE } from "./copy";
 import type {
   CoverageStatus,
   Evidence,
@@ -37,7 +45,19 @@ interface Props {
   onClear?: () => void;
   /** More header buttons, such as the PDF export. */
   actions?: ReactNode;
+  /** Switches a layer on, from its row in "At this place". */
+  onShowLayer?: (layerId: string) => void;
+  /** For a selected zone: what the other layers say about the clicked place. */
+  around?: Around;
+  /** The year picked in the layer panel for each series that is off (series.ts). */
+  picked?: Record<string, string>;
 }
+
+/** The other layers at the place clicked inside a zone. */
+export type Around =
+  | { status: "loading" }
+  | { status: "loaded"; response: ZonesResponse }
+  | { status: "error" };
 
 const EYEBROW =
   "text-[11.5px] font-semibold tracking-wider text-muted-foreground uppercase";
@@ -54,6 +74,9 @@ export function EvidencePanel({
   onRetry,
   onClear,
   actions,
+  onShowLayer,
+  around,
+  picked = {},
 }: Props) {
   return (
     <aside
@@ -104,7 +127,20 @@ export function EvidencePanel({
               {evidence.status === "idle" && <Idle />}
               {evidence.status === "loading" && <Loading />}
               {evidence.status === "loaded" && (
-                <ZoneEvidence zone={evidence.zone} layers={layers} />
+                <>
+                  <ZoneEvidence zone={evidence.zone} layers={layers} />
+                  {around && (
+                    <OtherLayersHere
+                      around={around}
+                      exclude={evidence.zone.properties.layer_id}
+                      layers={layers}
+                      visible={visible}
+                      failed={failed}
+                      picked={picked}
+                      onShowLayer={onShowLayer}
+                    />
+                  )}
+                </>
               )}
               {evidence.status === "point" && (
                 <>
@@ -115,6 +151,8 @@ export function EvidencePanel({
                     visible={visible}
                     failed={failed}
                     place={place}
+                    picked={picked}
+                    onShowLayer={onShowLayer}
                   />
                 </>
               )}
@@ -150,6 +188,12 @@ function contentKey(
   return evidence.status;
 }
 
+const STEPS = [
+  "Switch on the layers you need in the Layers list.",
+  "Click a place on the map, or search an address.",
+  "Read what each source says there, and export it as a PDF.",
+];
+
 function Idle() {
   return (
     <>
@@ -160,6 +204,22 @@ function Idle() {
         <p className="text-[15px] leading-[22px] font-medium">
           Select a mapped area to see its evidence.
         </p>
+        <ol aria-label="Start here" className="flex flex-col gap-2">
+          {STEPS.map((step, i) => (
+            <li
+              key={step}
+              className="flex items-start gap-2.5 text-[13px] leading-5 text-ink-2"
+            >
+              <span
+                aria-hidden="true"
+                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] text-foreground"
+              >
+                {i + 1}
+              </span>
+              {step}
+            </li>
+          ))}
+        </ol>
       </div>
       <section
         aria-label="How to read the evidence"
@@ -394,20 +454,18 @@ function PointEvidence({
   visible,
   failed,
   place,
+  picked,
+  onShowLayer,
 }: {
   response: ZonesResponse;
   layers: Layer[];
   visible: Record<string, boolean>;
   failed: Record<string, boolean>;
   place: { lng: number; lat: number } | null;
+  picked: Record<string, string>;
+  onShowLayer?: (layerId: string) => void;
 }) {
   const shown = layers.filter((layer) => visible[layer.id]);
-  const moduleTitles = [
-    ...new Set([
-      ...MODULES.map((m) => m.title),
-      ...shown.map((l) => moduleTitle(l.hazard_type)),
-    ]),
-  ];
   return (
     <>
       {place && (
@@ -426,49 +484,206 @@ function PointEvidence({
           Switch on a layer to see its evidence here.
         </p>
       )}
-      {moduleTitles.map((title) => {
-        const moduleLayers = shown.filter(
-          (layer) => moduleTitle(layer.hazard_type) === title,
-        );
-        const hasLayer = layers.some(
-          (layer) => moduleTitle(layer.hazard_type) === title,
-        );
-        if (moduleLayers.length > 0) {
-          return (
-            <section
-              key={title}
-              aria-label={title}
-              className="flex flex-col gap-2"
-            >
-              <h3 className={EYEBROW}>{title}</h3>
-              {moduleLayers.map((layer) => (
-                <LayerStatus
-                  key={layer.id}
-                  layer={layer}
-                  status={
-                    failed[layer.id]
-                      ? "not_assessed"
-                      : pointStatus(layer, response)
-                  }
-                />
-              ))}
-            </section>
-          );
-        }
-        if (hasLayer) return null;
-        return <ModuleNotAssessed key={title} title={title} />;
-      })}
+      <ModulesAtPlace
+        response={response}
+        layers={layers}
+        visible={visible}
+        failed={failed}
+        picked={picked}
+        onShowLayer={onShowLayer}
+      />
     </>
+  );
+}
+
+/** Every module at a place: full cards for the layers on the map, one short row for each layer
+ * that is off, so one click shows everything known there (the analyst need not switch layers on
+ * one by one to find out). A module with no layer says "Not assessed". */
+function ModulesAtPlace({
+  response,
+  layers,
+  visible,
+  failed,
+  picked,
+  onShowLayer,
+  exclude,
+}: {
+  response: ZonesResponse;
+  layers: Layer[];
+  visible: Record<string, boolean>;
+  failed: Record<string, boolean>;
+  picked: Record<string, string>;
+  onShowLayer?: (layerId: string) => void;
+  /** The selected zone's layer, already shown above. */
+  exclude?: string;
+}) {
+  const shown = layers.filter((layer) => visible[layer.id]);
+  const moduleTitles = [
+    ...new Set([
+      ...MODULES.map((m) => m.title),
+      ...layers.map((l) => moduleTitle(l.hazard_type)),
+    ]),
+  ];
+  const modules = moduleTitles.map((title) => {
+    const all = layers.filter(
+      (layer) => moduleTitle(layer.hazard_type) === title,
+    );
+    const on = shown
+      .filter(
+        (layer) =>
+          moduleTitle(layer.hazard_type) === title && layer.id !== exclude,
+      )
+      .map((layer) => ({
+        layer,
+        status: failed[layer.id]
+          ? ("not_assessed" as const)
+          : pointStatus(layer, response),
+      }));
+    // A layer that is off, or the year a series would show: the one picked in the layer panel,
+    // else the latest. A series with a year on the map is already answered by that year's card.
+    const off = groupSeries(all).flatMap((item) => {
+      if (item.kind === "layer")
+        return visible[item.layer.id] || item.layer.id === exclude
+          ? []
+          : [{ layer: item.layer, title: item.layer.title }];
+      if (item.layers.some((l) => visible[l.id] || l.id === exclude))
+        return [];
+      const layer = item.layers[shownIndex(item, visible, picked)];
+      return [{ layer, title: layer.title }];
+    }).map((row) => ({ ...row, status: pointStatus(row.layer, response) }));
+    return { title, all, on, off };
+  });
+  // The short rows carry only a badge, so the list itself says what the empty statuses mean.
+  const anyEmpty = modules.some(
+    ({ all, on, off }) =>
+      all.length === 0 ||
+      [...on, ...off].some((row) => row.status !== "observed"),
+  );
+  return (
+    <>
+      {modules.map(({ title, all, on, off }) => {
+        if (all.length === 0)
+          return <ModuleNotAssessed key={title} title={title} />;
+        if (on.length === 0 && off.length === 0) return null;
+        return (
+          <section key={title} aria-label={title} className="flex flex-col gap-2">
+            <h3 className={EYEBROW}>{title}</h3>
+            {on.map(({ layer, status }) => (
+              <LayerStatus key={layer.id} layer={layer} status={status} />
+            ))}
+            {off.length > 0 && (
+              <p className="-mb-1 text-[12px] text-muted-foreground">
+                Not on the map:
+              </p>
+            )}
+            {off.length > 0 && (
+              <ul
+                aria-label={`${title}: layers off on the map`}
+                className="flex flex-col divide-y divide-border-soft rounded-lg border bg-subtle"
+              >
+                {off.map(({ layer, title: layerTitle, status }) => (
+                  <li
+                    key={layer.id}
+                    className="flex items-center gap-2 py-1.5 pr-1.5 pl-3"
+                  >
+                    <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-ink-2">
+                      {layerTitle}
+                    </span>
+                    <StatusBadge status={status} />
+                    {onShowLayer && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 shrink-0 text-muted-foreground"
+                        aria-label={`Show on map: ${layerTitle}`}
+                        title="Show on map"
+                        onClick={() => onShowLayer(layer.id)}
+                      >
+                        <EyeIcon aria-hidden="true" />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+      {anyEmpty && (
+        <p className="text-[12.5px] leading-[18px] text-ink-2">{EMPTY_STATUS_NOTE}</p>
+      )}
+    </>
+  );
+}
+
+/** Under a selected zone: what the other layers say about the same place. */
+function OtherLayersHere({
+  around,
+  exclude,
+  layers,
+  visible,
+  failed,
+  picked,
+  onShowLayer,
+}: {
+  around: Around;
+  exclude: string;
+  layers: Layer[];
+  visible: Record<string, boolean>;
+  failed: Record<string, boolean>;
+  picked: Record<string, string>;
+  onShowLayer?: (layerId: string) => void;
+}) {
+  return (
+    <section
+      aria-label="Other layers at this place"
+      className="flex flex-col gap-4 border-t pt-4"
+    >
+      <h3 className="text-[13px] font-semibold">Other layers at this place</h3>
+      {around.status === "loading" && (
+        <div className="flex flex-col gap-2">
+          <p className="sr-only">Loading the other layers…</p>
+          {/* Shaped like the rows that replace it, so nothing jumps when they arrive. */}
+          <div aria-hidden="true" className="flex animate-pulse flex-col gap-2 motion-reduce:animate-none">
+            <div className="h-3 w-16 rounded bg-muted" />
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-2 rounded-lg border px-3 py-2.5">
+                <div className="h-3 flex-1 rounded bg-muted" />
+                <div className="h-5 w-24 rounded bg-muted" />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {around.status === "error" && (
+        <p
+          role="alert"
+          className="flex items-center gap-1.5 rounded-md border border-danger-border bg-danger-soft px-2 py-1.5 text-[12.5px] text-danger"
+        >
+          <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          The other layers could not be loaded for this place.
+        </p>
+      )}
+      {around.status === "loaded" && (
+        <ModulesAtPlace
+          response={around.response}
+          layers={layers}
+          visible={visible}
+          failed={failed}
+          picked={picked}
+          onShowLayer={onShowLayer}
+          exclude={exclude}
+        />
+      )}
+    </section>
   );
 }
 
 /** A module that has no layer. */
 export function ModuleNotAssessed({ title }: { title: string }) {
-  const hazardType =
-    MODULES.find((m) => m.title === title)?.hazardType ?? title;
   return (
     <ModuleCard title={title} badge={<StatusBadge status="not_assessed" />}>
-      {statusMessage(hazardType, "not_assessed", "")}
+      {MODULE_NOT_ASSESSED}
     </ModuleCard>
   );
 }

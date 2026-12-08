@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { formatViewHash, parseViewHash } from './viewLink'
+
+describe('view link', () => {
+  it('round-trips a place, a zone and the layers', () => {
+    const view = {
+      at: { lng: 27.812345678, lat: 45.630111 },
+      zone: { id: 'flood-0001', layerId: 'flood' },
+      layers: ['flood', 'ndvi_2024'],
+    }
+    const hash = formatViewHash(view)
+    expect(hash).toBe('#at=27.81235,45.63011&zone=flood-0001&layer=flood&layers=flood,ndvi_2024')
+    expect(parseViewHash(hash)).toEqual({ ...view, at: { lng: 27.81235, lat: 45.63011 } })
+  })
+
+  it('writes nothing for the default view, and an empty list when every layer is off', () => {
+    expect(formatViewHash({ at: null, zone: null, layers: null })).toBe('')
+    expect(formatViewHash({ at: null, zone: null, layers: [] })).toBe('#layers=')
+    expect(parseViewHash('#layers=')).toEqual({ at: null, zone: null, layers: [] })
+  })
+
+  it('ignores what it cannot read, so a bad link opens the default view', () => {
+    expect(parseViewHash('')).toEqual({ at: null, zone: null, layers: null })
+    expect(parseViewHash('#at=abc,1').at).toBeNull()
+    expect(parseViewHash('#at=200,45').at).toBeNull()
+    expect(parseViewHash('#at=27.8').at).toBeNull()
+    // A zone needs its place.
+    expect(parseViewHash('#zone=z&layer=l').zone).toBeNull()
+  })
+
+  it('never stores a searched address, only a point', () => {
+    const hash = formatViewHash({ at: { lng: 27.8, lat: 45.6 }, zone: null, layers: null })
+    expect(hash).toBe('#at=27.8,45.6')
+  })
+})

@@ -166,6 +166,19 @@
 .fade-in {
   animation: lc-fade 200ms ease-out;
 }
+/* The "click anywhere" hint on the map, until the first place is selected. */
+.map-hint {
+  animation: lc-reveal 180ms ease-out;
+}
+/* A button answers a press: it sinks a little while held. It uses `scale`, not `transform`. */
+[data-slot='button'] {
+  transition-property: color, background-color, border-color, scale;
+  transition-duration: 150ms;
+}
+[data-slot='button']:active:not(:disabled) {
+  scale: 0.985;
+  transition-duration: 90ms;
+}
 [data-slot='dialog-overlay'][data-state='open'] {
   animation: lc-fade 150ms ease-out;
 }
@@ -175,8 +188,12 @@
 @media (prefers-reduced-motion: reduce) {
   .reveal:not([hidden]),
   .fade-in,
+  .map-hint,
   [data-slot='dialog-overlay'][data-state='open'],
   [data-slot='dialog-content'][data-state='open'] {
     animation: none;
+  }
+  [data-slot='button']:active:not(:disabled) {
+    scale: none;
   }
 }

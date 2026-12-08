@@ -117,6 +117,6 @@ Datele aparțin Administrației Naționale "Apele Române" – http://www.rowate
 
 Source: ANAR Open Data, https://www.arcgis.com/home/item.html?id=80fd62722b334815aec9a889ef2e9f01 (`NZ_HazardArea_1_Ciclul2.zip`, SHA-256 in `datasets/pechea-anar-flood/v1/manifest.json`). `v5/` copies the layer from `datasets/pechea-anar-flood/v1/`.
 
-Changes by Land Check: polygons that touch the pilot area read from the geodatabase, invalid geometries repaired, cut to the pilot area, coordinates snapped, attributes reduced to the shared layer format. The geometry is otherwise as ANAR published it.
+Changes by Land Check: polygons that touch the pilot area read from the geodatabase, invalid geometries repaired, cut to the pilot area, the overlaps between the polygons merged into one shape per separate area, the outline simplified to 1 m (in EPSG:32635, topology kept), coordinates snapped, attributes reduced to the shared layer format. The source feature ids are kept in the manifest.
 
 Licence: ANAR's letter of December 2026 states CC BY 4.0 (free use, including public display, with the source credited). The terms on the dataset's own portal page are older: reproduction for non-commercial purposes only, commercial use needs ANAR's written consent, and the second line above is required. Both lines are kept. The two disagree, so they must be looked at again before insurers use the app after the demo (PRD D-09).

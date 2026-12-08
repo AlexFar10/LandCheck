@@ -280,8 +280,8 @@ def _outside_coverage(cov_shape: BaseGeometry, shapes: np.ndarray) -> np.ndarray
     """Indexes of the zones that are not inside the coverage, within COVERAGE_TOLERANCE_DEG.
 
     Most zones are exactly inside, which the prepared coverage answers fast. For the others,
-    the part that sticks out must have every vertex within the tolerance of the coverage, the
-    same rule as for grid cells below. A zone is built from the same polygons as the coverage,
+    the part that sticks out must be a sliver: every vertex within the tolerance of the coverage and
+    thinner than the tolerance, the same vertex rule as for grid cells below. A zone is built from the same polygons as the coverage,
     so what sticks out is rounding slivers, and measuring a few vertices against the prepared
     coverage is cheap. Buffering a whole coverage with millions of vertices (the ANAR flood
     zones, issue #37) took two minutes. The 1% on top of the tolerance absorbs the rounding of
@@ -295,7 +295,11 @@ def _outside_coverage(cov_shape: BaseGeometry, shapes: np.ndarray) -> np.ndarray
         if left.is_empty:
             continue
         vertices = shapely.points(shapely.get_coordinates(left))
-        if not shapely.dwithin(cov_shape, vertices, COVERAGE_TOLERANCE_DEG * 1.01).all():
+        near = shapely.dwithin(cov_shape, vertices, COVERAGE_TOLERANCE_DEG * 1.01).all()
+        # A zone that bridges a gap in the coverage has no vertex in the gap: every vertex of what
+        # sticks out lies on the coverage edge. A rounding sliver is thinner than the tolerance and
+        # vanishes when shrunk by it, a strip over a gap does not.
+        if not near or not left.buffer(-COVERAGE_TOLERANCE_DEG).is_empty:
             outside.append(i)
     return np.array(outside, dtype=int)
 

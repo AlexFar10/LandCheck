@@ -4,6 +4,7 @@ import {
   FILL_OPACITY,
   GRID_FILL_OPACITY,
   NOT_OBSERVED_OPACITY,
+  HATCH_OPACITY,
   OUTLINE_WIDTH,
 } from '@/legendStyle'
 
@@ -19,22 +20,32 @@ export function AreaSwatch({
   dash,
   faint = false,
   grid = false,
+  hatch = false,
 }: {
   color: string
   dash: number[] | null
   faint?: boolean
   grid?: boolean
+  /** A modelled hazard zone: diagonal hatch and an outline, as the map draws it. */
+  hatch?: boolean
 }) {
   const outlined = !faint && !grid
   return (
     <svg className="swatch shrink-0" width="28" height="16" aria-hidden="true">
+      {hatch && (
+        <defs>
+          <pattern id="swatch-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke={color} strokeWidth="2" />
+          </pattern>
+        </defs>
+      )}
       <rect
         x="1"
         y="1"
         width="26"
         height="14"
-        fill={color}
-        fillOpacity={faint ? NOT_OBSERVED_OPACITY : grid ? GRID_FILL_OPACITY : FILL_OPACITY}
+        fill={hatch ? 'url(#swatch-hatch)' : color}
+        fillOpacity={hatch ? HATCH_OPACITY : faint ? NOT_OBSERVED_OPACITY : grid ? GRID_FILL_OPACITY : FILL_OPACITY}
         stroke={outlined ? color : 'none'}
         strokeWidth={OUTLINE_WIDTH}
         strokeDasharray={outlined ? svgDash(dash) : undefined}

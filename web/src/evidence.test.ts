@@ -38,6 +38,10 @@ describe('statusMessage', () => {
     expect(statusMessage('flood_history', 'observed', '2024-09-15')).toBe('Flooding observed on 2024-09-15.')
     expect(statusMessage('ground_stability', 'observed', '2025-11-25')).toBe('Ground movement measured up to 2025-11-25.')
     expect(statusMessage('land_use', 'observed', '2021-08-01')).toBe('Land use observed on 2021-08-01.')
+    // The date is when ANAR's records were updated, not when the zone was mapped (review of #143).
+    expect(statusMessage('flood_hazard_zone', 'observed', '2026-05-15')).toBe(
+      'Official flood-hazard zone. Records updated 2026-05-15.',
+    )
   })
 
   it('never presents a place as safe, low risk, or free of hazard', () => {

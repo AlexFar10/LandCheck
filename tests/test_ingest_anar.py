@@ -90,8 +90,9 @@ def test_fixture_run_writes_a_loadable_layer_whose_coverage_is_the_polygons(tmp_
 
     dataset = load_dataset(out)  # strict loader: any inconsistency raises
     layer = dataset.layers[anar.LAYER_ID]
-    # The far polygon and the one that only touches a corner are not in the layer.
-    assert len(layer.zones) == 3
+    # The far polygon and the one that only touches a corner are not in the layer. The repaired
+    # bowtie is two triangles, so there are four separate areas.
+    assert len(layer.zones) == 4
     entry = report["layers"][0]
     assert entry["hazard_type"] == "flood_hazard_zone"
     assert entry["observation_date"] == "2026-05-15"
@@ -99,6 +100,7 @@ def test_fixture_run_writes_a_loadable_layer_whose_coverage_is_the_polygons(tmp_
     assert entry["provenance"]["feature_count_source_all_romania"] == len(_rows())
     assert entry["provenance"]["source_feature_ids"] == [1, 2, 3]
     assert entry["provenance"]["feature_count_in_pilot_bbox"] == 3
+    assert entry["provenance"]["simplify_m"] == 1.0
     assert "CC BY 4.0" in entry["attribution"] and "rowater.ro" in entry["attribution"]
     assert entry["attribution"].startswith("Sursa: Administrația Națională \"Apele Române\"")
 
@@ -175,5 +177,20 @@ def test_no_polygon_in_the_pilot_area_is_an_error():
 @needs_raw
 def test_real_national_package_gives_the_pilot_layer(tmp_path):
     report = anar.run(RAW, tmp_path / "v1", **FIXED)
-    assert report["layers"][0]["feature_count"] == 14
-    assert len(load_dataset(tmp_path / "v1").layers[anar.LAYER_ID].zones) == 14
+    assert report["layers"][0]["feature_count"] == 40
+    assert len(load_dataset(tmp_path / "v1").layers[anar.LAYER_ID].zones) == 40
+
+
+def test_overlaps_are_dissolved_and_the_shape_is_kept_within_a_metre():
+    # Where river sectors meet, ANAR's polygons overlap. Merged, a place is in one zone only.
+    a, b = box(27.70, 45.50, 27.75, 45.55), box(27.73, 45.52, 27.78, 45.58)
+    far = box(27.90, 45.50, 27.92, 45.52)
+    parts = anar.merge_and_simplify([a, b, far])
+    assert len(parts) == 2
+    assert sum(p.area for p in parts) == pytest.approx(a.union(b).area + far.area, rel=1e-6)
+    for i, p in enumerate(parts):
+        assert all(not p.intersects(q) for q in parts[i + 1 :])
+    # A vertex that is within a metre of the line between its neighbours is dropped.
+    wobbly = Polygon([(27.0, 45.0), (27.05, 45.0000030), (27.1, 45.0), (27.1, 45.1), (27.0, 45.1)])
+    (only,) = anar.merge_and_simplify([wobbly])
+    assert len(only.exterior.coords) == 5

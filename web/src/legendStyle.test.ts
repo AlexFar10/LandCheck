@@ -19,6 +19,12 @@ import {
   RASTER_OPACITY,
   drawsRaster,
   rasterNote,
+  HATCH_IMAGE,
+  HATCH_SIZE,
+  hatchPixels,
+  isHatched,
+  registerHatch,
+  zoneFillPaint,
 } from './legendStyle'
 import type { Layer } from './types'
 
@@ -197,6 +203,9 @@ describe('sourceKind', () => {
     expect(sourceKind({ method_version: 'cems-ingest-0.1', sample: true })).toBe('sample')
     expect(sourceKind({ method_version: 'cems-ingest-0.1', sample: false })).toBe('cems')
     expect(sourceKind({ method_version: 'egms-cells-0.1', sample: false })).toBe('analysis')
+    // Official ANAR data is a reference map, never our own analysis (review of #143).
+    expect(sourceKind({ method_version: 'anar-ingest-0.1', sample: false })).toBe('anar')
+    expect(sourceKind({ method_version: 'anar-ingest-0.1', sample: true })).toBe('sample')
   })
 })
 
@@ -297,5 +306,50 @@ describe('grid layers drawn from their raster (#98)', () => {
       'Drawn from the 10 m source pixels. A click selects the grid cell.',
     )
     expect(rasterNote(layer('cells', { grid_id: 'galati-utm35n-200m-v1' }))).toBeNull()
+  })
+})
+
+describe('the hatch of a modelled hazard zone (#143)', () => {
+  const zone = layer('anar', { hazard_type: 'flood_hazard_zone', method_version: 'anar-ingest-0.1' })
+
+  it('hatches only modelled hazard zones', () => {
+    expect(isHatched(zone)).toBe(true)
+    expect(isHatched(layer('flood'))).toBe(false)
+    expect(isHatched(layer('ground', { hazard_type: 'ground_stability' }))).toBe(false)
+  })
+
+  it('fills a hazard zone with the hatch image, and other layers with their colour', () => {
+    expect(zoneFillPaint(zone)).toMatchObject({ 'fill-pattern': HATCH_IMAGE })
+    expect(zoneFillPaint(zone)).not.toHaveProperty('fill-color')
+    expect(zoneFillPaint(layer('flood'))).toEqual({
+      'fill-color': '#1d4ed8',
+      'fill-opacity': zoneOpacity(layer('flood')),
+      'fill-antialias': false,
+    })
+  })
+
+  it('draws the hatch as diagonal flood-blue lines, never purple or green', () => {
+    const data = hatchPixels()
+    expect(data.length).toBe(HATCH_SIZE * HATCH_SIZE * 4)
+    const drawn = [...Array(HATCH_SIZE * HATCH_SIZE).keys()].filter((i) => data[i * 4 + 3] === 255)
+    expect(drawn).toHaveLength(HATCH_SIZE * 2) // two pixels of every row
+    for (const i of drawn) expect([...data.slice(i * 4, i * 4 + 3)]).toEqual([0x1d, 0x4e, 0xd8])
+    expect(data.filter((_, i) => i % 4 === 3).some((alpha) => alpha === 0)).toBe(true) // gaps between lines
+  })
+
+  it('adds the image when the map asks for it, once', () => {
+    const images = new Set<string>()
+    let handler: (e: { id: string }) => void = () => {}
+    const map = {
+      on: (_: string, h: typeof handler) => void (handler = h),
+      hasImage: (id: string) => images.has(id),
+      addImage: (id: string) => void images.add(id),
+    }
+    registerHatch(map as never)
+    handler({ id: 'something-else' })
+    expect(images.size).toBe(0)
+    handler({ id: HATCH_IMAGE })
+    handler({ id: HATCH_IMAGE })
+    expect([...images]).toEqual([HATCH_IMAGE])
   })
 })

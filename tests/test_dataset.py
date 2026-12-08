@@ -272,6 +272,7 @@ def test_coverage_check_allows_a_few_decimetres_and_not_a_metre():
     # same polygons. The check measures the part that sticks out, not a buffer of the coverage,
     # which took two minutes on the ANAR flood zones (#37).
     import numpy as np
+    import shapely
     from shapely.geometry import box
 
     from landcheck.api.dataset import _outside_coverage
@@ -282,6 +283,10 @@ def test_coverage_check_allows_a_few_decimetres_and_not_a_metre():
         dtype=object,
     )
     assert list(_outside_coverage(coverage, shapes)) == [2]
+    # A zone that spans a gap in the coverage has no vertex in the gap (review of #143).
+    two_areas = shapely.union(box(0, 0, 1, 1), box(2, 0, 3, 1))
+    bridge = np.array([box(0.5, 0.2, 2.5, 0.8)], dtype=object)
+    assert list(_outside_coverage(two_areas, bridge)) == [0]
     assert len(_outside_coverage(coverage, np.array([], dtype=object))) == 0
 
 

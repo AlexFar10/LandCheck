@@ -4,11 +4,12 @@ Usage:
     python -m landcheck.ingest.anar --raw data/anar --out datasets/pechea-anar-flood/v1
 
 ANAR (Administratia Nationala "Apele Romane") publishes the Floods Directive hazard maps as
-zipped File Geodatabases for all of Romania. Nothing is computed here: the polygons are ANAR's.
+zipped File Geodatabases for all of Romania. No hazard is computed here: the polygons are ANAR's.
 The command checks the pinned ZIP, reads the geodatabase with GDAL's OpenFileGDB driver, keeps
-the polygons that touch the pilot area, cuts them to it, repairs invalid geometries, measures
-areas in EPSG:32635 and writes one layer in the shared format (docs/LAYER_FORMAT.md Section 5),
-the same way cems.py does for the Copernicus EMS products.
+the polygons that touch the pilot area, cuts them to it, repairs invalid geometries, dissolves the
+overlaps between them and simplifies the result to 1 m. Areas are measured in EPSG:32635. It writes
+one layer in the shared format (docs/LAYER_FORMAT.md Section 5), the way cems.py does for the
+Copernicus EMS products. Only the overlaps and the 1 m simplification change ANAR's geometry.
 
 Coverage rule (AGENTS.md rule 1). The geodatabase gives only the hazard polygons, not the river
 sectors that were modelled, so the layer's coverage is the polygons themselves. A click inside a
@@ -150,6 +151,28 @@ def clip_and_repair(
     }
 
 
+SIMPLIFY_M = 1.0  # below the ~1 m ETRS89/WGS84 difference noted in the manifest
+
+
+def merge_and_simplify(geoms: list[BaseGeometry]) -> list[BaseGeometry]:
+    """Dissolve the overlaps between ANAR's polygons, simplify the result to SIMPLIFY_M metres
+    and return its polygons. ANAR's polygons overlap where river sectors meet, so zones would
+    draw twice and a click would find the same layer twice (review of #143)."""
+    merged = unary_union(geoms)
+    metric = gpd.GeoSeries([merged], crs="EPSG:4326").to_crs(METRIC_CRS)
+    simple = metric.simplify(SIMPLIFY_M, preserve_topology=True).to_crs("EPSG:4326").iloc[0]
+    if not simple.is_valid:
+        simple = shapely.make_valid(simple)
+    cleaned = clean(simple)
+    if cleaned is None:
+        raise IngestError("nothing left after merging and simplifying")
+    parts = list(cleaned.geoms) if cleaned.geom_type == "MultiPolygon" else [cleaned]
+    bad = sum(not p.is_valid for p in parts)
+    if bad:
+        raise IngestError(f"{bad} polygons are invalid after simplifying")
+    return parts
+
+
 def single_value(series, what: str) -> Any:
     values = sorted({v for v in series if v is not None and v == v}, key=str)
     if len(values) != 1:
@@ -182,7 +205,7 @@ def layer_meta() -> dict[str, Any]:
             "The date is the version date of ANAR's dataset record. The geodatabase does not "
             "give the date of the modelling.",
         ],
-        "legend": [{"label": "Modelled 1% flood zone (ANAR)", "color": "#7c3aed"}],
+        "legend": [{"label": "Modelled 1% flood zone (ANAR)", "color": "#1d4ed8"}],
     }
 
 
@@ -209,11 +232,14 @@ def build_layer(gdf: gpd.GeoDataFrame, source_total: int, package_sha256: str = 
     geoms, stats = clip_and_repair(gdf, bbox)
     if not geoms:
         raise IngestError("no ANAR polygon reaches into the pilot area")
-    keyed = sorted(((feature_id(LAYER_ID, g), fid, g) for fid, g in geoms), key=lambda t: t[0])
-    ids = [k for k, _, _ in keyed]
+    source_ids = sorted(fid for fid, _ in geoms)
+    area_sum = area_ha(gpd.GeoSeries([g for _, g in geoms], crs="EPSG:4326"))
+    parts = merge_and_simplify([g for _, g in geoms])
+    keyed = sorted(((feature_id(LAYER_ID, g), g) for g in parts), key=lambda t: t[0])
+    ids = [k for k, _ in keyed]
     if len(set(ids)) != len(ids):
         raise IngestError("duplicate feature ids (identical geometries)")
-    coverage = clean(unary_union([g for _, _, g in keyed]))
+    coverage = clean(unary_union([g for _, g in keyed]))
     if coverage is None:
         raise IngestError("empty coverage")
 
@@ -240,7 +266,9 @@ def build_layer(gdf: gpd.GeoDataFrame, source_total: int, package_sha256: str = 
         "source_layer": SOURCE_LAYER,
         "invalid_geometries_repaired": stats["invalid_geometries_repaired"],
         "area_ha_before_repair": stats["area_ha_before_repair_and_clip"],
-        "area_ha_after_repair": stats["area_ha_after_repair_and_clip"],
+        "area_ha_after_repair": round(
+            area_ha(gpd.GeoSeries([coverage], crs="EPSG:4326")), 2
+        ),
         "provenance": {
             "source_item": SOURCE_URL,
             "source_portal": PORTAL_URL,
@@ -253,7 +281,12 @@ def build_layer(gdf: gpd.GeoDataFrame, source_total: int, package_sha256: str = 
             "feature_count_in_pilot_bbox": stats["feature_count_in_pilot_bbox"],
             "dropped_outside_pilot_after_clip": stats["dropped_outside_pilot_after_clip"],
             "pilot_bbox_wgs84": list(bbox),
-            "source_feature_ids": sorted(fid for _, fid, _ in keyed),
+            "source_feature_ids": source_ids,
+            "area_ha_clipped_polygons_summed": round(area_sum, 2),
+            "area_ha_after_clip_repair_only": stats["area_ha_after_repair_and_clip"],
+            "merge": "overlaps between the polygons dissolved, one zone per separate area",
+            "simplify_m": SIMPLIFY_M,
+            "simplify_note": "Douglas-Peucker with topology kept, in EPSG:32635, after the merge",
             "date_field": "beginLifespanVersion",
             "date_note": "Version date of the records. The geodatabase has no modelling date.",
             "probability_percent": probability,
@@ -268,7 +301,7 @@ def build_layer(gdf: gpd.GeoDataFrame, source_total: int, package_sha256: str = 
         coverage=geojson_geometry(coverage),
         features=[
             {"type": "Feature", "id": fid, "geometry": geojson_geometry(g), "properties": dict(props)}
-            for fid, _, g in keyed
+            for fid, g in keyed
         ],
     )
 

@@ -196,3 +196,23 @@ describe('Legend', () => {
     expect(screen.queryByText('Not classified')).toBeNull()
   })
 })
+
+describe('legend swatch of a modelled hazard zone', () => {
+  it('shows the hatch, and a solid fill for an observed flood', () => {
+    const zone: Layer = {
+      ...base,
+      id: 'anar',
+      title: 'Official flood-hazard zone, 1% probability (ANAR, cycle II)',
+      default_visible: false,
+      hazard_type: 'flood_hazard_zone',
+      method_version: 'anar-ingest-0.1',
+      legend: [{ label: 'Modelled 1% flood zone (ANAR)', color: '#1d4ed8' }],
+    }
+    const { container, rerender } = render(<LayerLegend layer={zone} dash={null} />)
+    expect(container.querySelector('pattern')).not.toBeNull()
+    expect(container.querySelector('rect')?.getAttribute('fill')).toBe('url(#swatch-hatch)')
+    expect(container.querySelector('rect')?.getAttribute('stroke')).toBe('#1d4ed8') // outlined
+    rerender(<LayerLegend layer={delineation} dash={null} />)
+    expect(container.querySelector('pattern')).toBeNull()
+  })
+})

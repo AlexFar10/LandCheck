@@ -258,10 +258,7 @@ def _load_layer(
         rings = _cell_rings(geometries, wheres)
         shapes = shapely.polygons(rings) if len(rings) else np.array([], dtype=object)
 
-    cov_limit = cov_shape.buffer(COVERAGE_TOLERANCE_DEG)
-    shapely.prepare(cov_limit)
-    # contains() with the prepared coverage first is the fast form of within().
-    outside = np.flatnonzero(~shapely.contains(cov_limit, shapes)) if len(shapes) else []
+    outside = _outside_coverage(cov_shape, shapes)
     if len(outside):
         raise DatasetError(f"{wheres[outside[0]]}: geometry is outside its layer coverage")
 
@@ -277,6 +274,30 @@ def _load_layer(
         Zone(zone_id, head, p, p_json) for zone_id, head, (p, p_json) in zip(ids, heads, props)
     )
     return LoadedLayer(meta, cov, cov_shape, layer_zones, shapes, shapely.STRtree(shapes))
+
+
+def _outside_coverage(cov_shape: BaseGeometry, shapes: np.ndarray) -> np.ndarray:
+    """Indexes of the zones that are not inside the coverage, within COVERAGE_TOLERANCE_DEG.
+
+    Most zones are exactly inside, which the prepared coverage answers fast. For the others,
+    the part that sticks out must have every vertex within the tolerance of the coverage, the
+    same rule as for grid cells below. A zone is built from the same polygons as the coverage,
+    so what sticks out is rounding slivers, and measuring a few vertices against the prepared
+    coverage is cheap. Buffering a whole coverage with millions of vertices (the ANAR flood
+    zones, issue #37) took two minutes. The 1% on top of the tolerance absorbs the rounding of
+    a distance that equals it (one vertex measured 1.00000000103e-6)."""
+    if not len(shapes):
+        return np.array([], dtype=int)
+    shapely.prepare(cov_shape)
+    outside = []
+    for i in np.flatnonzero(~shapely.contains(cov_shape, shapes)):
+        left = shapely.difference(shapes[i], cov_shape)
+        if left.is_empty:
+            continue
+        vertices = shapely.points(shapely.get_coordinates(left))
+        if not shapely.dwithin(cov_shape, vertices, COVERAGE_TOLERANCE_DEG * 1.01).all():
+            outside.append(i)
+    return np.array(outside, dtype=int)
 
 
 def _properties(

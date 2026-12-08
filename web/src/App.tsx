@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { InfoIcon, LogOutIcon, MousePointerClickIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/utils'
 import { NEW_TAB_NOTE_ID } from '@/components/ExternalLink'
 import { LogoMark } from '@/components/LogoMark'
@@ -18,13 +19,14 @@ import { SignIn } from './SignIn'
 import { isSignInReason, type SignInReason } from './signInReason'
 import { LayerPanel } from './LayerPanel'
 import { EvidencePanel, type Around } from './EvidencePanel'
+import { CopyLink } from './CopyLink'
 import { ExportPdf } from './ExportPdf'
 import { MapView } from './MapView'
 import { Methodology } from './Methodology'
 import { SearchBox } from './SearchBox'
 import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
-import { formatViewHash, parseViewHash, type ViewState } from './viewLink'
+import { formatViewHash, initialViewHash, parseViewHash, type ViewState } from './viewLink'
 import type { Evidence, Health, Layer, Place, Selection } from './types'
 
 function sameSelection(a: Selection | null, b: Selection | null): boolean {
@@ -131,7 +133,7 @@ function linkedSelection(view: ViewState): Selection | null {
 
 function Workspace({ account, onSignOut, signOutFailed, onAuthError }: WorkspaceProps) {
   // A reload or a shared link opens the same place and layers (viewLink.ts).
-  const [linked] = useState(() => parseViewHash(window.location.hash))
+  const [linked] = useState(() => parseViewHash(initialViewHash()))
   const [health, setHealth] = useState<Health | null>(null)
   const [layers, setLayers] = useState<Layer[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -150,6 +152,9 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [around, setAround] = useState<Around | null>(linked.zone ? { status: 'loading' } : null)
   // Below 900 px the evidence and the layers share the space under the map.
   const [narrowTab, setNarrowTab] = useState<'evidence' | 'layers'>('evidence')
+  // The layer last switched on from the evidence panel, so the list can point at it. `n` makes
+  // a second click on the same layer point again.
+  const [highlight, setHighlight] = useState<{ id: string; n: number } | null>(null)
   const [retryCount, setRetryCount] = useState(0)
     // Where address search last sent the map. A new object each time, so the map moves again.
   const [flyTo, setFlyTo] = useState<{ lng: number; lat: number } | null>(linked.at)
@@ -241,6 +246,22 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     url.hash = hash
     window.history.replaceState(window.history.state, '', url)
   }, [layers, visible, place, selection])
+
+  // "/" jumps to the address search, unless the user is typing somewhere.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      const search = document.getElementById('address-search')
+      if (!(search instanceof HTMLInputElement)) return
+      event.preventDefault()
+      search.focus()
+      search.select()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Esc clears the selection, unless it is closing a dialog or editing the search box.
   useEffect(() => {
@@ -383,6 +404,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         <div
           className={cn(
             'min-h-0 border-r max-[900px]:order-3 max-[900px]:border-t max-[900px]:border-r-0',
+            'panel-enter',
             narrowTab !== 'layers' && 'max-[900px]:hidden',
           )}
         >
@@ -395,6 +417,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             loading={loading}
             unclassified={unclassified}
             onToggle={setLayerVisible}
+            highlight={highlight}
           />
         </div>
         <main
@@ -417,7 +440,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           {selection === null && layers !== null && layers.length > 0 && (
             <p className="map-hint pointer-events-none absolute top-3 left-3 z-10 flex max-w-[calc(100%-5rem)] items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 text-[12.5px] leading-[18px] text-ink-2 shadow-md">
               <MousePointerClickIcon aria-hidden="true" className="size-4 shrink-0" />
-              Click anywhere on the map, or search an address, to see what each source says there.
+              Click any place on the map, or search an address, to see what each source recorded there.
             </p>
           )}
           {isSample && (
@@ -432,6 +455,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         <div
           className={cn(
             'min-h-0 border-l max-[900px]:order-3 max-[900px]:border-t max-[900px]:border-l-0',
+            'panel-enter',
             narrowTab !== 'evidence' && 'max-[900px]:hidden',
           )}
         >
@@ -444,20 +468,27 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
             onClear={() => select(null)}
-            onShowLayer={(id) => setLayerVisible(id, true)}
+            onShowLayer={(id) => {
+              setLayerVisible(id, true)
+              setHighlight((prev) => ({ id, n: (prev?.n ?? 0) + 1 }))
+            }}
             around={selection?.kind === 'zone' ? (around ?? undefined) : undefined}
             actions={
               place &&
-              (shownEvidence.status === 'loaded' || shownEvidence.status === 'point') &&
-              layers?.some((layer) => visible[layer.id]) && (
-                <ExportPdf
-                  place={place}
-                  address={selection?.kind === 'point' ? selection.label : null}
-                  zone={shownEvidence.status === 'loaded' ? shownEvidence.zone : null}
-                  layers={layers}
-                  visible={visible}
-                  onAuthError={onAuthError}
-                />
+              (shownEvidence.status === 'loaded' || shownEvidence.status === 'point') && (
+                <>
+                  <CopyLink />
+                  {layers?.some((layer) => visible[layer.id]) && (
+                    <ExportPdf
+                      place={place}
+                      address={selection?.kind === 'point' ? selection.label : null}
+                      zone={shownEvidence.status === 'loaded' ? shownEvidence.zone : null}
+                      layers={layers}
+                      visible={visible}
+                      onAuthError={onAuthError}
+                    />
+                  )}
+                </>
               )
             }
           />
@@ -471,6 +502,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </p>
         <Methodology layers={layers ?? []} />
       </footer>
+      <Toaster />
       <span id={NEW_TAB_NOTE_ID} hidden>
         Opens in a new tab
       </span>

@@ -185,9 +185,57 @@
 [data-slot='dialog-content'][data-state='open'] {
   animation: lc-pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+@keyframes lc-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes lc-flash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+/* The sign-in card settles into place once. */
+.enter {
+  animation: lc-rise 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* New evidence: its blocks rise into place one after another, 40 ms apart, so the eye reads the
+ * title first. The whole run is under 0.4 s. */
+.fade-in > * {
+  animation: lc-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.fade-in > :nth-child(2) { animation-delay: 40ms; }
+.fade-in > :nth-child(3) { animation-delay: 80ms; }
+.fade-in > :nth-child(4) { animation-delay: 120ms; }
+.fade-in > :nth-child(5) { animation-delay: 160ms; }
+.fade-in > :nth-child(n + 6) { animation-delay: 200ms; }
+/* A layer switched on from the evidence panel: its card rings once, so the eye finds it. */
+.flash {
+  animation: lc-flash 1.4s ease-out;
+}
+/* Below 900 px, the panel the switch shows slides in (it replays each time it is shown). */
+@media (max-width: 900px) {
+  .panel-enter {
+    animation: lc-reveal 200ms ease-out;
+  }
+}
+[data-slot='tooltip-content'][data-state='delayed-open'],
+[data-slot='tooltip-content'][data-state='instant-open'] {
+  animation: lc-pop 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 @media (prefers-reduced-motion: reduce) {
   .reveal:not([hidden]),
   .fade-in,
+  .fade-in > *,
+  .enter,
+  .flash,
+  .panel-enter,
+  [data-slot='tooltip-content'],
   .map-hint,
   [data-slot='dialog-overlay'][data-state='open'],
   [data-slot='dialog-content'][data-state='open'] {

@@ -1,15 +1,34 @@
-import { useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   CheckIcon,
+  ChevronDownIcon,
   CopyIcon,
   EyeIcon,
   MapPinIcon,
   MousePointerClickIcon,
   RotateCwIcon,
   TriangleAlertIcon,
+  XIcon,
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Kbd } from "@/components/ui/kbd";
 import { Disclosure } from "@/components/Disclosure";
 import { ExternalLink } from "@/components/ExternalLink";
 import { SourceTag } from "@/components/SourceTag";
@@ -69,7 +88,17 @@ export function EvidencePanel({
   onShowLayer,
   around,
 }: Props) {
+  const [offOpen, setOffOpen] = useState<Record<string, boolean>>({});
+  const offContext = useMemo(
+    () => ({
+      open: offOpen,
+      setOpen: (module: string, open: boolean) =>
+        setOffOpen((prev) => ({ ...prev, [module]: open })),
+    }),
+    [offOpen],
+  );
   return (
+    <OffOpenContext.Provider value={offContext}>
     <aside
       aria-labelledby="evidence-heading"
       className="flex h-full min-h-0 flex-col bg-background"
@@ -81,9 +110,23 @@ export function EvidencePanel({
         <div className="flex items-center gap-1">
           {actions}
           {evidence.status !== "idle" && onClear && (
-            <Button variant="ghost" onClick={onClear}>
-              Clear selection
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Clear selection"
+                  aria-keyshortcuts="Escape"
+                  onClick={onClear}
+                >
+                  <XIcon aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="flex items-center gap-2">
+                Clear selection
+                <Kbd className="border-white/30 bg-white/10 text-white">Esc</Kbd>
+              </TooltipContent>
+            </Tooltip>
           )}
         </div>
       </header>
@@ -128,6 +171,7 @@ export function EvidencePanel({
                       visible={visible}
                       failed={failed}
                       onShowLayer={onShowLayer}
+                      onRetry={onRetry}
                     />
                   )}
                 </>
@@ -150,6 +194,7 @@ export function EvidencePanel({
         )}
       </div>
     </aside>
+    </OffOpenContext.Provider>
   );
 }
 
@@ -178,9 +223,9 @@ function contentKey(
 }
 
 const STEPS = [
-  "Switch on the layers you need in the Layers list.",
+  "Switch on the layers you want to see on the map.",
   "Click a place on the map, or search an address.",
-  "Read what each source says there, and export it as a PDF.",
+  "Read what each source recorded there. Export it as a PDF, or copy a link for a colleague.",
 ];
 
 function Idle() {
@@ -548,44 +593,108 @@ function ModulesAtPlace({
               />
             ))}
             {off.length > 0 && (
-              <p className="-mb-1 text-[12px] text-muted-foreground">
-                Not on the map:
-              </p>
-            )}
-            {off.length > 0 && (
-              <ul
-                aria-label={`${title}: layers off on the map`}
-                className="flex flex-col divide-y divide-border-soft rounded-lg border bg-subtle"
-              >
-                {off.map(({ layer, title: layerTitle }) => (
-                  <li
-                    key={layer.id}
-                    className="flex items-center gap-2 py-1.5 pr-1.5 pl-3"
-                  >
-                    <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-ink-2">
-                      {layerTitle}
-                    </span>
-                    <StatusBadge status={pointStatus(layer, response)} />
-                    {onShowLayer && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-7 shrink-0 text-muted-foreground"
-                        aria-label={`Show on map: ${layerTitle}`}
-                        title="Show on map"
-                        onClick={() => onShowLayer(layer.id)}
-                      >
-                        <EyeIcon aria-hidden="true" />
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <OffLayers
+                module={title}
+                rows={off.map(({ layer, title: layerTitle }) => ({
+                  layer,
+                  title: layerTitle,
+                  status: pointStatus(layer, response),
+                }))}
+                onShowLayer={onShowLayer}
+              />
             )}
           </section>
         );
       })}
     </>
+  );
+}
+
+/** Which modules have their switched-off layers listed. Kept while the analyst moves from
+ * place to place, so a list opened once stays open. */
+const OffOpenContext = createContext<{
+  open: Record<string, boolean>;
+  setOpen: (module: string, open: boolean) => void;
+}>({ open: {}, setOpen: () => {} });
+
+const STATUS_ORDER: CoverageStatus[] = [
+  "observed",
+  "not_observed",
+  "no_coverage",
+  "not_assessed",
+];
+
+/** The layers of a module that are off on the map, as one line that tallies their states
+ * ("4 more flood layers: Observed 2, Not observed 2") and opens to one row each. The tally
+ * counts layers; it is not a score and says nothing about safety. */
+function OffLayers({
+  module,
+  rows,
+  onShowLayer,
+}: {
+  module: string;
+  rows: { layer: Layer; title: string; status: CoverageStatus }[];
+  onShowLayer?: (layerId: string) => void;
+}) {
+  const { open: openModules, setOpen } = useContext(OffOpenContext);
+  const open = openModules[module] ?? false;
+  const noun = `${module.toLowerCase()} layer${rows.length === 1 ? "" : "s"}`;
+  const tally = STATUS_ORDER.map((status) => ({
+    status,
+    count: rows.filter((row) => row.status === status).length,
+  })).filter((t) => t.count > 0);
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={(next) => setOpen(module, next)}
+      className="group/off flex flex-col rounded-lg border bg-subtle"
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2">
+        <CollapsibleTrigger className="-ml-0.5 inline-flex items-center gap-1 rounded px-0.5 text-[12.5px] font-medium text-ink-2 hover:text-foreground">
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-3.5 -rotate-90 transition-transform duration-200 group-data-[state=open]/off:rotate-0 motion-reduce:transition-none"
+          />
+          {rows.length} more {noun}
+        </CollapsibleTrigger>
+        <span className="flex flex-wrap gap-1">
+          {tally.map(({ status, count }) => (
+            <StatusBadge key={status} status={status} count={count} />
+          ))}
+        </span>
+      </div>
+      <CollapsibleContent forceMount hidden={!open} className="reveal">
+        <ul
+          aria-label={`${module}: layers off on the map`}
+          className="flex flex-col divide-y divide-border-soft border-t border-border-soft"
+        >
+          {rows.map(({ layer, title, status }) => (
+            <li key={layer.id} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+              <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-ink-2">
+                {title}
+              </span>
+              <StatusBadge status={status} />
+              {onShowLayer && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 shrink-0 text-muted-foreground"
+                      aria-label={`Show on map: ${title}`}
+                      onClick={() => onShowLayer(layer.id)}
+                    >
+                      <EyeIcon aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Show on map</TooltipContent>
+                </Tooltip>
+              )}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -597,7 +706,9 @@ function OtherLayersHere({
   visible,
   failed,
   onShowLayer,
+  onRetry,
 }: {
+  onRetry?: () => void;
   around: Around;
   exclude: string;
   layers: Layer[];
@@ -627,13 +738,26 @@ function OtherLayersHere({
         </div>
       )}
       {around.status === "error" && (
-        <p
+        <div
           role="alert"
-          className="flex items-center gap-1.5 rounded-md border border-danger-border bg-danger-soft px-2 py-1.5 text-[12.5px] text-danger"
+          className="flex flex-col items-start gap-2 rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[12.5px] text-danger"
         >
-          <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
-          The other layers could not be loaded for this place.
-        </p>
+          <p className="flex items-center gap-1.5">
+            <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+            Could not load the other layers for this place.
+          </p>
+          {onRetry && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-danger-border"
+              onClick={onRetry}
+            >
+              <RotateCwIcon aria-hidden="true" />
+              Try again
+            </Button>
+          )}
+        </div>
       )}
       {around.status === "loaded" && (
         <ModulesAtPlace

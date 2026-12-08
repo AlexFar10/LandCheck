@@ -17,6 +17,7 @@ import {
 } from './api'
 import { DISCLAIMER } from './copy'
 import { SIGN_IN_MESSAGES, type SignInReason } from './signInReason'
+import { rememberViewForSignIn } from './viewLink'
 
 type Mode = 'sign_in' | 'create' | 'google_invite'
 
@@ -70,7 +71,7 @@ export function SignIn({ reason, onSignedIn }: SignInProps) {
 
   return (
     <main className="flex min-h-full items-center justify-center p-4">
-      <div className="flex w-full max-w-[400px] flex-col gap-5 rounded-xl border bg-background p-6 shadow-sm">
+      <div className="enter flex w-full max-w-[400px] flex-col gap-5 rounded-xl border bg-background p-6 shadow-sm">
         <div className="flex items-center gap-2.5">
           <LogoMark />
           <div className="flex flex-col">
@@ -180,7 +181,7 @@ export function SignIn({ reason, onSignedIn }: SignInProps) {
               <span className="h-px flex-1 bg-border" />
             </div>
             <Button asChild variant="outline" className="h-9 w-full no-underline hover:no-underline">
-              <a href={GOOGLE_SIGN_IN_URL}>
+              <a href={GOOGLE_SIGN_IN_URL} onClick={() => rememberViewForSignIn()}>
                 <LogInIcon aria-hidden="true" />
                 Continue with Google
               </a>

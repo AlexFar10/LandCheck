@@ -4,6 +4,7 @@ import { SearchIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ApiError, geocode } from './api'
 import { SEARCH_MESSAGES } from './copy'
+import { Kbd } from '@/components/ui/kbd'
 
 export interface FoundPlace {
   lng: number
@@ -108,16 +109,28 @@ export function SearchBox({ onFound, onMiss = () => {} }: Props) {
         Search an address
       </label>
       <div className="flex gap-1.5">
+        <div className="relative flex min-w-0 flex-1">
         <input
           id="address-search"
+          aria-keyshortcuts="/"
           type="search"
           value={query}
           maxLength={MAX_CHARS}
           placeholder="Search an address, e.g. Strada Principală, Pechea"
           autoComplete="off"
           onChange={(event) => setQuery(event.target.value)}
-          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="peer h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 pr-8 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
+        {/* The shortcut, while the box is empty and not in use. Not on touch screens. */}
+        {query === '' && (
+          <Kbd
+            aria-hidden="true"
+            className="absolute top-1.5 right-1.5 peer-focus:hidden max-[900px]:hidden"
+          >
+            /
+          </Kbd>
+        )}
+        </div>
         <Button type="submit" variant="outline" disabled={state.status === 'searching'}>
           <SearchIcon aria-hidden="true" />
           Search

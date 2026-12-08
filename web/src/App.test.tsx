@@ -428,10 +428,11 @@ describe("App", () => {
     expect(screen.getByText(NOT_OBSERVED)).toBeInTheDocument();
     expect(pointCalls()).toHaveLength(1);
 
-    for (const module of ["Ground stability", "Land use"])
-      expect(screen.getByRole("region", { name: module })).toHaveTextContent(
-        "This layer has not been assessed here.",
-      );
+    for (const module of ["Ground stability", "Land use"]) {
+      const card = screen.getByRole("region", { name: module });
+      expect(card).toHaveTextContent("This module has not been assessed here.");
+      expect(card).not.toHaveTextContent("This layer");
+    }
 
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(
@@ -511,7 +512,7 @@ describe("App", () => {
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
     const flood = await screen.findByRole("region", { name: "Flood" });
-    expect(flood).toHaveTextContent("This layer has not been assessed here.");
+    expect(flood).toHaveTextContent("This module has not been assessed here.");
     expect(screen.queryByText(/Switch on a layer/)).not.toBeInTheDocument();
   });
 });

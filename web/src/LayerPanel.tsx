@@ -9,6 +9,7 @@ import { ExternalLink } from '@/components/ExternalLink'
 import { SourceTag } from '@/components/SourceTag'
 import { cn } from '@/lib/utils'
 import { groupByModule } from './evidence'
+import { groupSeries, shownIndex, type LayerItem, type LayerSeries } from './series'
 import { displayValue } from './format'
 import { CoverageLegend, LayerLegend } from './Legend'
 import { outlineDashes } from './legendStyle'
@@ -93,20 +94,33 @@ export function LayerPanel({
             <ModuleSection
               key={title}
               title={title}
-              layers={moduleLayers}
+              items={groupSeries(moduleLayers)}
               visible={visible}
-              renderLayer={(layer) => (
-                <LayerCard
-                  key={layer.id}
-                  layer={layer}
-                  dash={dashes[layer.id]}
-                  checked={visible[layer.id] ?? false}
-                  failed={failed[layer.id] ?? false}
-                  loading={loading[layer.id] ?? false}
-                  unclassified={unclassified[layer.id] ?? false}
-                  onToggle={onToggle}
-                />
-              )}
+              renderItem={(item) =>
+                item.kind === 'layer' ? (
+                  <LayerCard
+                    key={item.layer.id}
+                    layer={item.layer}
+                    dash={dashes[item.layer.id]}
+                    checked={visible[item.layer.id] ?? false}
+                    failed={failed[item.layer.id] ?? false}
+                    loading={loading[item.layer.id] ?? false}
+                    unclassified={unclassified[item.layer.id] ?? false}
+                    onToggle={(show) => onToggle(item.layer.id, show)}
+                  />
+                ) : (
+                  <SeriesCard
+                    key={item.title}
+                    series={item}
+                    dashes={dashes}
+                    visible={visible}
+                    failed={failed}
+                    loading={loading}
+                    unclassified={unclassified}
+                    onToggle={onToggle}
+                  />
+                )
+              }
             />
           ),
         )}
@@ -125,18 +139,20 @@ export function LayerPanel({
  * the map's colours stay explained (FR-04). */
 function ModuleSection({
   title,
-  layers,
+  items,
   visible,
-  renderLayer,
+  renderItem,
 }: {
   title: string
-  layers: Layer[]
+  items: LayerItem[]
   visible: Record<string, boolean>
-  renderLayer: (layer: Layer) => ReactNode
+  renderItem: (item: LayerItem) => ReactNode
 }) {
   const [open, setOpen] = useState(true)
-  const on = layers.filter((layer) => visible[layer.id]).length
-  const shown = open ? layers : layers.filter((layer) => visible[layer.id])
+  const isOn = (item: LayerItem) =>
+    item.kind === 'layer' ? Boolean(visible[item.layer.id]) : item.layers.some((l) => visible[l.id])
+  const on = items.filter(isOn).length
+  const shown = open ? items : items.filter(isOn)
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section aria-label={title} className="group/module flex flex-col gap-1">
@@ -151,37 +167,117 @@ function ModuleSection({
             </CollapsibleTrigger>
           </h3>
           <span className="text-[11px] text-muted-foreground">
-            {on > 0 ? `${on} of ${layers.length} on` : layers.length}
+            {on > 0 ? `${on} of ${items.length} on` : items.length}
           </span>
         </div>
         {/* Never hidden as a whole: when folded it still lists the layers that are on. */}
         <CollapsibleContent forceMount hidden={false} asChild>
-          <ul className="reveal flex flex-col gap-1">{shown.map(renderLayer)}</ul>
+          <ul className="reveal flex flex-col gap-1">{shown.map(renderItem)}</ul>
         </CollapsibleContent>
       </section>
     </Collapsible>
   )
 }
 
+/** One product in several years: one card, one checkbox and a year picker. Only one year is on
+ * the map at a time, because the years share their colours and would hide each other. */
+function SeriesCard({
+  series,
+  dashes,
+  visible,
+  failed,
+  loading,
+  unclassified,
+  onToggle,
+}: {
+  series: LayerSeries
+  dashes: Record<string, number[] | null>
+  visible: Record<string, boolean>
+  failed: Record<string, boolean>
+  loading: Record<string, boolean>
+  unclassified: Record<string, boolean>
+  onToggle: (layerId: string, show: boolean) => void
+}) {
+  const anyOn = series.layers.some((layer) => visible[layer.id])
+  // The year picked while the series is off. While it is on, the year on the map wins.
+  const [picked, setPicked] = useState(series.layers.length - 1)
+  const index = anyOn ? shownIndex(series, visible) : picked
+  const layer = series.layers[index]
+  const pick = (i: number) => {
+    setPicked(i)
+    if (!anyOn) return
+    onToggle(series.layers[i].id, true)
+    series.layers.forEach((other, j) => {
+      if (j !== i && visible[other.id]) onToggle(other.id, false)
+    })
+  }
+  const toggle = (show: boolean) => {
+    if (show) onToggle(layer.id, true)
+    else series.layers.forEach((member) => visible[member.id] && onToggle(member.id, false))
+  }
+  return (
+    <LayerCard
+      layer={layer}
+      title={series.title}
+      dash={dashes[layer.id]}
+      checked={anyOn}
+      failed={failed[layer.id] ?? false}
+      loading={loading[layer.id] ?? false}
+      unclassified={unclassified[layer.id] ?? false}
+      onToggle={toggle}
+      picker={
+        <div
+          role="group"
+          aria-label={`Year: ${series.title}`}
+          className="grid w-full grid-cols-4 gap-1"
+        >
+          {series.years.map((year, i) => (
+            <Button
+              key={year}
+              type="button"
+              size="sm"
+              variant={i === index && anyOn ? 'default' : 'outline'}
+              aria-pressed={i === index}
+              className={cn(
+                'h-7 px-0 font-mono text-[11.5px]',
+                i === index && !anyOn && 'border-foreground',
+              )}
+              onClick={() => pick(i)}
+            >
+              {year}
+            </Button>
+          ))}
+        </div>
+      }
+    />
+  )
+}
+
 function LayerCard({
   layer,
+  title = layer.title,
   dash,
   checked,
   failed,
   loading,
   unclassified,
   onToggle,
+  picker,
 }: {
   layer: Layer
+  /** The card's title: a series shows its title without the year. */
+  title?: string
+  /** A series' year picker, under the title. */
+  picker?: ReactNode
   dash: number[] | null
   checked: boolean
   failed: boolean
   /** The layer's tiles for the area on screen are still arriving. */
   loading: boolean
   unclassified: boolean
-  onToggle: (layerId: string, show: boolean) => void
+  onToggle: (show: boolean) => void
 }) {
-  const checkboxId = `layer-${layer.id}`
+  const checkboxId = picker ? `series-${layer.id}` : `layer-${layer.id}`
   const [open, setOpen] = useState(false)
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
@@ -198,22 +294,23 @@ function LayerCard({
             id={checkboxId}
             className="mt-px"
             checked={checked}
-            onCheckedChange={(value) => onToggle(layer.id, value === true)}
+            onCheckedChange={(value) => onToggle(value === true)}
           />
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             <label
               htmlFor={checkboxId}
               className="cursor-pointer text-[13px] leading-[18px] font-medium"
             >
-              {layer.title}
+              {title}
             </label>
             <SourceTag item={layer} />
+            {picker}
           </div>
           <CollapsibleTrigger asChild>
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Details: ${layer.title}`}
+              aria-label={`Details: ${title}`}
               className="-my-1 -mr-1 size-7 text-muted-foreground"
             >
               <ChevronDownIcon

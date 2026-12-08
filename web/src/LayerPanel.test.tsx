@@ -235,4 +235,59 @@ describe('LayerPanel', () => {
     expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: `Legend: ${layer.title}` })).not.toBeInTheDocument()
   })
+
+  describe('a product in several years', () => {
+    const years = ['2018', '2019', '2020'].map(
+      (year): Layer => ({
+        ...layer,
+        id: `ndvi_${year}`,
+        title: `Summer vegetation (NDVI), ${year}`,
+        hazard_type: 'land_use',
+        observation_date: `${year}-07-01`,
+        sample: false,
+        default_visible: false,
+      }),
+    )
+
+    it('shows one card with a year picker instead of one row per year', () => {
+      render(<LayerPanel health={null} layers={years} error={null} {...noToggle} />)
+      expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+      expect(screen.getByText('Summer vegetation (NDVI)')).toBeInTheDocument()
+      const picker = screen.getByRole('group', { name: 'Year: Summer vegetation (NDVI)' })
+      expect(picker).toHaveTextContent('201820192020')
+      expect(screen.getByRole('button', { name: '2020' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('switches on the picked year, and only that year', () => {
+      const onToggle = vi.fn()
+      const { rerender } = render(
+        <LayerPanel health={null} layers={years} error={null} visible={{}} onToggle={onToggle} />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: '2018' }))
+      expect(onToggle).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('checkbox'))
+      expect(onToggle).toHaveBeenCalledWith('ndvi_2018', true)
+
+      onToggle.mockClear()
+      rerender(
+        <LayerPanel health={null} layers={years} error={null} visible={{ ndvi_2018: true }} onToggle={onToggle} />,
+      )
+      expect(screen.getByText('1 of 1 on')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: '2019' }))
+      expect(onToggle.mock.calls).toEqual([
+        ['ndvi_2019', true],
+        ['ndvi_2018', false],
+      ])
+
+      onToggle.mockClear()
+      fireEvent.click(screen.getByRole('checkbox'))
+      expect(onToggle.mock.calls).toEqual([['ndvi_2018', false]])
+    })
+
+    it("opens the picked year's details", () => {
+      render(<LayerPanel health={null} layers={years} error={null} visible={{ ndvi_2019: true }} onToggle={() => {}} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Details: Summer vegetation (NDVI)' }))
+      expect(screen.getByText('2019-07-01')).toBeVisible()
+    })
+  })
 })

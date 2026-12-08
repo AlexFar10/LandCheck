@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { EvidencePanel } from './EvidencePanel'
+import { EMPTY_STATUS_NOTE } from './copy'
 import type { CoverageStatus, Layer, ZoneDetail, ZonesResponse } from './types'
 
 // A valid zone. Each test changes only the fields it is about.
@@ -126,6 +127,42 @@ describe('EvidencePanel', () => {
     expect(writeText).toHaveBeenCalledWith('Sample fixture')
     expect(await screen.findByRole('button', { name: 'Citation copied' })).toBeInTheDocument()
     vi.unstubAllGlobals()
+  })
+
+  it('says under the place lists that empty statuses do not mean safe (#130 review)', () => {
+    const flood = { id: 'f1', title: 'Flood A', hazard_type: 'flood_history' } as Layer
+    const response = {
+      type: 'FeatureCollection',
+      coverage: [{ layer_id: 'f1', status: 'full' }],
+      features: [],
+    } as unknown as ZonesResponse
+    // Every layer is off, so the rows show only their badges.
+    const { unmount } = render(
+      <EvidencePanel
+        evidence={{ status: 'point', response }}
+        layers={[flood]}
+        visible={{}}
+        onRetry={noRetry}
+      />,
+    )
+    // The rows are folded into a tally, which shows only badges.
+    expect(screen.getByRole('button', { name: '1 more flood layer' }).parentElement).toHaveTextContent('Not observed1')
+    expect(screen.getByText(EMPTY_STATUS_NOTE)).toBeInTheDocument()
+    unmount()
+
+    // The same note under "Other layers at this place".
+    render(
+      <EvidencePanel
+        evidence={{ status: 'loaded', zone: zone() }}
+        layers={[flood]}
+        visible={{}}
+        around={{ status: 'loaded', response }}
+        onRetry={noRetry}
+      />,
+    )
+    expect(
+      within(screen.getByRole('region', { name: 'Other layers at this place' })).getByText(EMPTY_STATUS_NOTE),
+    ).toBeInTheDocument()
   })
 
   it('shows the clicked place and every module for a place without a zone', () => {

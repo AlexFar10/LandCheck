@@ -443,10 +443,11 @@ describe("App", () => {
     expect(screen.getByText(NOT_OBSERVED)).toBeInTheDocument();
     expect(pointCalls()).toHaveLength(1);
 
-    for (const module of ["Ground stability", "Land use"])
-      expect(screen.getByRole("region", { name: module })).toHaveTextContent(
-        "This layer has not been assessed here.",
-      );
+    for (const module of ["Ground stability", "Land use"]) {
+      const card = screen.getByRole("region", { name: module });
+      expect(card).toHaveTextContent("This module has not been assessed here.");
+      expect(card).not.toHaveTextContent("This layer");
+    }
 
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(
@@ -501,7 +502,7 @@ describe("App", () => {
     // The selected zone's own layer is not repeated. The modules without a layer say so.
     expect(other).not.toHaveTextContent(layersBody.layers[0].title);
     expect(within(other).getByRole("region", { name: "Land use" })).toHaveTextContent(
-      "This layer has not been assessed here.",
+      "This module has not been assessed here.",
     );
     expect(pointCalls()).toHaveLength(1);
   });
@@ -553,6 +554,54 @@ describe("App", () => {
       await screen.findByRole("button", { name: "1 more flood layer" }),
     ).toBeInTheDocument();
     expect(String(pointCalls()[0][0])).toContain("27.79");
+  });
+
+  it("opens a link pasted into the open tab", async () => {
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    expect(pointCalls()).toHaveLength(0);
+    // Only the fragment changes, so the page does not reload (#130 review).
+    window.location.hash = "#at=27.75,45.64";
+    expect(
+      await screen.findByText("45.6400° N, 27.7500° E"),
+    ).toBeInTheDocument();
+    expect(String(pointCalls().at(-1)?.[0])).toContain("27.74");
+  });
+
+  it("shows the year picked in the layer panel in the evidence, and switches on that year", async () => {
+    const ndvi = (year: string) => ({
+      ...layersBody.layers[0],
+      id: `ndvi_${year}`,
+      title: `Summer vegetation (NDVI), ${year}`,
+      hazard_type: "land_use",
+      default_visible: false,
+      observation_date: `${year}-08-31`,
+      sample: false,
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers"))
+        return json({ layers: [...layersBody.layers, ndvi("2018"), ndvi("2025")] });
+      if (url.includes("/api/v1/zones?")) return json(coverage("full"));
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findAllByRole("checkbox");
+    fireEvent.click(screen.getByRole("radio", { name: "2018" }));
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    fireEvent.click(await screen.findByRole("button", { name: "1 more land use layer" }));
+    const row = await screen.findByRole("list", { name: "Land use: layers off on the map" });
+    expect(row).toHaveTextContent("Summer vegetation (NDVI), 2018");
+    expect(row).not.toHaveTextContent("2025");
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Show on map: Summer vegetation (NDVI), 2018" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Summer vegetation (NDVI)" }),
+    ).toBeChecked();
+    expect(screen.getByRole("radio", { name: "2018" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("clears the selection with Esc", async () => {
@@ -821,7 +870,7 @@ describe("App", () => {
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
     const flood = await screen.findByRole("region", { name: "Flood" });
-    expect(flood).toHaveTextContent("This layer has not been assessed here.");
+    expect(flood).toHaveTextContent("This module has not been assessed here.");
     expect(screen.queryByText(/Switch on a layer/)).not.toBeInTheDocument();
   });
 });

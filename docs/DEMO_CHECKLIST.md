@@ -23,7 +23,7 @@ The deployed address and any account passwords are never written in this reposit
 
 ## Feature checklist
 
-Status on December 7: **Live** means it is on `dev` and on the deployed app (commit `f05a2d8`). **Pending** means it waits for a PR.
+Status on December 8: **Live** means it is on `dev` and on the deployed app (commit `c124df8`, `pilot-pechea` v4, as checked on #126). **Pending** means it waits for a PR.
 
 Tick a box only after seeing the feature work on the deployed app with the demo account.
 
@@ -54,7 +54,7 @@ Tick a box only after seeing the feature work on the deployed app with the demo 
 
 ### 4. The layers in the data
 
-The deployed app serves `pilot-pechea` **v3** (#101, deployed December 7): v2 plus the land-use and October 2016 layers. **v4** (#128) is merged into `dev` and reaches the app at the next redeploy. It is v3 with the October 2016 layer drawn from its 10 m pixels. Check the version on `/health`.
+The deployed app serves `pilot-pechea` **v4** (#128, on `c124df8` as checked on #126): v3 (#101: v2 plus the land-use and October 2016 layers) with the October 2016 layer drawn from its 10 m pixels. Check the version on `/health`.
 
 | Layer title (as in the app) | Module | Date | Sensor | Drawn as | In |
 |---|---|---|---|---|---|
@@ -189,9 +189,9 @@ A deck of about 10 slides that frames the live demo. The live demo is the centre
 | 5 | Live demo | Switch to the app. Follow `DEMO_WALKTHROUGH.md`, with address search and the PDF export added | Sections 1 to 11 above |
 | 6 | The data | CEMS EMSR758 flood maps (14, 15 and 17 September 2024), EGMS ground movement 2020 to 2025, Sentinel-2 summer vegetation 2018 to 2025, our own Sentinel-1 maps for 2024 and 2016 | The table in Section 4 above, `datasets/pilot-pechea/ATTRIBUTION.md`, PRD 7 |
 | 7 | How we know it is right | The app serves the CEMS data unchanged: counts 108, 131 and 237 match the source, IoU 0.99 or more on random samples, and no mismatch between the API and the dataset. These checks do not show that CEMS itself is accurate | [`validation/README.md`](validation/README.md), December 2 |
-| 8 | Our own processing | Sentinel-1 radar thresholds produce our flood map. 95.6 % of the water we map is also mapped by CEMS, but CEMS used the same image, so this is not independent validation | [`S1_FLOOD_METHOD.md`](S1_FLOOD_METHOD.md) Section 3 |
+| 8 | Our own processing | Sentinel-1 radar thresholds produce our flood map. Show both figures or neither: 95.6 % of the water we map is also mapped by CEMS, and we find 57.9 % of the water CEMS maps, so we miss about 42 %. CEMS used the same image, so this is not independent validation | [`S1_FLOOD_METHOD.md`](S1_FLOOD_METHOD.md) Section 3 |
 | 9 | How it is built | FastAPI and precomputed datasets, React and MapLibre, one shared layer format with a 200 m grid, vector and raster tiles, invite-only sign-in, rate limits, CI and container deploys | Section 13 above |
-| 10 | Limits and next steps | One pilot zone. Radar misses shallow water, water under vegetation and between buildings. Flood thresholds are not validated. Next: ANAR official flood-hazard zones (C2, #37), more zones, paid geocoding (D-14), parcel summaries (FR-41) | Layer limitations in the manifests, PRD 4.4 and 19 |
+| 10 | Limits and next steps | One pilot zone. Radar misses shallow water, water under vegetation and between buildings. Flood thresholds are not validated. Next: ANAR's official flood-hazard zones (C2; ANAR confirmed they are CC BY 4.0 and may be shown with credit, #37, but they are not in the app yet), more zones, paid geocoding (D-14), parcel summaries (FR-41) | Layer limitations in the manifests, PRD 4.4 and 19 |
 
 **Building the deck**
 
@@ -205,11 +205,6 @@ A deck of about 10 slides that frames the live demo. The live demo is the centre
 
 ## What the walkthrough needs to change
 
-`DEMO_WALKTHROUGH.md` was written on the earlier screens. Before the rehearsal (#54). PR #126 (Alex) covers items 2, 5 and 6, adds a landmark for the Galați cell, and waits for Ceca's review:
+`DEMO_WALKTHROUGH.md` was written on the earlier screens. PR #126 (Alex) updates it for the current app: the dataset label that is gone from the panel, the feature counts no longer on the cards, land use no longer "not assessed", the address search and PDF export steps, and sign-in. Step 3's "the credit on the map" stays right: the map shows each visible layer's own credit next to OpenStreetMap's (FR-20).
 
-1. **"Dataset pilot-pechea v2" in the left panel** is gone (#110). Check the dataset on `/health` instead, or by the layers listed.
-2. **Feature counts** (131, 108, 237) are no longer on the layer cards. Either drop them from the script or say them as facts from the Copernicus product, not from the screen.
-3. **Step 3, "the credit on the map":** the map shows the OpenStreetMap credit. The Copernicus citation is in the evidence panel's "Citation and technical details" and in "Sources".
-4. **Step 7, "Land use is not assessed":** true on v2 only. From v3 land use has layers, off by default, so the panel does not say "not assessed" for land use.
-5. **New steps to add, after step 8:** an address search (Section 9 above) and the PDF export (Section 10), as PRD 21 already plans at 4:00. Keep the slot at about 5 minutes by dropping the optional step 10 if needed.
-6. **Sign-in** is now required (D-16): sign in before the session starts.
+If #130 is in the demo, one more change is needed: each click then lists every layer, including "Flood extent, Land Check Sentinel-1 (14 Oct 2016)", which the script says not to discuss. Rehearse the steps on those screens (#54).

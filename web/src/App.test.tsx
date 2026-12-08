@@ -551,6 +551,53 @@ describe("App", () => {
     expect(String(pointCalls()[0][0])).toContain("27.79");
   });
 
+  it("opens a link pasted into the open tab", async () => {
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    expect(pointCalls()).toHaveLength(0);
+    // Only the fragment changes, so the page does not reload (#130 review).
+    window.location.hash = "#at=27.75,45.64";
+    expect(
+      await screen.findByText("45.6400° N, 27.7500° E"),
+    ).toBeInTheDocument();
+    expect(String(pointCalls().at(-1)?.[0])).toContain("27.74");
+  });
+
+  it("shows the year picked in the layer panel in the evidence, and switches on that year", async () => {
+    const ndvi = (year: string) => ({
+      ...layersBody.layers[0],
+      id: `ndvi_${year}`,
+      title: `Summer vegetation (NDVI), ${year}`,
+      hazard_type: "land_use",
+      default_visible: false,
+      observation_date: `${year}-08-31`,
+      sample: false,
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers"))
+        return json({ layers: [...layersBody.layers, ndvi("2018"), ndvi("2025")] });
+      if (url.includes("/api/v1/zones?")) return json(coverage("full"));
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+    await screen.findAllByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "2018" }));
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    const row = await screen.findByRole("list", { name: "Land use: layers off on the map" });
+    expect(row).toHaveTextContent("Summer vegetation (NDVI), 2018");
+    expect(row).not.toHaveTextContent("2025");
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Show on map: Summer vegetation (NDVI), 2018" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Summer vegetation (NDVI)" }),
+    ).toBeChecked();
+    expect(screen.getByRole("button", { name: "2018" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("clears the selection with Esc", async () => {
     api(coverage("full"));
     render(<App />);

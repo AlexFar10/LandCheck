@@ -17,7 +17,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { MODULES, moduleTitle, pointStatus, statusMessage } from "./evidence";
 import { groupSeries, shownIndex } from "./series";
 import { displayValue, formatPlace } from "./format";
-import { AREA_NOTE } from "./copy";
+import { AREA_NOTE, EMPTY_STATUS_NOTE } from "./copy";
 import type {
   CoverageStatus,
   Evidence,
@@ -43,6 +43,8 @@ interface Props {
   onShowLayer?: (layerId: string) => void;
   /** For a selected zone: what the other layers say about the clicked place. */
   around?: Around;
+  /** The year picked in the layer panel for each series that is off (series.ts). */
+  picked?: Record<string, string>;
 }
 
 /** The other layers at the place clicked inside a zone. */
@@ -68,6 +70,7 @@ export function EvidencePanel({
   actions,
   onShowLayer,
   around,
+  picked = {},
 }: Props) {
   return (
     <aside
@@ -127,6 +130,7 @@ export function EvidencePanel({
                       layers={layers}
                       visible={visible}
                       failed={failed}
+                      picked={picked}
                       onShowLayer={onShowLayer}
                     />
                   )}
@@ -141,6 +145,7 @@ export function EvidencePanel({
                     visible={visible}
                     failed={failed}
                     place={place}
+                    picked={picked}
                     onShowLayer={onShowLayer}
                   />
                 </>
@@ -443,6 +448,7 @@ function PointEvidence({
   visible,
   failed,
   place,
+  picked,
   onShowLayer,
 }: {
   response: ZonesResponse;
@@ -450,6 +456,7 @@ function PointEvidence({
   visible: Record<string, boolean>;
   failed: Record<string, boolean>;
   place: { lng: number; lat: number } | null;
+  picked: Record<string, string>;
   onShowLayer?: (layerId: string) => void;
 }) {
   const shown = layers.filter((layer) => visible[layer.id]);
@@ -476,6 +483,7 @@ function PointEvidence({
         layers={layers}
         visible={visible}
         failed={failed}
+        picked={picked}
         onShowLayer={onShowLayer}
       />
     </>
@@ -490,6 +498,7 @@ function ModulesAtPlace({
   layers,
   visible,
   failed,
+  picked,
   onShowLayer,
   exclude,
 }: {
@@ -497,6 +506,7 @@ function ModulesAtPlace({
   layers: Layer[];
   visible: Record<string, boolean>;
   failed: Record<string, boolean>;
+  picked: Record<string, string>;
   onShowLayer?: (layerId: string) => void;
   /** The selected zone's layer, already shown above. */
   exclude?: string;
@@ -508,44 +518,52 @@ function ModulesAtPlace({
       ...layers.map((l) => moduleTitle(l.hazard_type)),
     ]),
   ];
+  const modules = moduleTitles.map((title) => {
+    const all = layers.filter(
+      (layer) => moduleTitle(layer.hazard_type) === title,
+    );
+    const on = shown
+      .filter(
+        (layer) =>
+          moduleTitle(layer.hazard_type) === title && layer.id !== exclude,
+      )
+      .map((layer) => ({
+        layer,
+        status: failed[layer.id]
+          ? ("not_assessed" as const)
+          : pointStatus(layer, response),
+      }));
+    // A layer that is off, or the year a series would show: the one picked in the layer panel,
+    // else the latest. A series with a year on the map is already answered by that year's card.
+    const off = groupSeries(all).flatMap((item) => {
+      if (item.kind === "layer")
+        return visible[item.layer.id] || item.layer.id === exclude
+          ? []
+          : [{ layer: item.layer, title: item.layer.title }];
+      if (item.layers.some((l) => visible[l.id] || l.id === exclude))
+        return [];
+      const layer = item.layers[shownIndex(item, visible, picked)];
+      return [{ layer, title: layer.title }];
+    }).map((row) => ({ ...row, status: pointStatus(row.layer, response) }));
+    return { title, all, on, off };
+  });
+  // The short rows carry only a badge, so the list itself says what the empty statuses mean.
+  const anyEmpty = modules.some(
+    ({ all, on, off }) =>
+      all.length === 0 ||
+      [...on, ...off].some((row) => row.status !== "observed"),
+  );
   return (
     <>
-      {moduleTitles.map((title) => {
-        const all = layers.filter(
-          (layer) => moduleTitle(layer.hazard_type) === title,
-        );
+      {modules.map(({ title, all, on, off }) => {
         if (all.length === 0)
           return <ModuleNotAssessed key={title} title={title} />;
-        const on = shown.filter(
-          (layer) =>
-            moduleTitle(layer.hazard_type) === title && layer.id !== exclude,
-        );
-        // A layer that is off, or the year a series would show. A series with a year on the map
-        // is already answered by that year's card.
-        const off = groupSeries(all).flatMap((item) => {
-          if (item.kind === "layer")
-            return visible[item.layer.id] || item.layer.id === exclude
-              ? []
-              : [{ layer: item.layer, title: item.layer.title }];
-          if (item.layers.some((l) => visible[l.id] || l.id === exclude))
-            return [];
-          const layer = item.layers[shownIndex(item, visible)];
-          return [{ layer, title: layer.title }];
-        });
         if (on.length === 0 && off.length === 0) return null;
         return (
           <section key={title} aria-label={title} className="flex flex-col gap-2">
             <h3 className={EYEBROW}>{title}</h3>
-            {on.map((layer) => (
-              <LayerStatus
-                key={layer.id}
-                layer={layer}
-                status={
-                  failed[layer.id]
-                    ? "not_assessed"
-                    : pointStatus(layer, response)
-                }
-              />
+            {on.map(({ layer, status }) => (
+              <LayerStatus key={layer.id} layer={layer} status={status} />
             ))}
             {off.length > 0 && (
               <p className="-mb-1 text-[12px] text-muted-foreground">
@@ -557,7 +575,7 @@ function ModulesAtPlace({
                 aria-label={`${title}: layers off on the map`}
                 className="flex flex-col divide-y divide-border-soft rounded-lg border bg-subtle"
               >
-                {off.map(({ layer, title: layerTitle }) => (
+                {off.map(({ layer, title: layerTitle, status }) => (
                   <li
                     key={layer.id}
                     className="flex items-center gap-2 py-1.5 pr-1.5 pl-3"
@@ -565,7 +583,7 @@ function ModulesAtPlace({
                     <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-ink-2">
                       {layerTitle}
                     </span>
-                    <StatusBadge status={pointStatus(layer, response)} />
+                    <StatusBadge status={status} />
                     {onShowLayer && (
                       <Button
                         variant="ghost"
@@ -585,6 +603,9 @@ function ModulesAtPlace({
           </section>
         );
       })}
+      {anyEmpty && (
+        <p className="text-[12.5px] leading-[18px] text-ink-2">{EMPTY_STATUS_NOTE}</p>
+      )}
     </>
   );
 }
@@ -596,6 +617,7 @@ function OtherLayersHere({
   layers,
   visible,
   failed,
+  picked,
   onShowLayer,
 }: {
   around: Around;
@@ -603,6 +625,7 @@ function OtherLayersHere({
   layers: Layer[];
   visible: Record<string, boolean>;
   failed: Record<string, boolean>;
+  picked: Record<string, string>;
   onShowLayer?: (layerId: string) => void;
 }) {
   return (
@@ -641,6 +664,7 @@ function OtherLayersHere({
           layers={layers}
           visible={visible}
           failed={failed}
+          picked={picked}
           onShowLayer={onShowLayer}
           exclude={exclude}
         />

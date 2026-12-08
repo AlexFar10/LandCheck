@@ -9,7 +9,7 @@ import { ExternalLink } from '@/components/ExternalLink'
 import { SourceTag } from '@/components/SourceTag'
 import { cn } from '@/lib/utils'
 import { groupByModule } from './evidence'
-import { groupSeries, shownIndex, type LayerItem, type LayerSeries } from './series'
+import { groupSeries, seriesId, shownIndex, type LayerItem, type LayerSeries } from './series'
 import { displayValue } from './format'
 import { CoverageLegend, LayerLegend } from './Legend'
 import { outlineDashes } from './legendStyle'
@@ -26,6 +26,10 @@ interface Props {
   /** Layers the map has drawn at least one unclassified zone of, so the legend names that grey. */
   unclassified?: Record<string, boolean>
   onToggle: (layerId: string, show: boolean) => void
+  /** The year picked for each series while it is off, so the evidence panel shows the same year.
+   * Without these props the panel keeps the picked years itself. */
+  picked?: Record<string, string>
+  onPick?: (seriesId: string, layerId: string) => void
 }
 
 const MODULE_HEADING = 'text-[11px] font-semibold tracking-wider text-muted-foreground uppercase'
@@ -41,7 +45,13 @@ export function LayerPanel({
   loading = {},
   unclassified = {},
   onToggle,
+  picked,
+  onPick,
 }: Props) {
+  const [ownPicked, setOwnPicked] = useState<Record<string, string>>({})
+  const pickedYears = picked ?? ownPicked
+  const pickYear =
+    onPick ?? ((id: string, layerId: string) => setOwnPicked((prev) => ({ ...prev, [id]: layerId })))
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
   const dashes = outlineDashes(layers ?? [])
   const groups = groupByModule(layers ?? [])
@@ -112,6 +122,8 @@ export function LayerPanel({
                   <SeriesCard
                     key={item.title}
                     series={item}
+                    picked={pickedYears}
+                    onPick={pickYear}
                     dashes={dashes}
                     visible={visible}
                     failed={failed}
@@ -183,6 +195,8 @@ function ModuleSection({
  * the map at a time, because the years share their colours and would hide each other. */
 function SeriesCard({
   series,
+  picked,
+  onPick,
   dashes,
   visible,
   failed,
@@ -191,6 +205,8 @@ function SeriesCard({
   onToggle,
 }: {
   series: LayerSeries
+  picked: Record<string, string>
+  onPick: (seriesId: string, layerId: string) => void
   dashes: Record<string, number[] | null>
   visible: Record<string, boolean>
   failed: Record<string, boolean>
@@ -199,12 +215,11 @@ function SeriesCard({
   onToggle: (layerId: string, show: boolean) => void
 }) {
   const anyOn = series.layers.some((layer) => visible[layer.id])
-  // The year picked while the series is off. While it is on, the year on the map wins.
-  const [picked, setPicked] = useState(series.layers.length - 1)
-  const index = anyOn ? shownIndex(series, visible) : picked
+  // While the series is off, the picked year. While it is on, the year on the map wins.
+  const index = shownIndex(series, visible, picked)
   const layer = series.layers[index]
   const pick = (i: number) => {
-    setPicked(i)
+    onPick(seriesId(series), series.layers[i].id)
     if (!anyOn) return
     onToggle(series.layers[i].id, true)
     series.layers.forEach((other, j) => {

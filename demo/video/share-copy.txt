@@ -1,0 +1,3 @@
+A blank map is not a safe map. Land Check is a map-first hazard screening tool for insurance analysts: click a place near Pechea, Galați County, and see what was observed, when, by which source, and what the data cannot tell you.
+
+Flood maps from Copernicus EMS and our own Sentinel-1 analysis, ground movement from EGMS, vegetation from Sentinel-2, each with its date and method. Built for ROSPIN 2026.

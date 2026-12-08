@@ -6,7 +6,10 @@ import { SourceTag } from '@/components/SourceTag'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { clampDivider, type ComparePair } from './compare'
 import { groupByModule } from './evidence'
-import { cameraOf, type Camera } from './camera'
+import { LayerLegend } from './Legend'
+import { outlineDashes } from './legendStyle'
+import type { Camera } from './camera'
+import { syncMaps } from './syncMaps'
 import { MapView } from './MapView'
 import type { Layer, Place } from './types'
 
@@ -27,28 +30,13 @@ interface Props {
   loadingTitles: string[]
 }
 
-/** Keeps two maps on the same view. Moving either moves the other, without an echo. */
+/** The two compared maps, kept on one view by `syncMaps`. */
 function useSyncedMaps() {
   const [left, setLeft] = useState<MapLibreMap | null>(null)
   const [right, setRight] = useState<MapLibreMap | null>(null)
   useEffect(() => {
     if (!left || !right) return
-    let syncing = false
-    const follow = (from: MapLibreMap, to: MapLibreMap) => () => {
-      if (syncing) return
-      syncing = true
-      const { center, zoom, bearing, pitch } = cameraOf(from)
-      to.jumpTo({ center, zoom, bearing, pitch })
-      syncing = false
-    }
-    const leftMoved = follow(left, right)
-    const rightMoved = follow(right, left)
-    left.on('move', leftMoved)
-    right.on('move', rightMoved)
-    return () => {
-      left.off('move', leftMoved)
-      right.off('move', rightMoved)
-    }
+    return syncMaps(left, right)
   }, [left, right])
   return { left, setLeft, setRight }
 }
@@ -67,6 +55,7 @@ function LayerPicker({
   onChange: (id: string) => void
 }) {
   const layer = layers.find((l) => l.id === value)
+  const dash = layer ? (outlineDashes(layers)[layer.id] ?? null) : null
   return (
     <div className="pointer-events-auto flex min-w-0 flex-col gap-1 rounded-lg border bg-background/95 px-2.5 py-2 shadow-md">
       <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -95,6 +84,12 @@ function LayerPicker({
           <SourceTag item={layer} />
           {/* On a phone the credits line below names the source, and the map needs the room. */}
           <span className="max-[600px]:hidden">{layer.source_name}</span>
+        </div>
+      )}
+      {/* Each compared layer keeps its legend, whatever is ticked in the sidebar (FR-04). */}
+      {layer && (
+        <div className="max-h-28 overflow-y-auto pt-0.5">
+          <LayerLegend layer={layer} dash={dash} />
         </div>
       )}
     </div>

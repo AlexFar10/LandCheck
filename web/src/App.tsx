@@ -177,6 +177,11 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [sheet, setSheet] = useState<Sheet>('half')
   // Two layers side by side, or null for the normal map.
   const [compare, setCompare] = useState<ComparePair | null>(null)
+  // The layers on the map: the two compared ones during a comparison, else the sidebar's. The
+  // evidence panel and the PDF follow the map, so they never describe other layers (#136 review).
+  const onMap: Record<string, boolean> = compare
+    ? { [compare.left]: true, [compare.right]: true }
+    : visible
   // Where the map last stopped, so the compare view and the normal map open on the same view.
   const camera = useRef<Camera | null>(null)
   const keepCamera = useCallback((next: Camera) => {
@@ -562,13 +567,15 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           <EvidencePanel
             evidence={shownEvidence}
             layers={layers ?? []}
-            visible={visible}
+            visible={onMap}
             failed={failed}
             place={selection?.kind === 'point' ? selection : null}
             placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
             onClear={() => select(null)}
             onShowLayer={(id) => {
+              // "Show on map" leaves a comparison, so the layer really is on the map.
+              setCompare(null)
               setLayerVisible(id, true)
               setHighlight((prev) => ({ id, n: (prev?.n ?? 0) + 1 }))
             }}
@@ -579,13 +586,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
               (shownEvidence.status === 'loaded' || shownEvidence.status === 'point') && (
                 <>
                   <CopyLink />
-                  {layers?.some((layer) => visible[layer.id]) && (
+                  {layers?.some((layer) => onMap[layer.id]) && (
                     <ExportPdf
                       place={place}
                       address={selection?.kind === 'point' ? selection.label : null}
                       zone={shownEvidence.status === 'loaded' ? shownEvidence.zone : null}
                       layers={layers}
-                      visible={visible}
+                      visible={onMap}
                       onAuthError={onAuthError}
                     />
                   )}

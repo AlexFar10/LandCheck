@@ -812,6 +812,39 @@ describe("App", () => {
       expect(await screen.findByText(AREA_NOTE)).toBeInTheDocument();
       expect(screen.getByTestId("compare")).toBeInTheDocument();
     });
+
+    it("gives the evidence of the two compared layers, not of the sidebar's", async () => {
+      twoLayers();
+      render(<App />);
+      await screen.findAllByRole("checkbox");
+      // Only the first layer is ticked in the sidebar; the comparison also shows the second.
+      fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Click empty map" })[0]);
+      expect(await screen.findByRole("region", { name: second.title })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: layersBody.layers[0].title })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /more flood layer/ })).not.toBeInTheDocument();
+    });
+
+    it("leaves the comparison when a row's Show on map is used, so that layer is on the map", async () => {
+      const third = { ...second, id: "sample_flood_history_v2", title: "SAMPLE DATA: third flood placeholder (not real)" };
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.endsWith("/api/v1/layers")) return json({ layers: [layersBody.layers[0], second, third] });
+          if (url.includes("/api/v1/zones?")) return json(coverage("full"));
+          return json({}, 404);
+        }),
+      );
+      render(<App />);
+      await screen.findAllByRole("checkbox");
+      fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Click empty map" })[0]);
+      fireEvent.click(await screen.findByRole("button", { name: "1 more flood layer" }));
+      fireEvent.click(screen.getByRole("button", { name: `Show on map: ${third.title}` }));
+      expect(screen.queryByTestId("compare")).not.toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: third.title })).toBeChecked();
+    });
   });
 
   it("shows the error for a clicked place when the request fails", async () => {

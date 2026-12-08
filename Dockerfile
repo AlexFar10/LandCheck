@@ -57,7 +57,7 @@ COPY --from=web /web/dist ./web/dist
 USER app
 ENV PORT=3000
 # The image serves the packaged pilot dataset, never the sample fixture.
-ENV LANDCHECK_DATASET_DIR=/app/datasets/pilot-pechea/v4
+ENV LANDCHECK_DATASET_DIR=/app/datasets/pilot-pechea/v5
 EXPOSE 3000
 # The API loads the whole dataset before it answers. Ceca measured 3.9 s for the eight land use
 # years on a laptop (#84). 30 s leaves a margin for larger datasets on the server.

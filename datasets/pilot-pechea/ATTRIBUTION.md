@@ -108,3 +108,15 @@ Land Check is not endorsed by the European Union, ESA, the data providers or ANM
 ## Pilot dataset v4 (`v4/`)
 
 `v4/` is the same merge as `v3/`, with `pechea-s1-flood-2016/v2` in place of `pechea-s1-flood-2016/v1` (#127). The October 2016 layer gains its 10 m raster, and its legend entries are marked with `coverage_status` so the map can colour its cells. Its cells, values and texts are unchanged. The other 13 layers, `coverage.geojson` and `cells/` are as in `v3/`, except each zone's `dataset_version` (now `v4`) and each layer's `provenance.copied_from`. The notices above for each source still apply to its layers in `v4/`.
+
+## ANAR flood-hazard zones, 1% probability, cycle II (`v5/`, `layers/flood_anar_hazard_1pct_cycle2.geojson`)
+
+Sursa: Administrația Națională "Apele Române", set de date «Descărcare Set de Date Hazard 1% - ciclul II», licențiat sub CC BY 4.0.
+
+Datele aparțin Administrației Naționale "Apele Române" – http://www.rowater.ro/default.aspx
+
+Source: ANAR Open Data, https://www.arcgis.com/home/item.html?id=80fd62722b334815aec9a889ef2e9f01 (`NZ_HazardArea_1_Ciclul2.zip`, SHA-256 in `datasets/pechea-anar-flood/v1/manifest.json`). `v5/` copies the layer from `datasets/pechea-anar-flood/v1/`.
+
+Changes by Land Check: polygons that touch the pilot area read from the geodatabase, invalid geometries repaired, cut to the pilot area, coordinates snapped, attributes reduced to the shared layer format. The geometry is otherwise as ANAR published it.
+
+Licence: ANAR's letter of December 2026 states CC BY 4.0 (free use, including public display, with the source credited). The terms on the dataset's own portal page are older: reproduction for non-commercial purposes only, commercial use needs ANAR's written consent, and the second line above is required. Both lines are kept. The two disagree, so they must be looked at again before insurers use the app after the demo (PRD D-09).

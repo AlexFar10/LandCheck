@@ -90,6 +90,12 @@ afterEach(() => {
 })
 
 describe('guided manual (#137)', () => {
+  it('does not say Compare is limited to one hazard, since its pickers allow any two layers', () => {
+    const compare = TOUR_STEPS.find((step) => step.target === 'compare')
+    expect(compare?.body).not.toMatch(/two layers of the same hazard side by side/)
+    expect(compare?.body).toMatch(/any other layer/)
+  })
+
   it('opens on the first visit with step 1, takes the focus and records when it was shown', async () => {
     const before = Date.now()
     render(<App />)

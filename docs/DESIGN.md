@@ -17,6 +17,8 @@ Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwin
 - The address remembers the view after `#`: the selected place (and zone), and the layers when they differ from the defaults (`viewLink.ts`). A reload or a shared link opens the same view. The fragment never reaches the server, and a searched address's text is never stored, only its point (#70).
 - Esc clears the selection, except in the search box or a dialog. Over the map, the cursor is a pointer on a zone and a crosshair elsewhere, because any place can be clicked.
 - Until a place is selected, a small white hint on the map (top left, like the map controls) says to click a place or search an address.
+- A gear button in the header opens **Settings** (a popover, `Settings.tsx`): the switch "Show the guide every 2 weeks" and an "Open the guide now" button. The setting is kept in this browser only (`localStorage`), never on the server.
+- **The guide** (`Tour.tsx`, `tourSteps.ts`) is eight steps, each labelled "Step N of 8", that point at the part of the screen they describe with a ring. It opens by itself on the first visit and again 14 days after it was last shown, unless the setting is off. Back, Next, Skip and Done move through it. Esc closes it and keeps the selected place.
 - A footer with the screening disclaimer and a small "Sources" button that opens the sources and method dialog (FR-22).
 - No API, version or dataset status line in the header. Versions belong to the evidence they describe: each layer's details and each zone's technical details show its method and dataset version (traceability rule).
 

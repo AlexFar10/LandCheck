@@ -48,7 +48,7 @@ export const TOUR_STEPS: TourStep[] = [
     panel: 'layers',
     title: 'Compare two layers',
     body:
-      'Compare, at the top of Layers, shows two layers of the same hazard side by side, with a divider you can drag. It appears when two layers cover the same hazard.',
+      'Compare, at the top of Layers, shows two layers side by side, with a divider you can drag. It starts with two layers of the same hazard, and the picker on each side can swap in any other layer.',
   },
   {
     target: 'limits',

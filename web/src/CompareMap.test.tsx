@@ -1,0 +1,135 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { CompareMap } from './CompareMap'
+import type { Layer } from './types'
+
+// MapLibre needs WebGL. The stand-in shows which layers each map draws and what it was given.
+vi.mock('./MapView', () => ({
+  MapView: ({
+    layers,
+    visible,
+    attribution,
+    controls,
+    onSelectPoint,
+  }: {
+    layers: Layer[]
+    visible: Record<string, boolean>
+    attribution?: false | string
+    controls?: boolean
+    onSelectPoint: (lng: number, lat: number) => void
+  }) => (
+    <div
+      data-testid="map"
+      data-layers={layers.map((l) => l.id).join(',')}
+      data-visible={Object.keys(visible).filter((id) => visible[id]).join(',')}
+      data-attribution={String(attribution)}
+      data-controls={String(controls)}
+    >
+      <button type="button" onClick={() => onSelectPoint(27.8, 45.6)}>
+        Click {layers[0]?.id}
+      </button>
+    </div>
+  ),
+}))
+
+const layer = (id: string, title: string, method_version: string, attribution: string) =>
+  ({
+    id,
+    title,
+    hazard_type: 'flood_history',
+    method_version,
+    sample: false,
+    source_name: `${title} source`,
+    attribution,
+    observation_date: '2024-09-14',
+  }) as Layer
+
+const cems = layer('cems', 'Flood extent, delineation', 'cems-ingest-1', 'Copernicus EMS credit')
+const s1 = layer('s1', 'Flood extent, Land Check Sentinel-1', 's1-flood-1', 'Land Check S1 credit')
+const fep = layer('fep', 'Flood extent, first estimate', 'cems-ingest-1', 'CEMS FEP credit')
+
+function setup(overrides: Partial<Parameters<typeof CompareMap>[0]> = {}) {
+  const props = {
+    layers: [cems, s1, fep],
+    pair: { left: 'cems', right: 's1' },
+    onPair: vi.fn(),
+    onClose: vi.fn(),
+    selectedId: null,
+    point: null,
+    flyTo: null,
+    startCamera: () => null,
+    onCamera: vi.fn(),
+    onSelect: vi.fn(),
+    onSelectPoint: vi.fn(),
+    onLayerError: vi.fn(),
+    onLayerLoading: vi.fn(),
+    loadingTitles: [],
+    ...overrides,
+  }
+  render(<CompareMap {...props} />)
+  return props
+}
+
+describe('CompareMap', () => {
+  it('draws one layer on each side, with no credits or buttons cut by the divider', () => {
+    setup()
+    const [left, right] = screen.getAllByTestId('map')
+    expect(left).toHaveAttribute('data-layers', 'cems')
+    expect(left).toHaveAttribute('data-visible', 'cems')
+    expect(right).toHaveAttribute('data-layers', 's1')
+    for (const map of [left, right]) {
+      expect(map).toHaveAttribute('data-attribution', 'false')
+      expect(map).toHaveAttribute('data-controls', 'false')
+    }
+    expect(screen.getByText(/Left: Copernicus EMS credit \| Right: Land Check S1 credit/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument()
+  })
+
+  it("names each side's layer and source, and cannot pick the other side's layer", () => {
+    const props = setup()
+    const leftPicker = screen.getByLabelText('Left')
+    expect(leftPicker).toHaveValue('cems')
+    expect(within(leftPicker).getByRole('option', { name: s1.title })).toBeDisabled()
+    expect(screen.getByText('CEMS reference')).toBeInTheDocument()
+    expect(screen.getByText('Land Check analysis')).toBeInTheDocument()
+    expect(screen.getByText(`${s1.title} source`)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Right'), { target: { value: 'fep' } })
+    expect(props.onPair).toHaveBeenCalledWith({ left: 'cems', right: 'fep' })
+  })
+
+  it('moves the divider with the arrow keys, Home and End, inside the map', () => {
+    setup()
+    const divider = screen.getByRole('separator', { name: 'Divider between the two layers' })
+    expect(divider).toHaveAttribute('aria-valuenow', '50')
+    fireEvent.keyDown(divider, { key: 'ArrowLeft' })
+    expect(divider).toHaveAttribute('aria-valuenow', '45')
+    fireEvent.keyDown(divider, { key: 'ArrowRight', shiftKey: true })
+    expect(divider).toHaveAttribute('aria-valuenow', '65')
+    fireEvent.keyDown(divider, { key: 'Home' })
+    expect(divider).toHaveAttribute('aria-valuenow', '5')
+    fireEvent.keyDown(divider, { key: 'End' })
+    expect(divider).toHaveAttribute('aria-valuenow', '95')
+    expect(divider).toHaveAttribute('aria-valuetext', '95% shows Flood extent, delineation')
+  })
+
+  it('follows a drag of the divider', () => {
+    setup()
+    const box = screen.getByTestId('compare')
+    box.getBoundingClientRect = () => ({ left: 100, width: 800, top: 0, height: 600, right: 900, bottom: 600, x: 100, y: 0, toJSON: () => ({}) })
+    const divider = screen.getByRole('separator')
+    fireEvent.pointerDown(divider, { clientX: 500, pointerId: 1 })
+    fireEvent.pointerMove(divider, { clientX: 300, pointerId: 1 })
+    expect(divider).toHaveAttribute('aria-valuenow', '25')
+    fireEvent.pointerUp(divider, { pointerId: 1 })
+    fireEvent.pointerMove(divider, { clientX: 700, pointerId: 1 })
+    expect(divider).toHaveAttribute('aria-valuenow', '25')
+  })
+
+  it('opens the evidence from either side and closes', () => {
+    const props = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Click s1' }))
+    expect(props.onSelectPoint).toHaveBeenCalledWith(27.8, 45.6)
+    fireEvent.click(screen.getByRole('button', { name: 'Close comparison' }))
+    expect(props.onClose).toHaveBeenCalled()
+  })
+})

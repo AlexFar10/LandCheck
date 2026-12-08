@@ -10,6 +10,8 @@ export interface ViewState {
   zone: { id: string; layerId: string } | null
   /** The layers on the map, when they differ from the default. Null: use the defaults. */
   layers: string[] | null
+  /** Two layers shown side by side, left then right. Absent: no comparison. */
+  compare?: [string, string]
 }
 
 const EMPTY: ViewState = { at: null, zone: null, layers: null }
@@ -35,11 +37,15 @@ export function parseViewHash(hash: string): ViewState {
   const layers = params.has('layers')
     ? (params.get('layers') ?? '').split(',').filter((id) => id.length > 0)
     : null
+  const pair = (params.get('compare') ?? '').split(',')
+  const compare: [string, string] | null =
+    pair.length === 2 && pair[0] && pair[1] && pair[0] !== pair[1] ? [pair[0], pair[1]] : null
   return {
     at,
     // A zone without its place cannot be shown with the other layers there, so it needs both.
     zone: at && zoneId && layerId ? { id: zoneId, layerId } : null,
     layers,
+    ...(compare ? { compare } : {}),
   }
 }
 
@@ -52,6 +58,7 @@ export function formatViewHash(view: ViewState): string {
   if (view.at && view.zone)
     parts.push(`zone=${encodeURIComponent(view.zone.id)}`, `layer=${encodeURIComponent(view.zone.layerId)}`)
   if (view.layers) parts.push(`layers=${view.layers.map(encodeURIComponent).join(',')}`)
+  if (view.compare) parts.push(`compare=${view.compare.map(encodeURIComponent).join(',')}`)
   return parts.length > 0 ? `#${parts.join('&')}` : ''
 }
 

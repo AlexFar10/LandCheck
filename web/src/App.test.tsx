@@ -671,6 +671,100 @@ describe("App", () => {
     expect(evidenceTab).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("resizes the phone sheet with its handle, and opens it when a place is selected", async () => {
+    api(coverage("full"));
+    const { container } = render(<App />);
+    await screen.findByRole("checkbox");
+    const area = container.querySelector(".sheet-area");
+    expect(area).toHaveAttribute("data-sheet", "half");
+    fireEvent.click(screen.getByRole("button", { name: "Enlarge the panel" }));
+    expect(area).toHaveAttribute("data-sheet", "full");
+    fireEvent.click(screen.getByRole("button", { name: "Show the map" }));
+    expect(area).toHaveAttribute("data-sheet", "peek");
+    expect(screen.getByRole("button", { name: "Open the panel" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(area).toHaveAttribute("data-sheet", "half");
+    // A tab tapped while the sheet is down also opens it.
+    fireEvent.click(screen.getByRole("button", { name: "Enlarge the panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the map" }));
+    expect(area).toHaveAttribute("data-sheet", "peek");
+    fireEvent.click(within(screen.getByRole("group", { name: "Panel" })).getByRole("button", { name: "Layers" }));
+    expect(area).toHaveAttribute("data-sheet", "half");
+  });
+
+  it("offers no comparison while no two layers share a hazard", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    expect(screen.queryByRole("button", { name: "Compare" })).not.toBeInTheDocument();
+  });
+
+  describe("side-by-side comparison", () => {
+    const second = {
+      ...layersBody.layers[0],
+      id: "sample_flood_history_v1",
+      title: "SAMPLE DATA: second flood placeholder (not real)",
+      attribution: "Second sample fixture",
+      default_visible: false,
+      tiles: { ...layersBody.layers[0].tiles, source_layer: "sample_flood_history_v1" },
+    };
+    function twoLayers() {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL) => {
+          const url = String(input);
+          if (url.endsWith("/api/v1/layers")) return json({ layers: [layersBody.layers[0], second] });
+          if (url.includes("/api/v1/zones?")) return json(coverage("full"));
+          return json({}, 404);
+        }),
+      );
+    }
+
+    it("opens two layers side by side, keeps them in the link and closes", async () => {
+      twoLayers();
+      render(<App />);
+      await screen.findAllByRole("checkbox");
+      const compare = screen.getByRole("button", { name: "Compare" });
+      expect(compare).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(compare);
+      expect(compare).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByTestId("compare")).toBeInTheDocument();
+      expect(screen.getAllByTestId("map")).toHaveLength(2);
+      expect(window.location.hash).toBe("#compare=sample_flood_history_v0,sample_flood_history_v1");
+      expect(screen.getByText(/The map shows two layers side by side/)).toBeInTheDocument();
+      // The credits of both layers stay on screen.
+      expect(screen.getByText(/Left: Sample fixture \| Right: Second sample fixture/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close comparison" }));
+      expect(screen.queryByTestId("compare")).not.toBeInTheDocument();
+      expect(screen.getAllByTestId("map")).toHaveLength(1);
+      expect(window.location.hash).toBe("");
+    });
+
+    it("opens a comparison from a shared link, and ignores one with an unknown layer", async () => {
+      twoLayers();
+      window.history.replaceState(null, "", "/#compare=sample_flood_history_v1,sample_flood_history_v0");
+      const { unmount } = render(<App />);
+      expect(await screen.findByTestId("compare")).toBeInTheDocument();
+      expect(screen.getByLabelText("Left")).toHaveValue("sample_flood_history_v1");
+      expect(screen.getByLabelText("Right")).toHaveValue("sample_flood_history_v0");
+      unmount();
+      window.history.replaceState(null, "", "/#compare=sample_flood_history_v1,gone");
+      render(<App />);
+      await screen.findAllByRole("checkbox");
+      expect(screen.queryByTestId("compare")).not.toBeInTheDocument();
+    });
+
+    it("opens the evidence for a place clicked on either side", async () => {
+      twoLayers();
+      render(<App />);
+      await screen.findAllByRole("checkbox");
+      fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+      fireEvent.click(screen.getAllByRole("button", { name: "Click empty map" })[1]);
+      expect(await screen.findByText(AREA_NOTE)).toBeInTheDocument();
+      expect(screen.getByTestId("compare")).toBeInTheDocument();
+    });
+  });
+
   it("shows the error for a clicked place when the request fails", async () => {
     api(null);
     render(<App />);

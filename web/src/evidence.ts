@@ -33,6 +33,9 @@ export function statusMessage(hazardType: string, status: CoverageStatus, date: 
   }
 }
 
+// A module without any layer (#120). A layer that is unavailable keeps statusMessage's wording.
+export const MODULE_NOT_ASSESSED = 'This module has not been assessed here.'
+
 /** What a layer says about a clicked point. The API decides coverage (PRD 12.5). */
 export function pointStatus(layer: Layer, response: ZonesResponse): CoverageStatus {
   const zone = response.features.find((f) => f.properties.layer_id === layer.id)

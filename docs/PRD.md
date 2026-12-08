@@ -1170,7 +1170,7 @@ As a new contributor, I want one startup guide so that I can run the project qui
 As the team, we want a working deployment so that the demo does not depend on one laptop.
 
 - [x] The container builds and serves `/health` locally on port 3000
-- [x] The previous DNS build failure is diagnosed
+- [ ] The previous DNS build failure is diagnosed (the cause was never found: [#6](https://github.com/AlexFar10/LandCheck/issues/6) was closed because the failure no longer happens)
 - [x] Coolify deploys the container and its health check passes
 - [x] The current site is not replaced until the local container test passes
 
@@ -1179,9 +1179,9 @@ As the team, we want a working deployment so that the demo does not depend on on
 
 As the data pair, we want confirmed access so that blockers surface early.
 
-- [x] One person creates the EOCube project and invites all seven members
-- [x] The other confirms each member's access
-- [x] Supported exports, APIs and processing permissions are documented
+- [ ] One person creates the EOCube project and invites all seven members ([#9](https://github.com/AlexFar10/LandCheck/issues/9) was closed as not planned, and nothing records the project or the invitations)
+- [ ] The other confirms each member's access (not recorded)
+- [ ] Supported exports, APIs and processing permissions are documented (supported processing is still open in D-04)
 - [x] Commercial-use terms are checked or recorded as open (D-04)
 
 #### LC-11 Create the Figma wireframe
@@ -1362,7 +1362,7 @@ As the team, we want the core path proven before polish.
 
 As the team, we want to add evidence only when it is reliable.
 
-- [ ] The team approves or rejects C1 to C5 using documented evidence (C2, ANAR, is still waiting for access, #37)
+- [ ] The team approves or rejects C1 to C5 using documented evidence (ANAR has answered on #37: its flood hazard maps are CC BY 4.0 and may be shown with credit. What is left for C2 is the team's decision)
 - [x] The December 4 land-use decision records whether the C4 conditions were met
 - [x] Any approved layer has its own issue and meets Section 22
 
@@ -1410,7 +1410,7 @@ As an agency, we want only our analysts to open the app, with their own accounts
 - [x] Tests mock Google, so CI needs no network or real credentials
 - [x] `.env.example` lists the new variables with safe example values
 - [x] The Coolify app has a volume at `/data` and the sign-in variables, set outside the repository
-- [x] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository Not needed while Google sign-in is off on the deployed app (December 7)
+- [ ] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository (not applicable while Google sign-in is off on the deployed app, December 7)
 
 #### LC-37 Store full-resolution rasters for the PDF map
 **GitHub:** [#89](https://github.com/AlexFar10/LandCheck/issues/89) · **Owner:** Raul · **Reviewer:** Ceca · **Priority:** P1 · **Depends on:** LC-32

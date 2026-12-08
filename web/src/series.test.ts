@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupSeries, shownIndex, type LayerSeries } from './series'
+import { groupSeries, seriesId, shownIndex, type LayerSeries } from './series'
 import type { Layer } from './types'
 
 const layer = (id: string, title: string, hazard_type = 'land_use') => ({ id, title, hazard_type }) as Layer
@@ -37,5 +37,13 @@ describe('shownIndex', () => {
   it('is the year on the map, else the latest', () => {
     expect(shownIndex(series, {})).toBe(2)
     expect(shownIndex(series, { n19: true })).toBe(1)
+  })
+
+  it('is the picked year while the series is off, and the year on the map while it is on', () => {
+    const picked = { [seriesId(series)]: 'n18' }
+    expect(shownIndex(series, {}, picked)).toBe(0)
+    expect(shownIndex(series, { n19: true }, picked)).toBe(1)
+    // A picked layer the series no longer has falls back to the latest.
+    expect(shownIndex(series, {}, { [seriesId(series)]: 'gone' })).toBe(2)
   })
 })

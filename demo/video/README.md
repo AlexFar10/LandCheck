@@ -1,6 +1,6 @@
 # One-minute demo video
 
-The source of the 60-second Land Check video for the ROSPIN presentation, also usable as an offline fallback demo (#56). The first cut shows the deployed app with dataset v4: a flood zone near Pechea, the "No data is never low risk" rule, our Sentinel-1 flood maps for 2024 and 2016, summer vegetation, an address search with EGMS ground movement, and the PDF report. `storyboard.md` now holds the script for a second cut on the screens from #130 to #140; the capture and compose files still make the first cut until they are redone.
+The source of the 60-second Land Check video for the ROSPIN presentation, also usable as an offline fallback demo (#56). The first cut shows the deployed app with dataset v4: a flood zone near Pechea, the "No data is never low risk" rule, our Sentinel-1 flood map for 2024, summer vegetation, a place search with EGMS ground movement, and the PDF report. `storyboard.md` now holds the script for a second cut on the screens from #130 to #140; the capture and compose files still make the first cut until they are redone.
 
 Only the source is in git. Screenshots, frames, audio and the video itself are ignored (`.gitignore`).
 

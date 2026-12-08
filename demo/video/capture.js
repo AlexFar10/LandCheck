@@ -23,7 +23,11 @@ const project = (lng, lat, z) => { const s = 512 * 2 ** z, r = (lat * Math.PI) /
   }, EMAIL)
   const page = await ctx.newPage()
   page.on('pageerror', (e) => console.log('pageerror', e.message))
-  const shot = async (name) => { await page.waitForTimeout(400); await page.screenshot({ path: dir + name + '.png' }); console.log('shot', name) }
+  // Sample data must never appear as a result (AGENTS.md rule 6): stop instead of filming it.
+  const noSample = async () => {
+    if ((await page.content()).includes('SAMPLE DATA')) throw new Error('The app shows SAMPLE DATA: stop, it must serve a real dataset')
+  }
+  const shot = async (name) => { await page.waitForTimeout(400); await noSample(); await page.screenshot({ path: dir + name + '.png' }); console.log('shot', name) }
   const box = async (loc) => { const b = await loc.boundingBox(); return b && { x: b.x, y: b.y, w: b.width, h: b.height } }
   const mapClick = async (name, lng, lat, z = 11, c = [27.8, 45.63]) => {
     const m = await page.locator('main canvas').boundingBox()
@@ -68,15 +72,13 @@ const project = (lng, lat, z) => { const s = 512 * 2 ** z, r = (lat * Math.PI) /
   await page.getByRole('search').getByRole('button', { name: 'Search' }).click()
   await page.waitForTimeout(6000)
   await shot('05-s1-2024')
-  // October 2016 flood, from the Sentinel-1 archive.
+  // Summer vegetation 2024: one card for the eight years, with a year picker (#130). The picker
+  // is buttons on dev and a radio group after #134, so either is accepted.
   await home()
   await cb(/15 Sep 2024/).click()
-  await cb(/14 Oct 2016/).click()
-  await page.waitForTimeout(3000)
-  await mapClick('06-2016', 27.69054, 45.55195); await shot('06-2016')
-  // Summer vegetation 2024.
-  await cb(/14 Oct 2016/).click()
-  await cb(/Summer vegetation \(NDVI\), 2024/).click()
+  await cb(/Summer vegetation \(NDVI\)/).click()
+  const years = page.getByRole('group', { name: /^Year: Summer vegetation/ }).or(page.getByRole('radiogroup', { name: /^Year: Summer vegetation/ }))
+  await years.getByRole('button', { name: '2024' }).or(years.getByRole('radio', { name: '2024' })).click()
   await page.waitForTimeout(3000)
   await mapClick('07-veg', 27.7700, 45.6050); await shot('07-veg')
   // Ground movement: address search in Galați, then the PDF export.

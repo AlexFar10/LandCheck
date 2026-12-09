@@ -72,3 +72,13 @@ export const STATUS_LABEL: Record<CoverageStatus, string> = {
   no_coverage: 'No data',
   not_assessed: 'Not assessed',
 }
+
+/** What each state means, for the badge's tooltip. Same meaning as the legend in the empty
+ * evidence panel, and never "safe". */
+export const STATUS_HELP: Record<CoverageStatus, string> = {
+  observed: 'The source mapped or measured something here.',
+  not_observed:
+    "Inside the source's coverage, nothing was mapped in this acquisition. This does not mean the area is safe.",
+  no_coverage: "Outside the source's coverage, so there is no data here. This does not mean the area is safe.",
+  not_assessed: 'This layer is not available here.',
+}

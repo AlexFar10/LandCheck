@@ -470,6 +470,10 @@ describe("App", () => {
     expect(
       screen.getByText("Switch on a layer to see its evidence here."),
     ).toBeInTheDocument();
+    // The off layers are summed up first: one line with a tally, opened on request.
+    const more = screen.getByRole("button", { name: "1 more flood layer" });
+    expect(more.parentElement).toHaveTextContent("Not observed1");
+    fireEvent.click(more);
     const off = screen.getByRole("list", {
       name: "Flood: layers off on the map",
     });
@@ -513,7 +517,7 @@ describe("App", () => {
     await screen.findByText("Flooding observed on 2000-01-01.");
     expect(
       await screen.findByText(
-        "The other layers could not be loaded for this place.",
+        "Could not load the other layers for this place.",
       ),
     ).toBeInTheDocument();
   });
@@ -547,8 +551,8 @@ describe("App", () => {
     render(<App />);
     expect(await screen.findByRole("checkbox")).not.toBeChecked();
     expect(
-      await screen.findByRole("list", { name: "Flood: layers off on the map" }),
-    ).toHaveTextContent("Not observed");
+      await screen.findByRole("button", { name: "1 more flood layer" }),
+    ).toBeInTheDocument();
     expect(String(pointCalls()[0][0])).toContain("27.79");
   });
 
@@ -585,8 +589,9 @@ describe("App", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
     await screen.findAllByRole("checkbox");
-    fireEvent.click(screen.getByRole("button", { name: "2018" }));
+    fireEvent.click(screen.getByRole("radio", { name: "2018" }));
     fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    fireEvent.click(await screen.findByRole("button", { name: "1 more land use layer" }));
     const row = await screen.findByRole("list", { name: "Land use: layers off on the map" });
     expect(row).toHaveTextContent("Summer vegetation (NDVI), 2018");
     expect(row).not.toHaveTextContent("2025");
@@ -596,7 +601,7 @@ describe("App", () => {
     expect(
       screen.getByRole("checkbox", { name: "Summer vegetation (NDVI)" }),
     ).toBeChecked();
-    expect(screen.getByRole("button", { name: "2018" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "2018" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("clears the selection with Esc", async () => {
@@ -614,11 +619,83 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps a module's list of switched-off layers open from place to place", async () => {
+    api(coverage("full"));
+    render(<App />);
+    const box = await screen.findByRole("checkbox");
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "1 more flood layer" }),
+    );
+    expect(
+      screen.getByRole("list", { name: "Flood: layers off on the map" }),
+    ).toBeVisible();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(
+      await screen.findByRole("list", { name: "Flood: layers off on the map" }),
+    ).toBeVisible();
+  });
+
+  it("copies the link to the view for a colleague, and says so", async () => {
+    api(coverage("full"));
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<App />);
+    await screen.findByRole("checkbox");
+    expect(
+      screen.queryByRole("button", { name: "Copy link to this view" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    await screen.findByText(NOT_OBSERVED);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy link to this view" }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      expect.stringMatching(/#at=27\.8,45\.6$/),
+    );
+    expect(await screen.findByText("Link copied")).toBeInTheDocument();
+    // The link carries the view, never the account.
+    expect(String(writeText.mock.calls[0])).not.toMatch(/@|token|session/i);
+  });
+
+  it("says when the link cannot be copied", async () => {
+    api(coverage("full"));
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: vi.fn(async () => Promise.reject(new Error("denied"))) },
+      configurable: true,
+    });
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    await screen.findByText(NOT_OBSERVED);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy link to this view" }),
+    );
+    expect(
+      await screen.findByText("Could not copy the link"),
+    ).toBeInTheDocument();
+  });
+
+  it("jumps to the address search with /", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const search = screen.getByRole("searchbox");
+    expect(search).toHaveAttribute("aria-keyshortcuts", "/");
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(search).toHaveFocus();
+  });
+
   it("hints where to click until a place is selected", async () => {
     api(coverage("full"));
     render(<App />);
     await screen.findByRole("checkbox");
-    const HINT = /Click anywhere on the map, or search an address/;
+    const HINT = /Click any place on the map, or search an address/;
     expect(screen.getByText(HINT)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();

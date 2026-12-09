@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDownIcon, CircleDashedIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ExternalLink } from '@/components/ExternalLink'
 import { SourceTag } from '@/components/SourceTag'
@@ -26,6 +27,8 @@ interface Props {
   /** Layers the map has drawn at least one unclassified zone of, so the legend names that grey. */
   unclassified?: Record<string, boolean>
   onToggle: (layerId: string, show: boolean) => void
+  /** The layer last switched on from the evidence panel: its card scrolls into view and flashes. */
+  highlight?: { id: string; n: number } | null
   /** The year picked for each series while it is off, so the evidence panel shows the same year.
    * Without these props the panel keeps the picked years itself. */
   picked?: Record<string, string>
@@ -45,6 +48,7 @@ export function LayerPanel({
   loading = {},
   unclassified = {},
   onToggle,
+  highlight = null,
   picked,
   onPick,
 }: Props) {
@@ -117,6 +121,7 @@ export function LayerPanel({
                     loading={loading[item.layer.id] ?? false}
                     unclassified={unclassified[item.layer.id] ?? false}
                     onToggle={(show) => onToggle(item.layer.id, show)}
+                    flash={highlight?.id === item.layer.id ? highlight.n : 0}
                   />
                 ) : (
                   <SeriesCard
@@ -130,6 +135,9 @@ export function LayerPanel({
                     loading={loading}
                     unclassified={unclassified}
                     onToggle={onToggle}
+                    flash={
+                      highlight && item.layers.some((l) => l.id === highlight.id) ? highlight.n : 0
+                    }
                   />
                 )
               }
@@ -203,6 +211,7 @@ function SeriesCard({
   loading,
   unclassified,
   onToggle,
+  flash = 0,
 }: {
   series: LayerSeries
   picked: Record<string, string>
@@ -213,6 +222,7 @@ function SeriesCard({
   loading: Record<string, boolean>
   unclassified: Record<string, boolean>
   onToggle: (layerId: string, show: boolean) => void
+  flash?: number
 }) {
   const anyOn = series.layers.some((layer) => visible[layer.id])
   // While the series is off, the picked year. While it is on, the year on the map wins.
@@ -240,29 +250,32 @@ function SeriesCard({
       loading={loading[layer.id] ?? false}
       unclassified={unclassified[layer.id] ?? false}
       onToggle={toggle}
+      flash={flash}
       picker={
-        <div
-          role="group"
+        <ToggleGroup
+          type="single"
           aria-label={`Year: ${series.title}`}
+          value={String(index)}
+          // A click on the picked year would clear it; a series always shows one year.
+          onValueChange={(value) => value && pick(Number(value))}
           className="grid w-full grid-cols-4 gap-1"
         >
           {series.years.map((year, i) => (
-            <Button
+            <ToggleGroupItem
               key={year}
-              type="button"
-              size="sm"
-              variant={i === index && anyOn ? 'default' : 'outline'}
-              aria-pressed={i === index}
+              value={String(i)}
+              aria-label={year}
               className={cn(
-                'h-7 px-0 font-mono text-[11.5px]',
-                i === index && !anyOn && 'border-foreground',
+                'px-0 font-mono text-[11.5px]',
+                // While the series is off, the picked year is outlined, not filled.
+                !anyOn &&
+                  'data-[state=on]:border-foreground data-[state=on]:bg-background data-[state=on]:text-foreground',
               )}
-              onClick={() => pick(i)}
             >
               {year}
-            </Button>
+            </ToggleGroupItem>
           ))}
-        </div>
+        </ToggleGroup>
       }
     />
   )
@@ -278,12 +291,15 @@ function LayerCard({
   unclassified,
   onToggle,
   picker,
+  flash = 0,
 }: {
   layer: Layer
   /** The card's title: a series shows its title without the year. */
   title?: string
   /** A series' year picker, under the title. */
   picker?: ReactNode
+  /** Changes when the card should scroll into view and flash. 0: never. */
+  flash?: number
   dash: number[] | null
   checked: boolean
   failed: boolean
@@ -294,9 +310,21 @@ function LayerCard({
 }) {
   const checkboxId = picker ? `series-${layer.id}` : `layer-${layer.id}`
   const [open, setOpen] = useState(false)
+  const card = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    const el = card.current
+    if (!flash || !el) return
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    el.scrollIntoView?.({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    // Restart the flash, even when the same card flashed a moment ago.
+    el.classList.remove('flash')
+    void el.offsetWidth
+    el.classList.add('flash')
+  }, [flash])
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
       <li
+        ref={card}
         className={cn(
           'group/card flex flex-col gap-2 rounded-lg px-2 py-2 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none',
           checked

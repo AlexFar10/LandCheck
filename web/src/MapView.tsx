@@ -23,6 +23,7 @@ import {
   zoneFillPaint,
   zoneLineOpacity,
 } from "./legendStyle";
+import { FLIGHT, flightDuration } from "./motion";
 import { MapLoading } from "./MapLoading";
 import { ZONES_PREFIX, reportUnclassified } from "./reportUnclassified";
 import { tileUrl } from "./tiles";
@@ -368,14 +369,20 @@ export function MapView({
     };
   }, [point]);
 
-  // Moves to a searched address, without zooming out if the map is already closer.
-  // MapLibre skips the animation when the user prefers reduced motion.
+  // Flies to a searched address or a shared place: a slow start, a soft landing, and a length
+  // set by the distance (motion.ts). MapLibre jumps there when the user prefers reduced motion.
   useEffect(() => {
     const instance = map.current;
     if (!instance || !flyTo) return;
+    const from = instance.getCenter();
     instance.flyTo({
       center: [flyTo.lng, flyTo.lat],
       zoom: SEARCH_ZOOM,
+      ...FLIGHT,
+      duration: flightDuration(
+        { lng: from.lng, lat: from.lat, zoom: instance.getZoom() },
+        { lng: flyTo.lng, lat: flyTo.lat, zoom: SEARCH_ZOOM },
+      ),
     });
   }, [flyTo]);
 

@@ -54,3 +54,33 @@ export function formatViewHash(view: ViewState): string {
   if (view.layers) parts.push(`layers=${view.layers.map(encodeURIComponent).join(',')}`)
   return parts.length > 0 ? `#${parts.join('&')}` : ''
 }
+
+const SIGN_IN_KEY = 'landcheck:view-before-sign-in'
+
+/** Google sign-in leaves the app and comes back without the fragment. Keep the view in this
+ * tab for that round trip, so a shared link opens its place whatever way a colleague signs in.
+ * Only the view is kept, never anything about the account. */
+export function rememberViewForSignIn(hash: string = window.location.hash): void {
+  try {
+    if (hash) sessionStorage.setItem(SIGN_IN_KEY, hash)
+  } catch {
+    // Storage can be blocked. The link then opens the default view after Google sign-in.
+  }
+}
+
+/** The view kept before a Google sign-in, once. */
+export function takeViewFromSignIn(): string {
+  try {
+    const hash = sessionStorage.getItem(SIGN_IN_KEY) ?? ''
+    sessionStorage.removeItem(SIGN_IN_KEY)
+    return hash
+  } catch {
+    return ''
+  }
+}
+
+/** The view to open: the address's own fragment, else one kept through a Google sign-in. */
+export function initialViewHash(): string {
+  const remembered = takeViewFromSignIn()
+  return window.location.hash || remembered
+}

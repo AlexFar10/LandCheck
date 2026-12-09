@@ -145,7 +145,8 @@ describe('EvidencePanel', () => {
         onRetry={noRetry}
       />,
     )
-    expect(screen.getByRole('list', { name: 'Flood: layers off on the map' })).toHaveTextContent('Not observed')
+    // The rows are folded into a tally, which shows only badges.
+    expect(screen.getByRole('button', { name: '1 more flood layer' }).parentElement).toHaveTextContent('Not observed1')
     expect(screen.getByText(EMPTY_STATUS_NOTE)).toBeInTheDocument()
     unmount()
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { LayerPanel } from './LayerPanel'
 import type { Health, Layer } from './types'
@@ -256,9 +256,9 @@ describe('LayerPanel', () => {
       render(<LayerPanel health={null} layers={years} error={null} {...noToggle} />)
       expect(screen.getAllByRole('checkbox')).toHaveLength(1)
       expect(screen.getByText('Summer vegetation (NDVI)')).toBeInTheDocument()
-      const picker = screen.getByRole('group', { name: 'Year: Summer vegetation (NDVI)' })
+      const picker = screen.getByRole('radiogroup', { name: 'Year: Summer vegetation (NDVI)' })
       expect(picker).toHaveTextContent('201820192020')
-      expect(screen.getByRole('button', { name: '2020' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('radio', { name: '2020' })).toHaveAttribute('aria-checked', 'true')
     })
 
     it('switches on the picked year, and only that year', () => {
@@ -266,7 +266,7 @@ describe('LayerPanel', () => {
       const { rerender } = render(
         <LayerPanel health={null} layers={years} error={null} visible={{}} onToggle={onToggle} />,
       )
-      fireEvent.click(screen.getByRole('button', { name: '2018' }))
+      fireEvent.click(screen.getByRole('radio', { name: '2018' }))
       expect(onToggle).not.toHaveBeenCalled()
       fireEvent.click(screen.getByRole('checkbox'))
       expect(onToggle).toHaveBeenCalledWith('ndvi_2018', true)
@@ -276,7 +276,7 @@ describe('LayerPanel', () => {
         <LayerPanel health={null} layers={years} error={null} visible={{ ndvi_2018: true }} onToggle={onToggle} />,
       )
       expect(screen.getByText('1 of 1 on')).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: '2019' }))
+      fireEvent.click(screen.getByRole('radio', { name: '2019' }))
       expect(onToggle.mock.calls).toEqual([
         ['ndvi_2019', true],
         ['ndvi_2018', false],
@@ -292,5 +292,38 @@ describe('LayerPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Details: Summer vegetation (NDVI)' }))
       expect(screen.getByText('2019-07-01')).toBeVisible()
     })
+
+    it('moves between years with the arrow keys', async () => {
+      render(<LayerPanel health={null} layers={years} error={null} visible={{}} onToggle={() => {}} />)
+      const last = screen.getByRole('radio', { name: '2020' })
+      last.focus()
+      fireEvent.keyDown(last, { key: 'ArrowLeft' })
+      // Radix moves the focus on the next tick.
+      await waitFor(() => expect(screen.getByRole('radio', { name: '2019' })).toHaveFocus())
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Home' })
+      await waitFor(() => expect(screen.getByRole('radio', { name: '2018' })).toHaveFocus())
+    })
+  })
+
+  it('scrolls to and flashes the layer switched on from the evidence panel', () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const { rerender } = render(
+      <LayerPanel health={health} layers={[layer]} error={null} visible={{}} onToggle={() => {}} />,
+    )
+    const card = screen.getByText(layer.title).closest('li') as HTMLElement
+    expect(card).not.toHaveClass('flash')
+    rerender(
+      <LayerPanel
+        health={health}
+        layers={[layer]}
+        error={null}
+        visible={{ [layer.id]: true }}
+        onToggle={() => {}}
+        highlight={{ id: layer.id, n: 1 }}
+      />,
+    )
+    expect(card).toHaveClass('flash')
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 })

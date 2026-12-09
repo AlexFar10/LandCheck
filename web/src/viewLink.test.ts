@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { formatViewHash, parseViewHash } from './viewLink'
+import {
+  formatViewHash,
+  initialViewHash,
+  parseViewHash,
+  rememberViewForSignIn,
+  takeViewFromSignIn,
+} from './viewLink'
 
 describe('view link', () => {
   it('round-trips a place, a zone and the layers', () => {
@@ -31,5 +37,26 @@ describe('view link', () => {
   it('never stores a searched address, only a point', () => {
     const hash = formatViewHash({ at: { lng: 27.8, lat: 45.6 }, zone: null, layers: null })
     expect(hash).toBe('#at=27.8,45.6')
+  })
+})
+
+describe('a shared link through Google sign-in', () => {
+  it('keeps the view in this tab for the round trip, once', () => {
+    rememberViewForSignIn('#at=27.8,45.6&layers=a')
+    // Back from Google, the address has no fragment.
+    expect(initialViewHash()).toBe('#at=27.8,45.6&layers=a')
+    expect(takeViewFromSignIn()).toBe('')
+  })
+
+  it("prefers the address's own fragment", () => {
+    rememberViewForSignIn('#at=1,1')
+    window.history.replaceState(null, '', '/#at=2,2')
+    expect(initialViewHash()).toBe('#at=2,2')
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('keeps nothing when there is no view', () => {
+    rememberViewForSignIn('')
+    expect(takeViewFromSignIn()).toBe('')
   })
 })

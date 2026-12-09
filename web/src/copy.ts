@@ -31,3 +31,11 @@ export const EMPTY_STATUS_NOTE =
 // Shown above the evidence of a clicked or searched point (PRD 21, issue #70).
 export const AREA_NOTE =
   'This describes the area around the point. It is not a finding about one property.'
+/** The copy-link button's confirmations (CopyLink.tsx). */
+export const COPY_LINK = {
+  done: 'Link copied',
+  doneDetail:
+    'It opens this place and these layers. Colleagues sign in with their own account; the link carries nothing about yours.',
+  failed: 'Could not copy the link',
+  failedDetail: 'Copy it from the address bar instead.',
+}

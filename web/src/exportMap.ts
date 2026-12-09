@@ -2,6 +2,7 @@ import { Map as MapLibreMap } from 'maplibre-gl'
 import type { StyleSpecification } from 'maplibre-gl'
 import './maplibre-worker'
 import { MAP_CSS, MAP_PIXEL_RATIO, type ExportView } from './exportStyle'
+import { registerHatch } from './legendStyle'
 
 /** How long the export waits for OpenStreetMap before it draws the map without it. */
 export const BASEMAP_TIMEOUT_MS = 15_000
@@ -48,6 +49,7 @@ export async function drawExportMap(
       canvasContextAttributes: { preserveDrawingBuffer: true },
     })
     map = instance
+    registerHatch(instance)
     let basemap = true
     await new Promise<void>((resolve, reject) => {
       const dropBasemap = () => {

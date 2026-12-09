@@ -17,6 +17,7 @@ import {
   UNCLASSIFIED_COLOR,
   drawsRaster,
   isGridLayer,
+  isHatched,
   legendItems,
   outlineDashes,
 } from './legendStyle'
@@ -179,7 +180,13 @@ function MapLegend({ item, dash }: { item: LayerEvidence; dash: number[] | null 
       <ul aria-label={`Legend: ${layer.title}`} className="flex flex-col gap-1">
         {entries.map((entry) => (
           <li key={entry.label} className="flex items-center gap-2">
-            <AreaSwatch color={entry.color} dash={dash} faint={entry.faint} grid={isGridLayer(layer)} />
+            <AreaSwatch
+              color={entry.color}
+              dash={dash}
+              faint={entry.faint}
+              grid={isGridLayer(layer)}
+              hatch={isHatched(layer)}
+            />
             <span>{entry.label}</span>
           </li>
         ))}

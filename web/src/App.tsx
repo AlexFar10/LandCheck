@@ -30,6 +30,10 @@ import { SheetHandle } from './SheetHandle'
 import { Methodology } from './Methodology'
 import { SearchBox } from './SearchBox'
 import { covers } from './geo'
+import { Settings } from './Settings'
+import { Tour } from './Tour'
+import { TOUR_STEPS } from './tourSteps'
+import { useGuide } from './useGuide'
 import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
 import { formatViewHash, initialViewHash, parseViewHash, type ViewState } from './viewLink'
@@ -191,6 +195,14 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [retryCount, setRetryCount] = useState(0)
     // Where address search last sent the map. A new object each time, so the map moves again.
   const [flyTo, setFlyTo] = useState<{ lng: number; lat: number } | null>(linked.at)
+  // The guided manual (#137). The workspace only renders once sign-in is settled, so the guide
+  // never opens over the sign-in screen.
+  const guide = useGuide()
+  // Below 900 px, a guide step about a panel shows that panel in the sheet.
+  const showPanel = useCallback((tab: 'evidence' | 'layers') => {
+    setNarrowTab(tab)
+    setSheet((prev) => (prev === 'peek' ? 'half' : prev))
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -385,7 +397,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   return (
     <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
       <header className="relative z-20 grid h-14 grid-cols-[320px_minmax(0,1fr)_minmax(360px,auto)] items-center border-b bg-background max-[900px]:flex max-[900px]:h-auto max-[900px]:flex-wrap max-[900px]:justify-between max-[900px]:gap-2 max-[900px]:py-2">
-        <div className="flex min-w-0 items-center gap-2.5 px-4">
+        <div className="flex min-w-0 items-center gap-2.5 px-4 max-[900px]:pr-14">
           <LogoMark />
           <div className="flex min-w-0 flex-col">
             <h1 className="text-[15px] leading-[19px] font-semibold">Land Check</h1>
@@ -395,7 +407,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           </div>
         </div>
         {/* Address search goes here (#70). */}
-        <div className="relative min-w-0 px-4">
+        <div className="relative min-w-0 px-4" data-tour="search">
           <SearchBox
             onFound={selectPlace}
             onMiss={clearSearchedPlace}
@@ -405,6 +417,15 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           />
         </div>
         <div className="flex min-w-0 items-center justify-end gap-3 px-4">
+          {/* Below 900 px the header wraps, and the gear stays at the top right. */}
+          <div className="max-[900px]:absolute max-[900px]:top-2 max-[900px]:right-3">
+            <Settings
+              remind={guide.remind}
+              onRemind={guide.setRemind}
+              onOpenGuide={guide.open}
+              saved={guide.saved}
+            />
+          </div>
           {account && (
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-[12.5px] text-ink-2" title={account.name || undefined}>
@@ -466,6 +487,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             'panel-enter',
             narrowTab !== 'layers' && 'max-[900px]:hidden',
           )}
+          data-tour="layers"
         >
           <LayerPanel
             health={health}
@@ -489,6 +511,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </div>
         <main
           aria-label="Map"
+          data-tour="map"
           className="relative isolate min-h-0 min-w-0 overflow-hidden max-[900px]:col-start-1 max-[900px]:row-start-1 max-[900px]:-mb-4"
         >
           {compare && layers ? (
@@ -546,6 +569,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             'panel-enter',
             narrowTab !== 'evidence' && 'max-[900px]:hidden',
           )}
+          data-tour="evidence"
         >
           <EvidencePanel
             evidence={shownEvidence}
@@ -586,13 +610,22 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </div>
       </div>
 
-      <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t bg-background px-4 py-2">
+      <footer data-tour="limits" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t bg-background px-4 py-2">
         <p className="flex items-center gap-2 text-[13px] leading-[18px] text-ink-2">
           <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
           {DISCLAIMER}
         </p>
         <Methodology layers={layers ?? []} />
       </footer>
+      {guide.step !== null && (
+        <Tour
+          steps={TOUR_STEPS}
+          step={guide.step}
+          onStep={guide.setStep}
+          onClose={guide.close}
+          onPanel={showPanel}
+        />
+      )}
       <Toaster />
       <span id={NEW_TAB_NOTE_ID} hidden>
         Opens in a new tab

@@ -1,4 +1,4 @@
-import type { ExpressionSpecification } from 'maplibre-gl'
+import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl'
 import type { LegendEntry, Layer } from './types'
 
 /** For zones whose class is not in the layer's legend. Grey, never green (PRD 10.4). */
@@ -133,6 +133,55 @@ export function zoneOpacity(layer: Layer): number | ExpressionSpecification {
   ]
 }
 
+/** Modelled hazard zones (the ANAR flood-hazard zone) are drawn as a diagonal hatch in flood blue
+ * with an outline, so they read as flood but differ from the solid fills of observed floods. Never
+ * purple (sample data) and never green (DESIGN.md, PRD 10.4). */
+export function isHatched(layer: { hazard_type: string }): boolean {
+  return layer.hazard_type === 'flood_hazard_zone'
+}
+
+export const HATCH_IMAGE = 'hatch-flood-zone'
+export const HATCH_COLOR = [0x1d, 0x4e, 0xd8] as const
+export const HATCH_SIZE = 8
+/** How strongly the hatch lines are drawn. */
+export const HATCH_OPACITY = 0.85
+
+/** The hatch tile: transparent, with two pixels of every eight on the diagonal in flood blue, so
+ * it repeats without seams. RGBA, as MapLibre's addImage expects. */
+export function hatchPixels(): Uint8Array {
+  const data = new Uint8Array(HATCH_SIZE * HATCH_SIZE * 4)
+  for (let y = 0; y < HATCH_SIZE; y++) {
+    for (let x = 0; x < HATCH_SIZE; x++) {
+      if ((x + y) % HATCH_SIZE > 1) continue
+      const i = (y * HATCH_SIZE + x) * 4
+      data.set([...HATCH_COLOR, 255], i)
+    }
+  }
+  return data
+}
+
+/** Adds the hatch image to a map the first time a layer asks for it. Works before the style has
+ * loaded, which a direct addImage does not. */
+export function registerHatch(map: Pick<MapLibreMap, 'on' | 'hasImage' | 'addImage'>): void {
+  map.on('styleimagemissing', (event) => {
+    if (event.id !== HATCH_IMAGE || map.hasImage(HATCH_IMAGE)) return
+    map.addImage(HATCH_IMAGE, { width: HATCH_SIZE, height: HATCH_SIZE, data: hatchPixels() })
+  })
+}
+
+/** Paint of a layer's fill: the hatch for a modelled hazard zone, otherwise its colour and
+ * opacity. Grid layers get no antialiasing, so neighbouring cells leave no seams. */
+export function zoneFillPaint(layer: Layer) {
+  if (isHatched(layer)) {
+    return { 'fill-pattern': HATCH_IMAGE, 'fill-opacity': HATCH_OPACITY, 'fill-antialias': false }
+  }
+  return {
+    'fill-color': zoneColor(layer),
+    'fill-opacity': zoneOpacity(layer),
+    'fill-antialias': false,
+  }
+}
+
 /** Outline opacity on the map: none where the source looked and found nothing. */
 export const zoneLineOpacity: ExpressionSpecification = [
   'case',
@@ -174,11 +223,14 @@ export function legendItems(layer: Layer, unclassified = false): LegendEntry[] {
   return unclassified ? withGrey : entries
 }
 
-/** How a layer's source is labelled: sample data, the Copernicus EMS reference map, or Land Check's
- * own analysis. Sample data is never labelled as a result of either kind. */
-export type SourceKind = 'sample' | 'cems' | 'analysis'
+/** How a layer's source is labelled: sample data, an official reference map (Copernicus EMS or
+ * ANAR), or Land Check's own analysis. Sample data is never labelled as a result of any kind, and
+ * official ANAR data is never labelled as our own work. */
+export type SourceKind = 'sample' | 'cems' | 'anar' | 'analysis'
 
 export function sourceKind(item: { method_version: string; sample: boolean }): SourceKind {
   if (item.sample) return 'sample'
-  return item.method_version.startsWith('cems-ingest') ? 'cems' : 'analysis'
+  if (item.method_version.startsWith('cems-ingest')) return 'cems'
+  if (item.method_version.startsWith('anar-ingest')) return 'anar'
+  return 'analysis'
 }

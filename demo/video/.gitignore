@@ -1,0 +1,9 @@
+# Inputs and outputs of a render. Only the source is in git (#131).
+shots/
+fonts/
+frames/
+stills/
+*.wav
+*.mp4
+*.jpg
+*.png

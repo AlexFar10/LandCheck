@@ -13,8 +13,8 @@ import {
   isGridLayer,
   outlineDashes,
   zoneColor,
+  zoneFillPaint,
   zoneLineOpacity,
-  zoneOpacity,
 } from './legendStyle'
 import type { Layer, Place, ZonesResponse } from './types'
 
@@ -160,7 +160,7 @@ export function exportStyle(
       id: `${zonesId}-fill`,
       type: 'fill',
       source: zonesId,
-      paint: { 'fill-color': color, 'fill-opacity': zoneOpacity(layer), 'fill-antialias': false },
+      paint: zoneFillPaint(layer),
     })
     if (!isGridLayer(layer)) {
       style.layers.push({

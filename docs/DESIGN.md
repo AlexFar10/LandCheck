@@ -19,6 +19,8 @@ Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwin
 - The address remembers the view after `#`: the selected place (and zone), and the layers when they differ from the defaults (`viewLink.ts`). A reload or a shared link opens the same view. The fragment never reaches the server, and a searched address's text is never stored, only its point (#70).
 - Esc clears the selection, except in the search box or a dialog. Over the map, the cursor is a pointer on a zone and a crosshair elsewhere, because any place can be clicked.
 - Until a place is selected, a small white hint on the map (top left, like the map controls) says to click a place or search an address.
+- A gear button in the header opens **Settings** (a popover, `Settings.tsx`): the switch "Show the guide every 2 weeks" and an "Open the guide now" button. The setting is kept in this browser only (`localStorage`), never on the server.
+- **The guide** (`Tour.tsx`, `tourSteps.ts`) is eight steps, each labelled "Step N of 8", that point at the part of the screen they describe with a ring. It opens by itself on the first visit and again 14 days after it was last shown, unless the setting is off. Back, Next, Skip and Done move through it. Esc closes it and keeps the selected place.
 - A footer with the screening disclaimer and a small "Sources" button that opens the sources and method dialog (FR-22).
 - No API, version or dataset status line in the header. Versions belong to the evidence they describe: each layer's details and each zone's technical details show its method and dataset version (traceability rule).
 
@@ -35,6 +37,7 @@ The tokens are CSS variables in `web/src/index.css`. The map colours are in `web
 - Slate neutrals: white panels, `--subtle` (#f8fafc) for the layers sidebar and the citation box, and `--muted` (#f1f5f9) for hover.
 - Dark primary (#0f172a) for the filled "Observed" badge, checked checkboxes and focus rings.
 - Purple (#9333ea) only for sample data, and orange (#c2410c) only for Land Check analysis layers.
+- The ANAR flood-hazard zone is drawn in flood blue (#1d4ed8) with a diagonal hatch and an outline, so it reads as flood but differs from the solid fills of observed floods. Never purple (that reads as sample data) and never green.
 - The map colours are listed in PRD 10.5.
 - **Never green.** Green reads as "safe" (PRD 10.4). `designTokens.test.ts` fails on any green token.
 - Text and legend colours meet WCAG AA contrast.
@@ -42,7 +45,7 @@ The tokens are CSS variables in `web/src/index.css`. The map colours are in `web
 ## Badges
 
 - **Coverage status:** Observed is filled dark, Not observed and No data are outlined, and Not assessed is dashed. Each has an icon and a text label, so none relies on colour (`StatusBadge`).
-- **Source tag:** "CEMS reference" is outlined, "Land Check analysis" is orange, and "Sample" is purple (`SourceTag`).
+- **Source tag:** "CEMS reference" and "ANAR reference" are outlined, "Land Check analysis" is orange, and "Sample" is purple (`SourceTag`). Official ANAR data is never tagged as our own analysis.
 - Sample data is always labelled. A badge never says "safe" or "low risk".
 
 ## Layers sidebar

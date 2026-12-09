@@ -29,6 +29,7 @@ import { SHEET_ROWS, type Sheet } from './sheet'
 import { SheetHandle } from './SheetHandle'
 import { Methodology } from './Methodology'
 import { SearchBox } from './SearchBox'
+import { covers } from './geo'
 import { Settings } from './Settings'
 import { Tour } from './Tour'
 import { TOUR_STEPS } from './tourSteps'
@@ -407,7 +408,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </div>
         {/* Address search goes here (#70). */}
         <div className="relative min-w-0 px-4" data-tour="search">
-          <SearchBox onFound={selectPlace} onMiss={clearSearchedPlace} />
+          <SearchBox
+            onFound={selectPlace}
+            onMiss={clearSearchedPlace}
+            hasData={
+              layers ? (lng, lat) => layers.some((layer) => covers(layer.coverage, lng, lat)) : undefined
+            }
+          />
         </div>
         <div className="flex min-w-0 items-center justify-end gap-3 px-4">
           {/* Below 900 px the header wraps, and the gear stays at the top right. */}

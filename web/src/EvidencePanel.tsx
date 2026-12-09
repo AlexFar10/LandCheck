@@ -283,31 +283,40 @@ function Idle() {
         className="flex flex-col gap-2.5 border-t pt-3.5"
       >
         <h3 className={EYEBROW}>How to read the evidence</h3>
-        <dl className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-2.5 text-[12.5px] leading-[18px] text-ink-2">
-          <dt>
-            <StatusBadge status="observed" />
-          </dt>
-          <dd>The source mapped or measured something here.</dd>
-          <dt>
-            <StatusBadge status="not_observed" />
-          </dt>
-          <dd>
-            Inside the source's coverage, nothing was mapped in this
-            acquisition.
-          </dd>
-          <dt>
-            <StatusBadge status="no_coverage" />
-          </dt>
-          <dd>Outside the source's coverage.</dd>
-          <dt>
-            <StatusBadge status="not_assessed" />
-          </dt>
-          <dd>The layer is not available here.</dd>
-        </dl>
-        <p className="text-[12.5px] leading-[18px] text-ink-2">
-          None of these means the area is safe.
-        </p>
+        <StatusGuide />
       </section>
+    </>
+  );
+}
+
+/** What each status means, and that none of them means safe. Also on the Flood page (#146). */
+export function StatusGuide() {
+  return (
+    <>
+      <dl className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-2.5 text-[12.5px] leading-[18px] text-ink-2">
+        <dt>
+          <StatusBadge status="observed" />
+        </dt>
+        <dd>The source mapped or measured something here.</dd>
+        <dt>
+          <StatusBadge status="not_observed" />
+        </dt>
+        <dd>
+          Inside the source's coverage, nothing was mapped in this
+          acquisition.
+        </dd>
+        <dt>
+          <StatusBadge status="no_coverage" />
+        </dt>
+        <dd>Outside the source's coverage.</dd>
+        <dt>
+          <StatusBadge status="not_assessed" />
+        </dt>
+        <dd>The layer is not available here.</dd>
+      </dl>
+      <p className="text-[12.5px] leading-[18px] text-ink-2">
+        None of these means the area is safe.
+      </p>
     </>
   );
 }

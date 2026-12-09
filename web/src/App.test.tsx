@@ -1142,3 +1142,113 @@ describe("address search (#70)", () => {
     expect(await screen.findByText(AREA_NOTE)).toBeInTheDocument();
   });
 });
+
+describe("pages (#146)", () => {
+  const summaryBody = {
+    dataset_id: "fixture",
+    dataset_version: "fixture-0",
+    sample: true,
+    layers: [
+      {
+        layer_id: "sample_flood_history_v0",
+        title: layersBody.layers[0].title,
+        hazard_type: "flood_history",
+        observation_date: "2000-01-01",
+        source_name: layersBody.layers[0].source_name,
+        method_version: "fixture-0",
+        dataset_version: "fixture-0",
+        sample: true,
+        zones: 2,
+        observed_zones: 2,
+        not_observed_zones: 0,
+        observed_area_ha: 12.3,
+        coverage_area_ha: 45.6,
+        area_crs: "EPSG:32635",
+        classes: [],
+        measurement: null,
+      },
+    ],
+  };
+
+  function serve(summary: () => Response = () => json(summaryBody)) {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/layers")) return json(layersBody);
+      if (url.endsWith("/api/v1/summary")) return summary();
+      return json({}, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/api/v1/summary")).length;
+  }
+
+  it("opens the page a link names, over the map, with the figures from GET /api/v1/summary", async () => {
+    const summaryCalls = serve();
+    window.history.replaceState(null, "", "/#page=flood");
+    render(<App />);
+    const page = await screen.findByRole("main", { name: "Flood" });
+    expect(await within(page).findByLabelText(`${layersBody.layers[0].title}: 12.3 ha`)).toBeInTheDocument();
+    expect(within(page).getByRole("status")).toHaveTextContent("SAMPLE DATA");
+    // The map stays loaded underneath, hidden from the keyboard and screen readers.
+    const map = document.querySelector(".sheet-area")!;
+    expect(map).toHaveAttribute("inert");
+    expect(map).toHaveClass("invisible");
+    expect(summaryCalls()).toBe(1);
+    expect(window.location.hash).toBe("#page=flood");
+  });
+
+  it("moves between pages from the menu, asks for the figures once and comes back to the map", async () => {
+    const summaryCalls = serve();
+    render(<App />);
+    await screen.findByRole("checkbox", { name: layersBody.layers[0].title });
+    // The map alone needs no figures.
+    expect(summaryCalls()).toBe(0);
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Overview" }));
+    expect(await screen.findByRole("main", { name: "Overview" })).toBeInTheDocument();
+    expect(window.location.hash).toBe("#page=overview");
+    fireEvent.click(within(nav).getByRole("button", { name: "Ground stability" }));
+    expect(await screen.findByText("No ground stability layer is served, so it is not assessed.")).toBeInTheDocument();
+    expect(summaryCalls()).toBe(1);
+    fireEvent.click(within(nav).getByRole("button", { name: "Map" }));
+    expect(screen.queryByRole("main", { name: "Ground stability" })).not.toBeInTheDocument();
+    expect(document.querySelector(".sheet-area")).not.toHaveAttribute("inert");
+    expect(within(nav).getByRole("button", { name: "Map" })).toHaveAttribute("aria-current", "page");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("keeps the map working when the summary fails, and tries again on request", async () => {
+    let fail = true;
+    const summaryCalls = serve(() =>
+      fail
+        ? json({ error: { code: "SUMMARY_UNAVAILABLE", message: "The summary of the dataset is not available." } }, 503)
+        : json(summaryBody),
+    );
+    window.history.replaceState(null, "", "/#page=overview");
+    render(<App />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The summary of the dataset is not available.");
+    fail = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("2 mapped areas · 12.3 ha")).toBeInTheDocument();
+    expect(summaryCalls()).toBe(2);
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Map" }));
+    expect(screen.getByRole("checkbox", { name: layersBody.layers[0].title })).toBeInTheDocument();
+  });
+
+  it("goes back to the map for Check a place, a recent place and the guide", async () => {
+    serve();
+    window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify([{ lng: 27.8, lat: 45.6 }]));
+    window.history.replaceState(null, "", "/#page=sources");
+    render(<App />);
+    await screen.findByRole("main", { name: "Sources and method" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Check a place" })[0]);
+    expect(screen.queryByRole("main", { name: "Sources and method" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Flood" }));
+    await screen.findByRole("main", { name: "Flood" });
+    const recent = screen.getAllByRole("region", { name: "Recent places" })[0];
+    fireEvent.click(within(recent).getByRole("button", { name: "45.6000° N, 27.8000° E" }));
+    expect(screen.queryByRole("main", { name: "Flood" })).not.toBeInTheDocument();
+    expect(window.location.hash).toBe("#at=27.8,45.6");
+  });
+});

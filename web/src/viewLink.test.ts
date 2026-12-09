@@ -75,3 +75,21 @@ describe('compare in the view link', () => {
     expect(parseViewHash('#compare=a,b,c').compare).toBeUndefined()
   })
 })
+
+describe('pages in the view link (#146)', () => {
+  it('names the page first, and keeps the place and layers behind it', () => {
+    const view = { at: { lng: 27.8, lat: 45.6 }, zone: null, layers: ['flood'], page: 'ground' as const }
+    const hash = formatViewHash(view)
+    expect(hash).toBe('#page=ground&at=27.8,45.6&layers=flood')
+    expect(parseViewHash(hash)).toEqual(view)
+  })
+
+  it('opens the map for the map itself and for a page it does not know', () => {
+    expect(formatViewHash({ at: null, zone: null, layers: null })).toBe('')
+    expect(parseViewHash('#page=map').page).toBeUndefined()
+    expect(parseViewHash('#page=admin').page).toBeUndefined()
+    expect(parseViewHash('#page=').page).toBeUndefined()
+    for (const page of ['overview', 'flood', 'ground', 'vegetation', 'sources'])
+      expect(parseViewHash(`#page=${page}`).page).toBe(page)
+  })
+})

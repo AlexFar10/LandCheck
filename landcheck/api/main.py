@@ -34,9 +34,11 @@ from landcheck.api.models import (
     LayersResponse,
     RasterSource,
     RasterSourceClass,
+    SummaryResponse,
     TileSource,
 )
 from landcheck.api.raster_render import RasterRenderer, RenderError
+from landcheck.api.summary import SummaryError, build_summary
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
 
 if TYPE_CHECKING:
@@ -204,6 +206,15 @@ def create_app(
         if dataset.manifest.sample:
             log.warning("Serving SAMPLE fixture data from %s. Not real results.", dataset_dir)
 
+    # The figures behind the Overview and section pages (PRD 12.14), counted once. A dataset that
+    # cannot be summarised still serves the map; only the summary route reports the problem.
+    summary: SummaryResponse | None = None
+    if dataset is not None:
+        try:
+            summary = build_summary(dataset)
+        except SummaryError:
+            log.exception("Summary unavailable for %s", dataset_dir)
+
     tiles = TileCache()
     rasters = RasterRenderer(dataset_dir, dataset) if dataset is not None else None
     commit = git_commit()
@@ -295,6 +306,13 @@ def create_app(
                 for layer in data.layers.values()
             ]
         )
+
+    @app.get("/api/v1/summary", dependencies=signed_in)
+    def summary_route() -> SummaryResponse:
+        require_dataset()
+        if summary is None:
+            raise ApiError(503, "SUMMARY_UNAVAILABLE", "The summary of the dataset is not available.")
+        return summary
 
     @app.get("/api/v1/zones", dependencies=signed_in)
     def zones(

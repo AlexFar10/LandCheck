@@ -3,6 +3,7 @@ import type {
   GeocodeResult,
   Health,
   LayersResponse,
+  SummaryResponse,
   ZoneDetail,
   ZonesResponse,
 } from './types'
@@ -77,6 +78,8 @@ async function getJson<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export const getHealth = () => getJson<Health>('/health')
 export const getLayers = () => getJson<LayersResponse>('/api/v1/layers')
+/** Figures for the Overview and section pages (PRD 12.14). */
+export const getSummary = () => getJson<SummaryResponse>('/api/v1/summary')
 export type BBox = [west: number, south: number, east: number, north: number]
 
 export const getZones = (bbox: BBox, layerId?: string, signal?: AbortSignal) => {

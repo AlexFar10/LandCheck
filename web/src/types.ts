@@ -133,3 +133,54 @@ export interface GeocodeResult {
   /** Whether the point is inside the coverage of at least one layer. */
   in_pilot: boolean
 }
+
+/** GET /api/v1/summary (PRD 12.14, #146): figures counted from the served dataset. */
+export interface SummaryClass {
+  label: string
+  zones: number
+  /** Of the layer's zones, 0 to 1. */
+  share: number
+}
+
+export interface HistogramBin {
+  lower: number
+  /** The last bin includes its upper edge. */
+  upper: number
+  zones: number
+}
+
+export interface MeasurementSummary {
+  unit: string
+  zones: number
+  median: number
+  min: number
+  max: number
+  histogram: HistogramBin[]
+}
+
+export interface LayerSummary {
+  layer_id: string
+  title: string
+  hazard_type: string
+  observation_date: string
+  source_name: string
+  method_version: string
+  dataset_version: string
+  sample: boolean
+  zones: number
+  observed_zones: number
+  not_observed_zones: number
+  /** Hectares, measured in area_crs. */
+  observed_area_ha: number
+  coverage_area_ha: number
+  area_crs: string
+  classes: SummaryClass[]
+  measurement: MeasurementSummary | null
+}
+
+export interface SummaryResponse {
+  dataset_id: string
+  dataset_version: string
+  sample: boolean
+  layers: LayerSummary[]
+}

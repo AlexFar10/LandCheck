@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import {
   COVERAGE_COLOR,
   COVERAGE_DASH,
@@ -30,11 +31,14 @@ export function AreaSwatch({
   hatch?: boolean
 }) {
   const outlined = !faint && !grid
+  // One id per swatch: the sidebar legend and the printed report both draw it, and a pattern
+  // inside a display:none subtree is not painted, so a shared id leaves the report's swatch empty.
+  const patternId = `swatch-hatch-${useId().replace(/:/g, '')}`
   return (
     <svg className="swatch shrink-0" width="28" height="16" aria-hidden="true">
       {hatch && (
         <defs>
-          <pattern id="swatch-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <pattern id={patternId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="6" stroke={color} strokeWidth="2" />
           </pattern>
         </defs>
@@ -44,7 +48,7 @@ export function AreaSwatch({
         y="1"
         width="26"
         height="14"
-        fill={hatch ? 'url(#swatch-hatch)' : color}
+        fill={hatch ? `url(#${patternId})` : color}
         fillOpacity={hatch ? HATCH_OPACITY : faint ? NOT_OBSERVED_OPACITY : grid ? GRID_FILL_OPACITY : FILL_OPACITY}
         stroke={outlined ? color : 'none'}
         strokeWidth={OUTLINE_WIDTH}

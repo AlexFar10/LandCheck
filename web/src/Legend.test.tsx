@@ -210,9 +210,36 @@ describe('legend swatch of a modelled hazard zone', () => {
     }
     const { container, rerender } = render(<LayerLegend layer={zone} dash={null} />)
     expect(container.querySelector('pattern')).not.toBeNull()
-    expect(container.querySelector('rect')?.getAttribute('fill')).toBe('url(#swatch-hatch)')
+    const id = container.querySelector('pattern')?.id
+    expect(container.querySelector('rect')?.getAttribute('fill')).toBe(`url(#${id})`)
     expect(container.querySelector('rect')?.getAttribute('stroke')).toBe('#1d4ed8') // outlined
     rerender(<LayerLegend layer={delineation} dash={null} />)
     expect(container.querySelector('pattern')).toBeNull()
   })
+})
+
+it('gives each hatched swatch its own pattern id, so the printed report does not use the sidebar\'s', () => {
+  // A shared id resolves to the first pattern in the document, which is in the sidebar and is not
+  // painted in print (review of #143).
+  const zone: Layer = {
+    ...base,
+    id: 'anar',
+    title: 'ANAR',
+    default_visible: false,
+    hazard_type: 'flood_hazard_zone',
+    method_version: 'anar-ingest-0.1',
+  }
+  const { container } = render(
+    <>
+      <LayerLegend layer={zone} dash={null} />
+      <LayerLegend layer={zone} dash={null} />
+    </>,
+  )
+  const ids = [...container.querySelectorAll('pattern')].map((p) => p.id)
+  expect(ids).toHaveLength(2)
+  expect(ids[0]).not.toBe('')
+  expect(new Set(ids).size).toBe(2)
+  for (const rect of container.querySelectorAll('rect')) {
+    expect(ids).toContain(rect.getAttribute('fill')?.replace(/^url\(#|\)$/g, ''))
+  }
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { InfoIcon, LogOutIcon, MousePointerClickIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -22,6 +22,11 @@ import { EvidencePanel, type Around } from './EvidencePanel'
 import { CopyLink } from './CopyLink'
 import { ExportPdf } from './ExportPdf'
 import { MapView } from './MapView'
+import type { Camera } from './camera'
+import { CompareMap } from './CompareMap'
+import { defaultPair, validPair, type ComparePair } from './compare'
+import { SHEET_ROWS, type Sheet } from './sheet'
+import { SheetHandle } from './SheetHandle'
 import { Methodology } from './Methodology'
 import { SearchBox } from './SearchBox'
 import type { FoundPlace } from './SearchBox'
@@ -163,8 +168,22 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   )
   // For a selected zone: the other layers at the place clicked inside it.
   const [around, setAround] = useState<Around | null>(linked.zone ? { status: 'loading' } : null)
-  // Below 900 px the evidence and the layers share the space under the map.
+  // Below 900 px the evidence and the layers share a sheet over the bottom of the map.
   const [narrowTab, setNarrowTab] = useState<'evidence' | 'layers'>('evidence')
+  const [sheet, setSheet] = useState<Sheet>('half')
+  // Two layers side by side, or null for the normal map.
+  const [compare, setCompare] = useState<ComparePair | null>(null)
+  // The layers on the map: the two compared ones during a comparison, else the sidebar's. The
+  // evidence panel and the PDF follow the map, so they never describe other layers (#136 review).
+  const onMap: Record<string, boolean> = compare
+    ? { [compare.left]: true, [compare.right]: true }
+    : visible
+  // Where the map last stopped, so the compare view and the normal map open on the same view.
+  const camera = useRef<Camera | null>(null)
+  const keepCamera = useCallback((next: Camera) => {
+    camera.current = next
+  }, [])
+  const lastCamera = useCallback(() => camera.current, [])
   // The layer last switched on from the evidence panel, so the list can point at it. `n` makes
   // a second click on the same layer point again.
   const [highlight, setHighlight] = useState<{ id: string; n: number } | null>(null)
@@ -187,6 +206,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             response.layers.map((layer) => [layer.id, on ? on.includes(layer.id) : layer.default_visible]),
           ),
         )
+        // A link can open a comparison. A pair the API no longer serves opens the normal map.
+        setCompare(validPair(linked.compare, response.layers))
       })
       .catch((err: unknown) => {
         if (cancelled || onAuthError(err)) return
@@ -253,12 +274,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       at: place && selection ? place : null,
       zone: selection?.kind === 'zone' ? { id: selection.id, layerId: selection.layerId } : null,
       layers: isDefault ? null : on,
+      ...(compare ? { compare: [compare.left, compare.right] as [string, string] } : {}),
     })
     if (hash === window.location.hash) return
     const url = new URL(window.location.href)
     url.hash = hash
     window.history.replaceState(window.history.state, '', url)
-  }, [layers, visible, place, selection])
+  }, [layers, visible, place, selection, compare])
 
   // "/" jumps to the address search, unless the user is typing somewhere.
   useEffect(() => {
@@ -301,7 +323,10 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     if (next?.kind !== 'zone' || !nextPlace) setAround(null)
     else if (!samePlace) setAround({ status: 'loading' })
     setPlace(nextPlace)
-    if (next !== null) setNarrowTab('evidence')
+    if (next !== null) {
+      setNarrowTab('evidence')
+      setSheet((prev) => (prev === 'peek' ? 'half' : prev))
+    }
     if (sameSelection(next, selection)) return
     setSelection(next)
     if (next !== null) setEvidence({ status: 'loading' })
@@ -357,7 +382,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
 
   return (
-    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto] max-[900px]:h-auto">
+    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
       <header className="relative z-20 grid h-14 grid-cols-[320px_minmax(0,1fr)_minmax(360px,auto)] items-center border-b bg-background max-[900px]:flex max-[900px]:h-auto max-[900px]:flex-wrap max-[900px]:justify-between max-[900px]:gap-2 max-[900px]:py-2">
         <div className="flex min-w-0 items-center gap-2.5 px-4">
           <LogoMark />
@@ -393,30 +418,44 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </div>
       </header>
 
-      <div className="grid min-h-0 grid-cols-[320px_minmax(0,1fr)_360px] max-[900px]:grid-cols-1">
-        {/* Below 900 px: one switch under the map instead of a long scroll past both panels. */}
+      {/* Below 900 px the map sits above a sheet that holds the switch and one panel. The map
+          runs 16 px under the sheet's rounded top. The sheet's three sizes are the third row's
+          height (sheet.ts), and the map shrinks with it, so its credits stay in view. */}
+      <div
+        className={cn(
+          'sheet-area grid min-h-0 grid-cols-[320px_minmax(0,1fr)_360px] max-[900px]:grid-cols-1',
+          SHEET_ROWS[sheet],
+        )}
+        data-sheet={sheet}
+      >
         <div
           role="group"
           aria-label="Panel"
-          className="order-2 hidden gap-1 border-t bg-background px-4 py-2 max-[900px]:flex"
+          className="sheet-top relative z-10 hidden flex-col rounded-t-2xl border-t bg-background px-4 pt-2 pb-2 shadow-[0_-6px_16px_-8px_rgb(0_0_0/0.25)] max-[900px]:col-start-1 max-[900px]:row-start-2 max-[900px]:flex"
         >
-          {(['evidence', 'layers'] as const).map((tab) => (
-            <Button
-              key={tab}
-              type="button"
-              size="sm"
-              variant={narrowTab === tab ? 'default' : 'outline'}
-              aria-pressed={narrowTab === tab}
-              className="flex-1"
-              onClick={() => setNarrowTab(tab)}
-            >
-              {tab === 'evidence' ? 'Evidence' : 'Layers'}
-            </Button>
-          ))}
+          <SheetHandle sheet={sheet} onSheet={setSheet} />
+          <div className="flex gap-1">
+            {(['evidence', 'layers'] as const).map((tab) => (
+              <Button
+                key={tab}
+                type="button"
+                size="sm"
+                variant={narrowTab === tab ? 'default' : 'outline'}
+                aria-pressed={narrowTab === tab}
+                className="flex-1"
+                onClick={() => {
+                  setNarrowTab(tab)
+                  setSheet((prev) => (prev === 'peek' ? 'half' : prev))
+                }}
+              >
+                {tab === 'evidence' ? 'Evidence' : 'Layers'}
+              </Button>
+            ))}
+          </div>
         </div>
         <div
           className={cn(
-            'min-h-0 border-r max-[900px]:order-3 max-[900px]:border-t max-[900px]:border-r-0',
+            'min-h-0 border-r max-[900px]:z-10 max-[900px]:col-start-1 max-[900px]:row-start-3 max-[900px]:overflow-hidden max-[900px]:border-r-0 max-[900px]:bg-background',
             'panel-enter',
             narrowTab !== 'layers' && 'max-[900px]:hidden',
           )}
@@ -431,28 +470,55 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             unclassified={unclassified}
             onToggle={setLayerVisible}
             highlight={highlight}
+            comparing={compare !== null}
+            onCompare={
+              layers && defaultPair(layers, visible)
+                ? () => setCompare((prev) => (prev ? null : defaultPair(layers, visible)))
+                : undefined
+            }
             picked={pickedYears}
             onPick={(id, layerId) => setPickedYears((prev) => ({ ...prev, [id]: layerId }))}
           />
         </div>
         <main
           aria-label="Map"
-          className="relative min-h-0 min-w-0 overflow-hidden max-[900px]:order-1 max-[900px]:h-[60vh]"
+          className="relative isolate min-h-0 min-w-0 overflow-hidden max-[900px]:col-start-1 max-[900px]:row-start-1 max-[900px]:-mb-4"
         >
-          <MapView
-            layers={layers ?? []}
-            visible={visible}
-            selectedId={selectedId}
-            point={selection?.kind === 'point' ? selection : null}
-            flyTo={flyTo}
-            onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
-            onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
-            onLayerError={markLayerFailed}
-            onLayerLoading={setLayerLoading}
-            loadingTitles={loadingTitles}
-            onUnclassified={setLayerUnclassified}
-          />
-          {selection === null && layers !== null && layers.length > 0 && (
+          {compare && layers ? (
+            <CompareMap
+              layers={layers}
+              pair={compare}
+              onPair={setCompare}
+              onClose={() => setCompare(null)}
+              selectedId={selectedId}
+              point={selection?.kind === 'point' ? selection : null}
+              flyTo={flyTo}
+              startCamera={lastCamera}
+              onCamera={keepCamera}
+              onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
+              onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
+              onLayerError={markLayerFailed}
+              onLayerLoading={setLayerLoading}
+              loadingTitles={loadingTitles}
+            />
+          ) : (
+            <MapView
+              layers={layers ?? []}
+              visible={visible}
+              selectedId={selectedId}
+              point={selection?.kind === 'point' ? selection : null}
+              flyTo={flyTo}
+              startCamera={lastCamera}
+              onCamera={keepCamera}
+              onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
+              onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
+              onLayerError={markLayerFailed}
+              onLayerLoading={setLayerLoading}
+              loadingTitles={loadingTitles}
+              onUnclassified={setLayerUnclassified}
+            />
+          )}
+          {selection === null && compare === null && layers !== null && layers.length > 0 && (
             <p className="map-hint pointer-events-none absolute top-3 left-3 z-10 flex max-w-[calc(100%-5rem)] items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 text-[12.5px] leading-[18px] text-ink-2 shadow-md">
               <MousePointerClickIcon aria-hidden="true" className="size-4 shrink-0" />
               Click any place on the map, or search an address, to see what each source recorded there.
@@ -469,7 +535,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </main>
         <div
           className={cn(
-            'min-h-0 border-l max-[900px]:order-3 max-[900px]:border-t max-[900px]:border-l-0',
+            'min-h-0 border-l max-[900px]:z-10 max-[900px]:col-start-1 max-[900px]:row-start-3 max-[900px]:overflow-hidden max-[900px]:border-l-0 max-[900px]:bg-background',
             'panel-enter',
             narrowTab !== 'evidence' && 'max-[900px]:hidden',
           )}
@@ -477,13 +543,15 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           <EvidencePanel
             evidence={shownEvidence}
             layers={layers ?? []}
-            visible={visible}
+            visible={onMap}
             failed={failed}
             place={selection?.kind === 'point' ? selection : null}
             placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
             onClear={() => select(null)}
             onShowLayer={(id) => {
+              // "Show on map" leaves a comparison, so the layer really is on the map.
+              setCompare(null)
               setLayerVisible(id, true)
               setHighlight((prev) => ({ id, n: (prev?.n ?? 0) + 1 }))
             }}
@@ -494,13 +562,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
               (shownEvidence.status === 'loaded' || shownEvidence.status === 'point') && (
                 <>
                   <CopyLink />
-                  {layers?.some((layer) => visible[layer.id]) && (
+                  {layers?.some((layer) => onMap[layer.id]) && (
                     <ExportPdf
                       place={place}
                       address={selection?.kind === 'point' ? selection.label : null}
                       zone={shownEvidence.status === 'loaded' ? shownEvidence.zone : null}
                       layers={layers}
-                      visible={visible}
+                      visible={onMap}
                       onAuthError={onAuthError}
                     />
                   )}

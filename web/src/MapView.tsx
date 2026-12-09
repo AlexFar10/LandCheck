@@ -24,6 +24,7 @@ import {
   zoneLineOpacity,
 } from "./legendStyle";
 import { FLIGHT, flightDuration } from "./motion";
+import { cameraOf, type Camera } from "./camera";
 import { MapLoading } from "./MapLoading";
 import { ZONES_PREFIX, reportUnclassified } from "./reportUnclassified";
 import { tileUrl } from "./tiles";
@@ -51,7 +52,19 @@ interface Props {
   loadingTitles?: string[];
   /** Whether the loaded tiles of a visible layer hold a zone it draws grey (isUnclassified). */
   onUnclassified?: (layerId: string, present: boolean) => void;
+  /** Where the map starts, asked once when the map is created. Null: the pilot. */
+  startCamera?: () => Camera | null;
+  /** Called after each move, so another map can start where this one stopped. */
+  onCamera?: (camera: Camera) => void;
+  /** The MapLibre map once it exists, and null when it is removed. Used to sync two maps. */
+  onReady?: (instance: MapLibreMap | null) => void;
+  /** false: no attribution control (another map on top shows it). A string: credits added to
+   * the layers' own, for a map that also shows another map's layer. Read once. */
+  attribution?: false | string;
+  /** false: no zoom buttons or scale. Read once. */
+  controls?: boolean;
 }
+
 
 /**
  * Reports each layer whose loading state changed. A layer is loading while it is visible and the
@@ -94,6 +107,11 @@ export function MapView({
   onLayerLoading = () => {},
   loadingTitles = [],
   onUnclassified = () => {},
+  startCamera,
+  onCamera,
+  onReady,
+  attribution = "",
+  controls = true,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
@@ -103,6 +121,13 @@ export function MapView({
   const onLayerErrorRef = useRef(onLayerError);
   const onLayerLoadingRef = useRef(onLayerLoading);
   const onUnclassifiedRef = useRef(onUnclassified);
+  const onCameraRef = useRef(onCamera);
+  const onReadyRef = useRef(onReady);
+  // Read once, when the map is created.
+  const startRef = useRef({ startCamera, attribution, controls });
+  // A map that takes over another map's view starts there. It must not fly again to the place
+  // the other map already flew to. Set when the map is created.
+  const skipFirstFlight = useRef(false);
   // The layers, the visible ones, and what was last reported about them, for the event handlers.
   const layersRef = useRef(layers);
   const visibleRef = useRef(visible);
@@ -116,7 +141,9 @@ export function MapView({
     onLayerErrorRef.current = onLayerError;
     onLayerLoadingRef.current = onLayerLoading;
     onUnclassifiedRef.current = onUnclassified;
-  }, [onSelect, onSelectPoint, onLayerError, onLayerLoading, onUnclassified]);
+    onCameraRef.current = onCamera;
+    onReadyRef.current = onReady;
+  }, [onSelect, onSelectPoint, onLayerError, onLayerLoading, onUnclassified, onCamera, onReady]);
 
   const reportLoading = (instance: MapLibreMap) =>
     reportLayerLoading(
@@ -128,18 +155,32 @@ export function MapView({
 
   useEffect(() => {
     if (!container.current) return;
+    const start = startRef.current;
+    const camera = start.startCamera?.() ?? null;
+    skipFirstFlight.current = camera !== null;
     const instance = new MapLibreMap({
       container: container.current,
       style: BASEMAP_STYLE,
-      center: PILOT_CENTER,
-      zoom: PILOT_ZOOM,
+      center: camera?.center ?? PILOT_CENTER,
+      zoom: camera?.zoom ?? PILOT_ZOOM,
+      bearing: camera?.bearing ?? 0,
+      pitch: camera?.pitch ?? 0,
       // Expanded, so the basemap attribution stays visible.
-      attributionControl: { compact: false },
+      attributionControl:
+        start.attribution === false
+          ? false
+          : {
+              compact: false,
+              ...(start.attribution ? { customAttribution: start.attribution } : {}),
+            },
     });
-    // Top right, clear of the sample label at the top centre.
-    instance.addControl(new NavigationControl(), "top-right");
-    // Under the zoom buttons. At the bottom the attribution line can run under it.
-    instance.addControl(new ScaleControl(), "top-right");
+    if (start.controls) {
+      // Top right, clear of the sample label at the top centre.
+      instance.addControl(new NavigationControl(), "top-right");
+      // Under the zoom buttons. At the bottom the attribution line can run under it.
+      instance.addControl(new ScaleControl(), "top-right");
+    }
+    instance.on("moveend", () => onCameraRef.current?.(cameraOf(instance)));
     // Zone fill layers currently on the map. Only these are clickable.
     const zoneFillIds = () =>
       instance
@@ -220,7 +261,9 @@ export function MapView({
     registerHatch(instance);
     instance.once("load", () => setReady(true));
     map.current = instance;
+    onReadyRef.current?.(instance);
     return () => {
+      onReadyRef.current?.(null);
       instance.remove();
       map.current = null;
     };
@@ -373,7 +416,9 @@ export function MapView({
   // set by the distance (motion.ts). MapLibre jumps there when the user prefers reduced motion.
   useEffect(() => {
     const instance = map.current;
-    if (!instance || !flyTo) return;
+    const skip = skipFirstFlight.current;
+    skipFirstFlight.current = false;
+    if (!instance || !flyTo || skip) return;
     const from = instance.getCenter();
     instance.flyTo({
       center: [flyTo.lng, flyTo.lat],

@@ -224,6 +224,23 @@
     animation: lc-reveal 200ms ease-out;
   }
 }
+/* The phone sheet glides between its sizes, fast at first and settling softly, like a drawer. */
+@media (max-width: 900px) {
+  .sheet-area {
+    transition: grid-template-rows 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  /* Clear of the 16 px of map under the sheet's rounded top. */
+  .sheet-area .maplibregl-ctrl-bottom-right,
+  .sheet-area .maplibregl-ctrl-bottom-left,
+  .sheet-area .compare-credits {
+    bottom: 16px;
+  }
+}
+/* The compare divider's line brightens while it is dragged or focused. */
+.compare-divider:focus-visible > span:first-child,
+.compare-divider:active > span:first-child {
+  width: 4px;
+}
 [data-slot='tooltip-content'][data-state='delayed-open'],
 [data-slot='tooltip-content'][data-state='instant-open'] {
   animation: lc-pop 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -243,5 +260,8 @@
   }
   [data-slot='button']:active:not(:disabled) {
     scale: none;
+  }
+  .sheet-area {
+    transition: none;
   }
 }

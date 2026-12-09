@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDownIcon, CircleDashedIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import { ChevronDownIcon, CircleDashedIcon, Columns2Icon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,10 @@ interface Props {
   onToggle: (layerId: string, show: boolean) => void
   /** The layer last switched on from the evidence panel: its card scrolls into view and flashes. */
   highlight?: { id: string; n: number } | null
+  /** Opens or closes the side-by-side comparison. Absent when no two layers can be compared. */
+  onCompare?: () => void
+  /** Whether the map shows two layers side by side. */
+  comparing?: boolean
   /** The year picked for each series while it is off, so the evidence panel shows the same year.
    * Without these props the panel keeps the picked years itself. */
   picked?: Record<string, string>
@@ -49,6 +53,8 @@ export function LayerPanel({
   unclassified = {},
   onToggle,
   highlight = null,
+  onCompare,
+  comparing = false,
   picked,
   onPick,
 }: Props) {
@@ -66,12 +72,32 @@ export function LayerPanel({
       aria-label="Layers"
       className="flex h-full flex-col gap-3 overflow-y-auto bg-subtle px-3 pt-4 pb-6"
     >
-      <div className="flex items-baseline justify-between gap-2 px-1">
-        <h2 className="text-[15px] leading-5 font-semibold">Layers</h2>
-        {layers && layers.length > 0 && (
-          <span className="text-xs text-muted-foreground">{layers.length}</span>
+      <div className="flex items-center justify-between gap-2 px-1">
+        <h2 className="text-[15px] leading-5 font-semibold">
+          Layers
+          {layers && layers.length > 0 && (
+            <span className="ml-2 text-xs font-normal text-muted-foreground">{layers.length}</span>
+          )}
+        </h2>
+        {onCompare && (
+          <Button
+            type="button"
+            size="sm"
+            variant={comparing ? 'default' : 'outline'}
+            aria-pressed={comparing}
+            onClick={onCompare}
+          >
+            <Columns2Icon aria-hidden="true" />
+            Compare
+          </Button>
         )}
       </div>
+      {comparing && (
+        <p className="px-1 text-[12.5px] leading-[18px] text-ink-2">
+          The map shows two layers side by side. Pick them at the top of the map. The switches
+          below apply again when you close the comparison.
+        </p>
+      )}
 
       {isSample && (
         <Alert variant="sample" role="status" className="text-[13px]">

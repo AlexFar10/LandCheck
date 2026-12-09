@@ -60,3 +60,18 @@ describe('a shared link through Google sign-in', () => {
     expect(takeViewFromSignIn()).toBe('')
   })
 })
+
+describe('compare in the view link', () => {
+  it('keeps the two compared layers, left then right', () => {
+    const hash = formatViewHash({ at: null, zone: null, layers: null, compare: ['cems', 's1'] })
+    expect(hash).toBe('#compare=cems,s1')
+    expect(parseViewHash(hash).compare).toEqual(['cems', 's1'])
+  })
+
+  it('ignores a pair that is not two different layers', () => {
+    expect(parseViewHash('#compare=cems').compare).toBeUndefined()
+    expect(parseViewHash('#compare=cems,cems').compare).toBeUndefined()
+    expect(parseViewHash('#compare=cems,').compare).toBeUndefined()
+    expect(parseViewHash('#compare=a,b,c').compare).toBeUndefined()
+  })
+})

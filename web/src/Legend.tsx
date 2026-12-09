@@ -1,6 +1,6 @@
 import { AreaSwatch, BoundarySwatch } from '@/components/Swatch'
 import { COVERAGE_LEGEND } from './copy'
-import { drawsRaster, isGridLayer, legendItems, rasterNote } from './legendStyle'
+import { drawsRaster, isGridLayer, isHatched, legendItems, rasterNote } from './legendStyle'
 import type { Layer } from './types'
 
 /** Names every colour one layer draws on the map (FR-04). Shown in the layer's card while the
@@ -29,6 +29,7 @@ export function LayerLegend({
               dash={dash}
               faint={item.coverage_status === 'not_observed'}
               grid={isGridLayer(layer)}
+              hatch={isHatched(layer)}
             />
             <span>{item.label}</span>
           </li>

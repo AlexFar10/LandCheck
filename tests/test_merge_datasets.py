@@ -152,6 +152,9 @@ def test_a_broken_input_stops_the_run(ground, tmp_path):
 PILOT_V2 = REPO_ROOT / "datasets" / "pilot-pechea" / "v2"
 PILOT_V3 = REPO_ROOT / "datasets" / "pilot-pechea" / "v3"
 PILOT_V4 = REPO_ROOT / "datasets" / "pilot-pechea" / "v4"
+PILOT_V5 = REPO_ROOT / "datasets" / "pilot-pechea" / "v5"
+ANAR_V1 = REPO_ROOT / "datasets" / "pechea-anar-flood" / "v1"
+ANAR = "flood_anar_hazard_1pct_cycle2"
 S1_2024_V3 = REPO_ROOT / "datasets" / "pechea-s1-flood" / "v3"
 S1_2016_V1 = REPO_ROOT / "datasets" / "pechea-s1-flood-2016" / "v1"
 S1_2016_V2 = REPO_ROOT / "datasets" / "pechea-s1-flood-2016" / "v2"
@@ -182,7 +185,7 @@ def _sha256(path: Path) -> str:
 
 def test_the_dataset_the_container_serves_loads_and_lists_all_layers():
     # The Dockerfile's LANDCHECK_DATASET_DIR is what the demo shows, so it must exist, load and
-    # list every layer on /api/v1/layers. Issue #127: pilot-pechea/v4, 14 layers.
+    # list every layer on /api/v1/layers. Issue #37: pilot-pechea/v5, 15 layers.
     from fastapi.testclient import TestClient
 
     from landcheck.api.config import Settings
@@ -194,13 +197,13 @@ def test_the_dataset_the_container_serves_loads_and_lists_all_layers():
         if line.startswith("ENV LANDCHECK_DATASET_DIR=")
     )
     path = REPO_ROOT / line.split("=", 1)[1].strip().removeprefix("/app/")
-    assert path == PILOT_V4
+    assert path == PILOT_V5
     client = TestClient(create_app(Settings(dataset_dir=path, cors_origins="")))
     response = client.get("/api/v1/layers")
     assert response.status_code == 200
     layers = response.json()["layers"]
-    assert {layer["id"] for layer in layers} == PILOT_V3_LAYERS
-    assert len(layers) == 14
+    assert {layer["id"] for layer in layers} == PILOT_V3_LAYERS | {ANAR}
+    assert len(layers) == 15
     assert not any(layer["sample"] for layer in layers)
 
 
@@ -255,14 +258,14 @@ def test_pilot_v3_has_the_sentinel1_raster_and_legend_of_pechea_s1_flood_v3():
     assert [entry["coverage_status"] for entry in layer["legend"]] == ["observed", "not_observed"]
 
 
-@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4], ids=["v3", "v4"])
+@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4, PILOT_V5], ids=["v3", "v4", "v5"])
 def test_pilot_shows_only_the_delineation_layer_at_start(pilot):
     # The demo script (docs/DEMO_WALKTHROUGH.md) opens on the 15 Sep 2024 delineation only.
     visible = [layer["title"] for layer in _manifest(pilot)["layers"] if layer["default_visible"]]
     assert visible == ["Flood extent, delineation (15 Sep 2024)"]
 
 
-@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4], ids=["v3", "v4"])
+@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4, PILOT_V5], ids=["v3", "v4", "v5"])
 def test_pilot_vegetation_layers_keep_their_own_wording(pilot):
     # Summer vegetation, not land use, not risk (#81, AGENTS.md rule 3).
     for layer in _manifest(pilot)["layers"]:
@@ -276,7 +279,7 @@ def test_pilot_vegetation_layers_keep_their_own_wording(pilot):
         assert "Not a hazard or risk level." in layer["limitations"]
 
 
-@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4], ids=["v3", "v4"])
+@pytest.mark.parametrize("pilot", [PILOT_V3, PILOT_V4, PILOT_V5], ids=["v3", "v4", "v5"])
 def test_pilot_layers_record_the_thresholds_they_were_built_with(pilot):
     # Version note in the #67 review: each layer keeps the config/thresholds.yaml version it was
     # built with. Sentinel-1 2024 "0.2" (#69) and 2016 "0.4" (#86), land use "0.3" (#81), ground
@@ -362,3 +365,41 @@ def test_pilot_v2_ground_layer_records_the_thresholds_it_was_built_with():
     assert ground["provenance"]["thresholds_version"] == "0.4"
     assert ground["feature_count"] == 2289
     assert ground["provenance"]["pid_check"]["mean_velocity_mm_yr"] == -17.4
+
+
+def test_pilot_v5_is_v4_plus_the_anar_flood_hazard_layer():
+    # Issue #37: v5 = pilot-pechea/v4 + pechea-anar-flood/v1. Every v4 layer, its coverage, cells/
+    # and rasters stay as they were, except dataset_version and the copy record.
+    v4 = {layer["layer_id"]: layer for layer in _manifest(PILOT_V4)["layers"]}
+    v5 = {layer["layer_id"]: layer for layer in _manifest(PILOT_V5)["layers"]}
+    assert list(v5) == [*v4, ANAR]  # the new layer goes last on /api/v1/layers
+    for layer_id, old in v4.items():
+        new = v5[layer_id]
+        changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
+        assert changed == {"output_sha256", "provenance"}, layer_id
+        provenance = {k: v for k, v in new["provenance"].items() if k != "copied_from"}
+        assert provenance == {k: v for k, v in old["provenance"].items() if k != "copied_from"}
+        assert new["provenance"]["copied_from"]["dataset_version"] == "v4"
+        assert _features(PILOT_V5, layer_id) == _features(PILOT_V4, layer_id), layer_id
+    for side in ("cells", "rasters"):
+        for path in (PILOT_V4 / side).iterdir():
+            assert (PILOT_V5 / side / path.name).read_bytes() == path.read_bytes()
+    assert (PILOT_V5 / "layers" / f"{ANAR}.geojson").read_bytes().count(b"dataset_version") > 0
+    assert _manifest(PILOT_V5)["dataset_version"] == "v5"
+
+
+def test_pilot_v5_anar_layer_is_the_official_hazard_zone_with_both_credit_lines():
+    layer = next(x for x in _manifest(PILOT_V5)["layers"] if x["layer_id"] == ANAR)
+    source = _manifest(ANAR_V1)["layers"][0]
+    assert layer["provenance"]["copied_from"]["dataset_id"] == "pechea-anar-flood"
+    assert layer["provenance"]["copied_from"]["manifest_sha256"] == _sha256(ANAR_V1 / "manifest.json")
+    assert layer["hazard_type"] == "flood_hazard_zone"
+    assert layer["default_visible"] is False  # the demo still opens on the CEMS delineation
+    assert layer["source_package_sha256"] == source["source_package_sha256"]
+    assert "licențiat sub CC BY 4.0" in layer["attribution"]
+    assert "http://www.rowater.ro/default.aspx" in layer["attribution"]
+    zones = json.loads((PILOT_V5 / "layers" / f"{ANAR}.geojson").read_text(encoding="utf-8"))
+    statuses = {f["properties"]["coverage_status"] for f in zones["features"]}
+    # The geodatabase gives no modelled area, so nothing outside a polygon is "not observed".
+    assert statuses == {"observed"}
+    assert {f["properties"]["measurement"] for f in zones["features"]} == {None}

@@ -15,7 +15,7 @@ says "no data", which never means "safe".
 
 ## What the app shows
 
-The container serves one precomputed dataset, `datasets/pilot-pechea/v4`. A click never starts
+The container serves one precomputed dataset, `datasets/pilot-pechea/v5`. A click never starts
 satellite processing.
 
 | Layer | Source | On at start |
@@ -50,7 +50,7 @@ python3 -m venv --copies .venv && . .venv/bin/activate
 pip install -e ".[dev,ingest,landuse]"   # the API, plus what the full test suite needs (as CI)
 
 # API on http://127.0.0.1:3000, OpenAPI docs at /docs
-LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v4 \
+LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v5 \
   uvicorn landcheck.api.main:app --reload --host 127.0.0.1 --port 3000
 
 # Web app on http://127.0.0.1:5173. It proxies /api and /health to the API.
@@ -101,7 +101,8 @@ Every dataset uses the shared layer format in [docs/LAYER_FORMAT.md](docs/LAYER_
 
 | Folder | Contents |
 |---|---|
-| `datasets/pilot-pechea/v1` to `v4` | v4 is the served dataset. v2 = v1's three CEMS layers, the EGMS ground layer and the Sentinel-1 layer. v3 = v2 with the Sentinel-1 layer from `pechea-s1-flood/v3`, plus the October 2016 and summer vegetation layers. v4 = v3 with the October 2016 layer from `pechea-s1-flood-2016/v2` |
+| `datasets/pilot-pechea/v1` to `v5` | v5 is the served dataset. v2 = v1's three CEMS layers, the EGMS ground layer and the Sentinel-1 layer. v3 = v2 with the Sentinel-1 layer from `pechea-s1-flood/v3`, plus the October 2016 and summer vegetation layers. v4 = v3 with the October 2016 layer from `pechea-s1-flood-2016/v2`. v5 = v4 plus the ANAR 1% flood-hazard layer from `pechea-anar-flood/v1` |
+| `datasets/pechea-anar-flood/v1` | The official ANAR flood-hazard zone, 1% probability, cycle II (CC BY 4.0), built by `landcheck.ingest.anar` from the national ZIP in `data/anar/` |
 | `datasets/pechea-s1-flood/v1`, `v2`, `v3` | Our September 2024 Sentinel-1 flood layer. v2 adds its 10 m raster. v3 masks the raster and has the #76 legend: use v3 |
 | `datasets/pechea-s1-flood-2016/v1`, `v2` | Our October 2016 Sentinel-1 flood layer. v2 adds its 10 m raster and the #76 legend: use v2 |
 | `datasets/pechea-landuse/v1` | Summer vegetation (NDVI) classes, 2018 to 2025 |

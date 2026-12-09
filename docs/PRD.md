@@ -1087,6 +1087,8 @@ gantt
 
 Each story below is sized to become one GitHub issue and one branch. When a story has a pair of contributors, one owns the issue and the partner reviews.
 
+The checkboxes were brought up to date on December 7 from the closed issues, the merged PRs, the repository settings and the deployed app ([#122](https://github.com/AlexFar10/LandCheck/issues/122)). An open box with a note in brackets says what is missing.
+
 ### M0: Foundations (Nov 23)
 
 #### LC-01 Confirm the pilot zone
@@ -1096,23 +1098,23 @@ As the team, we want one confirmed pilot zone so that all work targets the same 
 
 - [x] The November 24 review confirmed the Galați County pilot with Pechea for flood and land use and Galați city for conditional ground movement
 - [x] Decision D-01 is updated in this PRD
-- [ ] The decision is shared with the whole team
+- [x] The decision is shared with the whole team
 
 #### LC-02 Create milestones and issues
 **Owner:** Raul · **Reviewer:** Ceca · **Priority:** P0 · **Depends on:** LC-01
 
 As a contributor, I want prioritized issues so that I know what to work on next.
 
-- [ ] GitHub milestones M0 to M6 exist with due dates
-- [ ] Each must-have story exists as an issue with acceptance criteria, owner and reviewer
-- [ ] Priority labels exist
+- [ ] GitHub milestones M0 to M6 exist with due dates (the milestones are "Skeleton" and M2 to M6, with no separate M0)
+- [x] Each must-have story exists as an issue with acceptance criteria, owner and reviewer
+- [x] Priority labels exist
 
 #### LC-03 Protect `main` and `dev`
 **Owner:** Bianca · **Reviewer:** Ceca · **Priority:** P0
 
 As the team, we want protected branches so that production cannot change without review.
 
-- [ ] Direct pushes to `main` and `dev` are blocked
+- [ ] Direct pushes to `main` and `dev` are blocked (December 7: `main` and `dev` are not protected, and the "Main Protect" ruleset is disabled)
 - [ ] PRs need at least one approval, and self-approval cannot satisfy this
 - [ ] A test PR confirms the rules work
 
@@ -1121,18 +1123,18 @@ As the team, we want protected branches so that production cannot change without
 
 As a reviewer, I want consistent PRs so that I can review them quickly.
 
-- [ ] PR template includes issue reference, tests, UI screenshots and reviewer
-- [ ] Issue templates cover user stories and bugs
-- [ ] Branch naming is documented
+- [x] PR template includes issue reference, tests, UI screenshots and reviewer
+- [ ] Issue templates cover user stories and bugs (only the PR template exists, in `docs/`)
+- [x] Branch naming is documented
 
 #### LC-05 Review agent instructions
 **Owner:** Ceca · **Reviewer:** Bianca · **Priority:** P0
 
 As a contributor using a coding agent, I want one shared instruction file so that agents follow team rules.
 
-- [ ] `AGENTS.md` is reviewed against this PRD
-- [ ] `CLAUDE.md` and `CODEX.md` point to `AGENTS.md`
-- [ ] Setup commands work for a second teammate
+- [x] `AGENTS.md` is reviewed against this PRD
+- [x] `CLAUDE.md` and `CODEX.md` point to `AGENTS.md`
+- [x] Setup commands work for a second teammate
 
 ### M1: Skeleton (Nov 25)
 
@@ -1141,26 +1143,26 @@ As a contributor using a coding agent, I want one shared instruction file so tha
 
 As a frontend developer, I want a running API so that I can integrate early.
 
-- [ ] `GET /health` returns the Section 12.3 shape
-- [ ] `GET /api/v1/layers` returns a labelled fixture
-- [ ] OpenAPI docs load locally
-- [ ] An automated test covers `/health`
+- [x] `GET /health` returns the Section 12.3 shape
+- [x] `GET /api/v1/layers` returns a labelled fixture
+- [x] OpenAPI docs load locally
+- [x] An automated test covers `/health`
 
 #### LC-07 Create the React and MapLibre skeleton
 **Owner:** Ceca · **Reviewer:** Alexandra · **Priority:** P0
 
 As a map developer, I want a running frontend so that I can build the demo.
 
-- [ ] TypeScript React app runs locally
-- [ ] MapLibre displays a basemap centered on the pilot
-- [ ] Basemap attribution is visible
+- [x] TypeScript React app runs locally
+- [x] MapLibre displays a basemap centered on the pilot
+- [x] Basemap attribution is visible
 
 #### LC-08 Document local setup
 **Owner:** Ceca · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-06, LC-07
 
 As a new contributor, I want one startup guide so that I can run the project quickly.
 
-- [ ] [`GETTING_STARTED.md`](GETTING_STARTED.md) covers backend, frontend and tests on Linux or WSL
+- [x] [`GETTING_STARTED.md`](GETTING_STARTED.md) covers backend, frontend and tests on Linux or WSL
 - [ ] A teammate follows it from a clean clone without help
 
 #### LC-09 Repair the deployment path
@@ -1168,19 +1170,19 @@ As a new contributor, I want one startup guide so that I can run the project qui
 
 As the team, we want a working deployment so that the demo does not depend on one laptop.
 
-- [ ] The container builds and serves `/health` locally on port 3000
-- [ ] The previous DNS build failure is diagnosed
-- [ ] Coolify deploys the container and its health check passes
-- [ ] The current site is not replaced until the local container test passes
+- [x] The container builds and serves `/health` locally on port 3000
+- [ ] The previous DNS build failure is diagnosed (the cause was never found: [#6](https://github.com/AlexFar10/LandCheck/issues/6) was closed because the failure no longer happens)
+- [x] Coolify deploys the container and its health check passes
+- [x] The current site is not replaced until the local container test passes
 
 #### LC-10 Set up EOCube and verify team access
 **Owner:** Stefana · **Reviewer:** Alexandru · **Priority:** P0
 
 As the data pair, we want confirmed access so that blockers surface early.
 
-- [ ] One person creates the EOCube project and invites all seven members
-- [ ] The other confirms each member's access
-- [ ] Supported exports, APIs and processing permissions are documented
+- [ ] One person creates the EOCube project and invites all seven members ([#9](https://github.com/AlexFar10/LandCheck/issues/9) was closed as not planned, and nothing records the project or the invitations)
+- [ ] The other confirms each member's access (not recorded)
+- [ ] Supported exports, APIs and processing permissions are documented (supported processing is still open in D-04)
 - [x] Commercial-use terms are checked or recorded as open (D-04)
 
 #### LC-11 Create the Figma wireframe
@@ -1188,44 +1190,44 @@ As the data pair, we want confirmed access so that blockers surface early.
 
 As the team, we want one agreed layout so that implementation does not drift.
 
-- [ ] One desktop layout covers map, layers, legend and evidence panel
-- [ ] All Section 10.3 states are represented
+- [x] One desktop layout covers map, layers, legend and evidence panel
+- [x] All Section 10.3 states are represented
 
 #### LC-12 Build the clickable fixture demo
 **Owner:** Emilia · **Reviewer:** Raul, for Alexandra · **Priority:** P0 · **Depends on:** LC-07
 
 As an analyst, I want to click a zone so that I can see how evidence is presented.
 
-- [ ] One fixture layer can be toggled
-- [ ] Clicking a zone opens the evidence panel
-- [ ] The fixture is visibly marked as sample data
+- [x] One fixture layer can be toggled
+- [x] Clicking a zone opens the evidence panel
+- [x] The fixture is visibly marked as sample data
 
 #### LC-13 Retrieve and pin the pilot source data
 **Owner:** Stefana · **Reviewer:** Alexandru · **Priority:** P0 · **Depends on:** LC-01
 
 As the data pair, we want pinned inputs so that the dataset is reproducible.
 
-- [ ] Source packages are retrieved and match Section 7.3 checksums, or a blocker is documented
-- [ ] CEMS citation text and reuse terms are recorded
-- [ ] Raw files remain outside Git
+- [x] Source packages are retrieved and match Section 7.3 checksums, or a blocker is documented
+- [x] CEMS citation text and reuse terms are recorded
+- [x] Raw files remain outside Git
 
 #### LC-30 Retrieve and pin Sentinel-1 scenes for Pechea
 **Owner:** Alexandru · **Reviewer:** Stefana · **Priority:** P2 (C5) · **Depends on:** LC-01 · **GitHub:** [#11](https://github.com/AlexFar10/LandCheck/issues/11)
 
-- [ ] Pin an event scene and a compatible pre-event scene over AOI03. Record scene IDs, acquisition times, orbit direction, checksums, source and access requirements.
-- [ ] Report a blocker the same day if suitable scenes are unavailable. Keep raw scenes outside Git.
+- [x] Pin an event scene and a compatible pre-event scene over AOI03. Record scene IDs, acquisition times, orbit direction, checksums, source and access requirements.
+- [x] Report a blocker the same day if suitable scenes are unavailable. Keep raw scenes outside Git.
 
 #### LC-29 Activate continuous integration
 **Owner:** Raul · **Reviewer:** Bianca · **Priority:** P0
 
 As the team, we want automatic checks on every PR so that broken code cannot reach the live app.
 
-- [ ] `.github/workflows/ci.yml` runs on a PR into `dev`
+- [x] `.github/workflows/ci.yml` runs on a PR into `dev`
 - [x] Python lint and tests pass on the first real run, or failures are fixed
-- [ ] A PR into `main` from a feature branch is rejected
-- [ ] The frontend job activates when `web/` is added
-- [ ] Lint and test results appear in a Coolify deployment log
-- [ ] A failing test stops the Coolify deployment and leaves the current version live
+- [ ] A PR into `main` from a feature branch is rejected (the "Main only accepts dev" job fails such a PR, but no check is required, so it can still merge)
+- [x] The frontend job activates when `web/` is added
+- [x] Lint and test results appear in a Coolify deployment log
+- [x] A failing test stops the Coolify deployment and leaves the current version live
 
 ### M2: First real layer (Nov 28)
 
@@ -1234,7 +1236,7 @@ As the team, we want automatic checks on every PR so that broken code cannot rea
 
 As a data user, I want correct reflectance so that optical layers are not biased.
 
-- [ ] The offset is read for each requested band
+- [ ] The offset is read for each requested band (December 7: not done. `s2.py` is unchanged; the land-use layers were made on CDSE openEO, `docs/landuse/`, not with `landcheck/core/s2.py`)
 - [ ] Tests use real metadata shapes, including a non-zero band offset with a zero-offset aerosol asset
 - [ ] Items without offset metadata are handled explicitly
 - [ ] SCL class 11 is excluded and tested
@@ -1244,41 +1246,41 @@ As a data user, I want correct reflectance so that optical layers are not biased
 
 As a developer, I want a versioned dataset so that the app serves traceable data.
 
-- [ ] One command creates `datasets/pilot-pechea/v1`
-- [ ] It follows every rule in Section 7.5
-- [ ] A second run produces identical layer checksums
-- [ ] Feature counts match Section 7.2
-- [ ] Geometry repair counts and area changes are recorded
+- [x] One command creates `datasets/pilot-pechea/v1`
+- [x] It follows every rule in Section 7.5
+- [x] A second run produces identical layer checksums
+- [x] Feature counts match Section 7.2
+- [x] Geometry repair counts and area changes are recorded
 
 #### LC-31 Process the Pechea flood extent
 **Owner:** Alexandru · **Reviewer:** Stefana · **Priority:** P2 (C5) · **Depends on:** LC-15, LC-30 · **GitHub:** [#25](https://github.com/AlexFar10/LandCheck/issues/25), [#26](https://github.com/AlexFar10/LandCheck/issues/26)
 
-- [ ] Produce a reproducible Sentinel-1 flood extent with coverage, scene provenance and a versioned method.
-- [ ] Package the team flood layer alongside the CEMS layer in the pilot dataset.
-- [ ] Record overlap and differences in shared coverage as described in Section 18.3.
+- [x] Produce a reproducible Sentinel-1 flood extent with coverage, scene provenance and a versioned method.
+- [x] Package the team flood layer alongside the CEMS layer in the pilot dataset.
+- [x] Record overlap and differences in shared coverage as described in Section 18.3.
 
 #### LC-16 Serve real layers and zones
 **GitHub:** [#29](https://github.com/AlexFar10/LandCheck/issues/29) · **Owner:** Raul · **Reviewer:** Alexandru · **Priority:** P0 · **Depends on:** LC-06, LC-15, LC-32
 
 As the frontend, I want real API data so that the map shows source values.
 
-- [ ] `/api/v1/layers` and both zone endpoints meet Section 12
-- [ ] A bbox outside the pilot returns an empty list with `none` coverage
-- [ ] Unknown IDs and invalid bboxes return the standard error
+- [x] `/api/v1/layers` and both zone endpoints meet Section 12
+- [x] A bbox outside the pilot returns an empty list with `none` coverage
+- [x] Unknown IDs and invalid bboxes return the standard error
 
 #### LC-17 Display the first real layer
 **Owner:** Emilia · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-12, LC-16
 
 As an analyst, I want to see real flood polygons so that I can inspect the event.
 
-- [ ] Polygons render in the correct location
-- [ ] Clicking a polygon shows its real source and date
+- [x] Polygons render in the correct location
+- [x] Clicking a polygon shows its real source and date
 
 #### LC-32 Define the layer format and cell grid
 **GitHub:** [#23](https://github.com/AlexFar10/LandCheck/issues/23) · **Owner:** Ceca · **Reviewer:** Alexandru · **Priority:** P0
 
-- [ ] The grid and stable cell IDs meet Section 7.6, and D-13 is decided
-- [ ] One zone format covers all modules
+- [x] The grid and stable cell IDs meet Section 7.6, and D-13 is decided
+- [x] One zone format covers all modules
 
 ### M3: Real API and states (Dec 2)
 
@@ -1292,15 +1294,15 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 #### LC-34 Export a cell's evidence as PDF
 **GitHub:** [#71](https://github.com/AlexFar10/LandCheck/issues/71) · **Owner:** Ceca · **Reviewer:** Raul · **Priority:** P1 · **Depends on:** LC-20, LC-35, LC-37
 
-- [ ] The print-friendly export includes values, sources, dates, limitations and the disclaimer, which is printed once, at the top
-- [ ] "Data credits" at the end holds each source's citation and the basemap credit. The zone ID, method version and dataset version are not printed: they stay in the app's evidence panel (Ceca, December 6)
-- [ ] Missing values print as "Not available"
-- [ ] Every module is listed. One without layers says "Not assessed". One whose layers are all switched off says "Not included: this module's layers were switched off for this report. This does not mean the area is safe.", without a coverage status ([#117](https://github.com/AlexFar10/LandCheck/issues/117))
-- [ ] The map image shows each visible layer at full resolution, with no 200 m cells or cell outlines: CEMS polygons as published, and a grid layer's raster (LC-37) where it has one, from `GET /api/v1/layers/{id}/raster.png` (12.10). It is rendered at print resolution
-- [ ] A grid layer without a raster is drawn as its cells without outlines, and the PDF says "Shown as 200 m cells" under the map. It is never left out
-- [ ] Under the map, each layer's resolution and source are stated. The evidence section keeps the selected cell's values from the API, so the raster adds no numbers
-- [ ] The export only draws precomputed files and never processes a scene (AGENTS.md rule 8). It may take up to 60 s, the app shows that it is being prepared, and a failure gives no partial PDF
-- [ ] Only the basemap may be missing. If OpenStreetMap fails or takes more than 15 s, the map is drawn without it and the PDF says "Basemap not available. Layers are drawn without it." (Ceca, December 6)
+- [x] The print-friendly export includes values, sources, dates, limitations and the disclaimer, which is printed once, at the top
+- [x] "Data credits" at the end holds each source's citation and the basemap credit. The zone ID, method version and dataset version are not printed: they stay in the app's evidence panel (Ceca, December 6)
+- [x] Missing values print as "Not available"
+- [x] Every module is listed. One without layers says "Not assessed". One whose layers are all switched off says "Not included: this module's layers were switched off for this report. This does not mean the area is safe.", without a coverage status ([#117](https://github.com/AlexFar10/LandCheck/issues/117))
+- [x] The map image shows each visible layer at full resolution, with no 200 m cells or cell outlines: CEMS polygons as published, and a grid layer's raster (LC-37) where it has one, from `GET /api/v1/layers/{id}/raster.png` (12.10). It is rendered at print resolution
+- [x] A grid layer without a raster is drawn as its cells without outlines, and the PDF says "Shown as 200 m cells" under the map. It is never left out
+- [x] Under the map, each layer's resolution and source are stated. The evidence section keeps the selected cell's values from the API, so the raster adds no numbers
+- [x] The export only draws precomputed files and never processes a scene (AGENTS.md rule 8). It may take up to 60 s, the app shows that it is being prepared, and a failure gives no partial PDF
+- [x] Only the basemap may be missing. If OpenStreetMap fails or takes more than 15 s, the map is drawn without it and the PDF says "Basemap not available. Layers are drawn without it." (Ceca, December 6)
 
 The export uses the browser's print function with a print stylesheet, so it needs no PDF library. The analyst chooses "Save as PDF" in the print dialog, and turns off the browser's own headers and footers there for a clean page. The page title during printing, "Land Check evidence <lat>, <lng> <date>", becomes the suggested file name.
 
@@ -1309,34 +1311,34 @@ The export uses the browser's print function with a print stylesheet, so it need
 
 As an analyst, I want the UI to show API values so that the screen matches the evidence.
 
-- [ ] Layers and zones come only from the API
-- [ ] A test or manual check confirms panel values equal API values
+- [x] Layers and zones come only from the API
+- [x] A test or manual check confirms panel values equal API values
 
 #### LC-19 Add layer controls and legend
 **GitHub:** [#34](https://github.com/AlexFar10/LandCheck/issues/34) · **Owner:** Raul (from Bianca, December 2) · **Reviewer:** Emilia · **Priority:** P0 · **Depends on:** LC-18
 
 As an analyst, I want to compare dates so that I do not confuse acquisitions.
 
-- [ ] All pilot layers can be toggled
-- [ ] Each control shows its date and product type
-- [ ] The legend updates with visible layers and does not rely on color alone
-- [ ] The CEMS source is visible on the flood control. If C5 is built, the team map is visually distinct from it
+- [x] All pilot layers can be toggled
+- [x] Each control shows its date and product type
+- [x] The legend updates with visible layers and does not rely on color alone
+- [x] The CEMS source is visible on the flood control. If C5 is built, the team map is visually distinct from it
 
 #### LC-20 Implement all evidence and coverage states
 **GitHub:** [#35](https://github.com/AlexFar10/LandCheck/issues/35) · **Owner:** Raul (from Emilia, December 2) · **Reviewer:** Bianca · **Priority:** P0 · **Depends on:** LC-18
 
 As an analyst, I want clear states so that missing data is never mistaken for safety.
 
-- [ ] All Section 10.3 states work
-- [ ] Clicking inside and outside coverage produces different messages
-- [ ] No state uses the words "safe" or "low risk" as a result
+- [x] All Section 10.3 states work
+- [x] Clicking inside and outside coverage produces different messages
+- [x] No state uses the words "safe" or "low risk" as a result
 
 #### LC-21 Add API contract tests
 **Owner:** Ceca · **Reviewer:** Stefana · **Priority:** P1 · **Depends on:** LC-16
 
 As a developer, I want contract tests so that changes cannot silently break the UI.
 
-- [ ] Tests validate required fields, GeoJSON structure, errors and coverage behavior
+- [x] Tests validate required fields, GeoJSON structure, errors and coverage behavior
 
 ### M4: End-to-end (Dec 5)
 
@@ -1345,8 +1347,8 @@ As a developer, I want contract tests so that changes cannot silently break the 
 
 As an evaluator, I want evidence that displayed data matches the source.
 
-- [ ] Section 18.3 checks pass and results are saved in `docs/`
-- [ ] Mismatches are fixed or documented
+- [x] Section 18.3 checks pass and results are saved in `docs/`
+- [x] Mismatches are fixed or documented
 
 #### LC-23 Test the full demo path
 **Owner:** Raul, for Alexandra · **Reviewer:** Emilia, with Ceca on integration · **Priority:** P0 · **Depends on:** LC-19, LC-20
@@ -1361,10 +1363,10 @@ As the team, we want the core path proven before polish.
 
 As the team, we want to add evidence only when it is reliable.
 
-- [ ] The team approves or rejects C1 to C5 using documented evidence
-- [ ] The December 4 land-use decision records whether the C4 conditions were met
+- [ ] The team approves or rejects C1 to C5 using documented evidence (ANAR has answered on #37: its flood hazard maps are CC BY 4.0 and may be shown with credit. What is left for C2 is the team's decision)
 - [x] C2 is approved for the ANAR cycle II 1% layer on the strength of ANAR's written answer (D-09), with the licence note in C2
-- [ ] Any approved layer has its own issue and meets Section 22
+- [x] The December 4 land-use decision records whether the C4 conditions were met
+- [x] Any approved layer has its own issue and meets Section 22
 
 ### M5: Demo-ready (Dec 8)
 
@@ -1373,9 +1375,9 @@ As the team, we want to add evidence only when it is reliable.
 
 As an analyst, I want to understand the source and limits of the data.
 
-- [ ] Confirmed attribution appears in the product
-- [ ] Methodology covers source, dates, processing and limitations
-- [ ] Copy follows Section 8
+- [x] Confirmed attribution appears in the product
+- [x] Methodology covers source, dates, processing and limitations
+- [x] Copy follows Section 8
 
 #### LC-26 Prepare the demo walkthrough
 **Owner:** Raul · **Reviewer:** Ceca · **Priority:** P0 · **Depends on:** LC-23
@@ -1390,38 +1392,38 @@ As a presenter, I want a rehearsed script so that the demo fits its time slot.
 
 As an analyst, I want a clear, consistent interface so that I can read the evidence quickly.
 
-- [ ] `web/` uses Tailwind CSS and shadcn/ui components, with the Section 10.5 colours as CSS variables
-- [ ] Every state in Section 10.3 and every wording rule in Section 8 still holds, and the existing frontend tests pass
-- [ ] Fonts ship with the app, and the app makes no extra runtime requests
-- [ ] Keyboard use, visible focus and WCAG AA contrast are checked on the main screens
-- [ ] Screenshots of the main states are in the pull request
-- [ ] Merged before the December 8 promotion pause, or the current UI stays for the demo
+- [x] `web/` uses Tailwind CSS and shadcn/ui components, with the Section 10.5 colours as CSS variables
+- [x] Every state in Section 10.3 and every wording rule in Section 8 still holds, and the existing frontend tests pass
+- [x] Fonts ship with the app, and the app makes no extra runtime requests
+- [x] Keyboard use, visible focus and WCAG AA contrast are checked on the main screens
+- [x] Screenshots of the main states are in the pull request
+- [x] Merged before the December 8 promotion pause, or the current UI stays for the demo
 
 #### LC-36 Sign-in with accounts
 **Owner:** Raul · **Reviewer:** Bianca · **Priority:** P1 · **Depends on:** D-16
 
 As an agency, we want only our analysts to open the app, with their own accounts.
 
-- [ ] Section 12.8 is built behind `LANDCHECK_AUTH`, which is `off` by default
-- [ ] An invited person creates an account with a password and signs in. A wrong invite code, a reused one and a wrong password are refused, and sign-out ends the session
-- [ ] Passwords are stored only as salted bcrypt hashes
-- [ ] A new Google account needs an invite code, and a known one signs in directly
-- [ ] Without a session, `/api/v1` returns 401 and the app shows the sign-in screen, while `/health` stays public
-- [ ] Tests mock Google, so CI needs no network or real credentials
-- [ ] `.env.example` lists the new variables with safe example values
-- [ ] The Coolify app has a volume at `/data` and the sign-in variables, set outside the repository
-- [ ] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository
+- [x] Section 12.8 is built behind `LANDCHECK_AUTH`, which is `off` by default
+- [x] An invited person creates an account with a password and signs in. A wrong invite code, a reused one and a wrong password are refused, and sign-out ends the session
+- [x] Passwords are stored only as salted bcrypt hashes
+- [x] A new Google account needs an invite code, and a known one signs in directly
+- [x] Without a session, `/api/v1` returns 401 and the app shows the sign-in screen, while `/health` stays public
+- [x] Tests mock Google, so CI needs no network or real credentials
+- [x] `.env.example` lists the new variables with safe example values
+- [x] The Coolify app has a volume at `/data` and the sign-in variables, set outside the repository
+- [ ] If Google is used, its OAuth client's redirect URI and consent screen are set up for the deployed domain, outside the repository (not applicable while Google sign-in is off on the deployed app, December 7)
 
 #### LC-37 Store full-resolution rasters for the PDF map
 **GitHub:** [#89](https://github.com/AlexFar10/LandCheck/issues/89) · **Owner:** Raul · **Reviewer:** Ceca · **Priority:** P1 · **Depends on:** LC-32
 
 As the PDF export (LC-34), I need the full-resolution data of a grid layer, so the exported map shows the source pixels instead of 200 m cells.
 
-- [ ] `docs/LAYER_FORMAT.md` Section 9 defines `rasters/<layer_id>.tif`: one uint8 band, a class code per pixel, the grid's CRS, the source's resolution, and its SHA-256 in the manifest
-- [ ] Each pixel class names a legend entry, so the PDF takes its colour from the legend and computes nothing
-- [ ] `write_dataset` checks the header and pixels. `load_dataset` checks the file set, the checksum and the metadata
-- [ ] Zone queries keep serving cells, so the evidence never quotes a pixel. The API draws the raster for the PDF map as an image over a bbox (12.10, #96)
-- [ ] Producing the rasters is part of the layers' own work: land use in #88, the Sentinel-1 flood map in #86
+- [x] `docs/LAYER_FORMAT.md` Section 9 defines `rasters/<layer_id>.tif`: one uint8 band, a class code per pixel, the grid's CRS, the source's resolution, and its SHA-256 in the manifest
+- [x] Each pixel class names a legend entry, so the PDF takes its colour from the legend and computes nothing
+- [x] `write_dataset` checks the header and pixels. `load_dataset` checks the file set, the checksum and the metadata
+- [x] Zone queries keep serving cells, so the evidence never quotes a pixel. The API draws the raster for the PDF map as an image over a bbox (12.10, #96)
+- [ ] Producing the rasters is part of the layers' own work: land use in #88, the Sentinel-1 flood map in #86 (done for the Sentinel-1 flood layer; the land-use layers have no raster yet)
 
 ### M6: Release freeze (Dec 10)
 

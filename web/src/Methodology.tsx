@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { BookOpenIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,20 +18,23 @@ const HEADING = 'text-[11.5px] font-semibold tracking-wider text-muted-foregroun
 const DETAILS =
   'grid grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[12.5px] leading-[18px] [&>dt]:text-muted-foreground [&>dd]:min-w-0 [&>dd]:break-words'
 
-/** Button and dialog that explain where the data comes from and what it cannot show (FR-22).
- * Sources, dates, methods, limitations and citations come from the API. */
-export function Methodology({ layers }: { layers: Layer[] }) {
-  // Opened by a plain button, so a second click keeps it open instead of toggling it.
-  const [open, setOpen] = useState(false)
+/** The dialog that explains where the data comes from and what it cannot show (FR-22). Sources,
+ * dates, methods, limitations and citations come from the API. "Sources and method" in the menu
+ * opens it (#145). */
+export function MethodologyDialog({
+  layers,
+  open,
+  onOpenChange,
+}: {
+  layers: Layer[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const hasCems = layers.some(isCemsReference)
 
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
-        <BookOpenIcon aria-hidden="true" />
-        Sources
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <div className="flex flex-col gap-1 border-b px-5 py-4">
             <DialogTitle>Sources and method</DialogTitle>

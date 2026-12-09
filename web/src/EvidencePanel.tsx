@@ -29,6 +29,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/ui/kbd";
+import { cn } from "@/lib/utils";
 import { Disclosure } from "@/components/Disclosure";
 import { ExternalLink } from "@/components/ExternalLink";
 import { SourceTag } from "@/components/SourceTag";
@@ -62,7 +63,7 @@ interface Props {
   place?: { lng: number; lat: number } | null;
   onRetry: () => void;
   onClear?: () => void;
-  /** More header buttons, such as the PDF export. */
+  /** Copy link and the PDF export, at the bottom of the panel (#145). */
   actions?: ReactNode;
   /** Switches a layer on, from its row in "At this place". */
   onShowLayer?: (layerId: string) => void;
@@ -112,12 +113,11 @@ export function EvidencePanel({
       aria-labelledby="evidence-heading"
       className="flex h-full min-h-0 flex-col bg-background"
     >
-      <header data-tour="evidence-actions" className="flex h-[52px] flex-none items-center justify-between gap-2 border-b pr-3 pl-4">
+      <header className="flex h-[52px] flex-none items-center justify-between gap-2 border-b pr-3 pl-4">
         <h2 id="evidence-heading" className="text-[15px] font-semibold">
           Evidence
         </h2>
         <div className="flex items-center gap-1">
-          {actions}
           {evidence.status !== "idle" && onClear && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -202,6 +202,18 @@ export function EvidencePanel({
               )}
             </div>
           </div>
+        )}
+      </div>
+      {/* Mockup A's two buttons. Always there, so the guide's "Share a place" step has a place
+          to point at before anything is selected. */}
+      <div
+        data-tour="evidence-actions"
+        className="flex flex-none gap-2 border-t p-4 max-[900px]:py-2.5 [&>*]:flex-1"
+      >
+        {actions || (
+          <p className="text-[12.5px] leading-[18px] text-muted-foreground">
+            Select a place to copy its link or export a PDF.
+          </p>
         )}
       </div>
     </aside>
@@ -338,7 +350,12 @@ export function ZoneEvidence({
           result.
         </Alert>
       )}
-      <div className="keep-with-next flex flex-col gap-2.5">
+      <div
+        className={cn(
+          "keep-with-next flex flex-col gap-2.5",
+          !printed && statusCard(p.coverage_status),
+        )}
+      >
         <p className={EYEBROW}>{module}</p>
         <h3 className="text-[15px] leading-5 font-semibold">
           {layer?.title ?? module}
@@ -799,6 +816,14 @@ function OtherLayersHere({
   );
 }
 
+/** Mockup A's cards (#145): an observed answer is a filled card, a not observed one is outlined,
+ * and no data or not assessed is dashed. The badge still says the status in words. */
+function statusCard(status: CoverageStatus): string {
+  if (status === "observed") return "rounded-xl border border-transparent bg-muted p-4";
+  if (status === "not_observed") return "rounded-xl border bg-background p-4";
+  return "rounded-xl border border-dashed border-input bg-background p-4";
+}
+
 /** A module that has no layer. */
 export function ModuleNotAssessed({ title }: { title: string }) {
   return (
@@ -831,7 +856,7 @@ function ModuleCard({
   return (
     <section
       aria-label={title}
-      className="flex flex-col gap-2 rounded-lg border border-dashed border-input p-3"
+      className="flex flex-col gap-2 rounded-xl border border-dashed border-input p-4"
     >
       <div className="flex items-center justify-between gap-2">
         <h3 className={EYEBROW}>{title}</h3>
@@ -853,7 +878,7 @@ function LayerStatus({
   return (
     <section
       aria-label={layer.title}
-      className="flex flex-col gap-2 rounded-lg border bg-background p-3"
+      className={cn("flex flex-col gap-2", statusCard(status))}
     >
       <h4 className="text-[13px] leading-[18px] font-medium">{layer.title}</h4>
       <div className="flex flex-wrap gap-1.5">

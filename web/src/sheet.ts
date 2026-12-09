@@ -17,10 +17,11 @@ export function tapSheet(sheet: Sheet): Sheet {
 /** How far a drag on the handle must go, in pixels, to change the size. */
 export const DRAG_STEP_PX = 40
 
-/** The rows of the area under the header below 900 px: the map behind everything, then the
- * sheet's switch, then its panel. The same three tracks in every size, so the change animates. */
+/** The rows of the area under the top bar below 900 px: the map behind everything, then the
+ * sheet's switch, then its panel, then the disclaimer, which stays in view in every size (FR-21).
+ * The same four tracks in every size, so the change animates. */
 export const SHEET_ROWS: Record<Sheet, string> = {
-  peek: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_0%]',
-  half: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_42%]',
-  full: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-7rem)]',
+  peek: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_0%_auto]',
+  half: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_42%_auto]',
+  full: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-10rem)_auto]',
 }

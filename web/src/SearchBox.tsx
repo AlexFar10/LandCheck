@@ -151,14 +151,13 @@ export function SearchBox({ onFound, onMiss = () => {}, hasData }: Props) {
   // the search. Warnings stay until the next search (#112).
   const pinned = text !== null && state.status !== 'found'
   return (
-    // The header is 56 px high, so the message and the privacy note open in a box under the
-    // input, over the map, while the search has focus or has a warning. The box stops 48 px
-    // short of the right edge, so it never covers the map's zoom buttons (#112).
+    // The search is a card over the top left of the map (#145). The message and the privacy
+    // note open in a box under it while the search has focus or has a warning (#112).
     <form className="group relative" role="search" aria-label="Address search" onSubmit={submit}>
       <label htmlFor="address-search" className="sr-only">
         Search an address
       </label>
-      <div className="flex gap-1.5">
+      <div className="flex h-11 items-center gap-1 rounded-xl border bg-background pr-1 pl-2 shadow-md focus-within:ring-2 focus-within:ring-ring">
         <div className="relative flex min-w-0 flex-1">
         <input
           id="address-search"
@@ -166,30 +165,37 @@ export function SearchBox({ onFound, onMiss = () => {}, hasData }: Props) {
           type="search"
           value={query}
           maxLength={MAX_PASTE}
-          placeholder="Search an address or paste a Google Maps link"
+          placeholder="Address, Google Maps link or coordinates"
           autoComplete="off"
           onChange={(event) => setQuery(event.target.value)}
-          className="peer h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 pr-8 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="peer h-9 min-w-0 flex-1 bg-transparent px-1.5 pr-8 text-[13px] outline-none max-[900px]:pr-1.5"
         />
         {/* The shortcut, while the box is empty and not in use. Not on touch screens. */}
         {query === '' && (
           <Kbd
             aria-hidden="true"
-            className="absolute top-1.5 right-1.5 peer-focus:hidden max-[900px]:hidden"
+            className="absolute top-2 right-1.5 peer-focus:hidden max-[900px]:hidden"
           >
             /
           </Kbd>
         )}
         </div>
-        <Button type="submit" variant="outline" disabled={state.status === 'searching'}>
+        <Button
+          type="submit"
+          size="icon"
+          variant="ghost"
+          aria-label="Search"
+          title="Search"
+          className="size-9"
+          disabled={state.status === 'searching'}
+        >
           <SearchIcon aria-hidden="true" />
-          Search
         </Button>
       </div>
       <div
         data-testid="search-message"
         data-pinned={pinned}
-        className={`absolute top-full right-12 left-0 mt-1.5 flex-col gap-1.5 rounded-md border bg-background p-3 shadow-md group-focus-within:flex ${pinned ? 'flex' : 'hidden'}`}
+        className={`absolute top-full right-0 left-0 z-10 mt-1.5 flex-col gap-1.5 rounded-md border bg-background p-3 shadow-md group-focus-within:flex ${pinned ? 'flex' : 'hidden'}`}
       >
         {/* Announced by screen readers. Not role="status": that role belongs to the API status. */}
         <p

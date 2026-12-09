@@ -4,25 +4,28 @@ How the web app looks and moves, and what a change may and may not do. PRD Secti
 
 ## The main rule: keep the shadcn design
 
-Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwind CSS and Radix UI. The prototype is in [`design/`](design/README.md).
+Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwind CSS and Radix UI. The prototype is in [`design/`](design/README.md). On December 9 the layout changed to Stefana's map overhaul mockups ([#145](https://github.com/AlexFar10/LandCheck/issues/145), D-18): a menu column, the evidence beside the map, and the search and the layers as cards over the map. The type, colours, badges and components below did not change.
 
-- **Keep the shadcn components and their style.** Use the components in `web/src/components/ui/` (Button, Badge, Checkbox, Collapsible, Dialog, Alert, Separator, Input, Label, Tabs). Do not replace them with hand-made elements, and do not restyle them into another look.
+- **Keep the shadcn components and their style.** Use the components in `web/src/components/ui/` (Button, Badge, Checkbox, Collapsible, Dialog, Alert, Separator, Input, Label, Tabs, Popover, ToggleGroup, Tooltip, Switch). Do not replace them with hand-made elements, and do not restyle them into another look.
 - **The content of the panels may change.** What a panel shows, in what order, and what opens on click can change, as long as every state and rule below stays.
-- **No new visual language.** Do not add other page backgrounds, card shadows, colour themes or fonts. New colours need a reason and a PRD 10.5 update.
+- **No new visual language.** Do not add other page backgrounds, card shadows, colour themes or fonts. New colours need a reason and a PRD 10.5 update. Only cards that float over the map (the search, the hint, the layers card, the compare pickers) have a shadow, like the map's own buttons, so they stand off the map.
 
 ## Layout
 
-- A 56 px header with the app name and pilot, the address-search slot (#70) and, with sign-in on, the account and "Sign out".
-- Three columns: the layers sidebar (320 px), the map, and the evidence panel (360 px).
-- **Below 900 px** the map fills the screen and the panels sit in a bottom sheet (`sheet.ts`, `SheetHandle.tsx`). The sheet has three heights: peek (only its handle and the Evidence/Layers switch), half (42 % of the screen) and full (all but the top 7 rem). Tap the handle to go peek → half → full → peek, or drag it up and down. The handle says what a tap does ("Open the panel", "Enlarge the panel", "Show the map") and has `aria-expanded`. The switch is two buttons with `aria-pressed`. Selecting a place switches to Evidence and opens a peeking sheet to half. The sheet never covers the map's credits.
-- **Compare** (`CompareMap.tsx`, `compare.ts`), at the top of the layers sidebar, appears when two layers share a hazard. It shows two layers on one view, split by a divider (drag it, or use the arrow keys, Shift for bigger steps, Home and End). Each side has a picker for any layer, with its source tag and its legend, and the other side's layer cannot be picked. The two maps move together. The credits of the basemap and both layers sit once under the map, and the zoom buttons sit once at the top right, so the divider never cuts them. The layers are only shown side by side: nothing is merged, scored or subtracted. While comparing, the evidence panel and the PDF use the two compared layers, and "Show on map" on a row leaves the comparison. The link keeps the pair (`compare=left,right`).
+- **Three columns** (`App.tsx`): the menu (220 px), the evidence (400 px, 360 px below 1300 px wide) and the map, which fills the rest.
+- **The menu** (`AppMenu.tsx`): the mark, "Land Check" and "Hazard screening"; "Check a place", which puts the cursor in the address search; the navigation, with Map (the current page) and "Sources and method", which opens the sources and method dialog (FR-22); "Recent places"; and at the bottom the dark pilot card ("Pilot area", "Pechea, Galați County", "Screening only"), then, with sign-in on, the account and "Sign out", and the Settings gear.
+- **Recent places** (`recentPlaces.ts`) lists the last five places checked in this browser, newest first, by their coordinates. A click selects the place again; "Clear" empties the list. Only the point is kept, never a searched address's text, and only in this browser's local storage, never on the server. If storage is blocked the list stays empty.
+- **Over the map, on the left:** the address search (#70), up to 480 px wide, with a Layers button beside it, then the map hint, then the layers card (340 px, `LayerPanel.tsx`). The Layers button and the card's own fold button fold the card away and open it again. Opening a comparison folds it, so it does not cover the pickers. The map's credits keep to the right of the card, so no card ever covers them. The zoom buttons stay at the top right.
+- **The disclaimer** sits under the evidence column, always on screen (FR-21).
+- **Below 900 px** a top bar holds the mark, the Settings gear and a menu button that opens the menu's items in a popover. The search floats over the top of the map, short of the zoom buttons, and hides during a comparison so the pickers have the top of the small map. The map fills the screen and the panels sit in a bottom sheet (`sheet.ts`, `SheetHandle.tsx`), with the disclaimer under the sheet in every size. The sheet has three heights: peek (only its handle and the Evidence/Layers switch), half (42 % of the area under the top bar) and full (all but its top 10 rem). Tap the handle to go peek → half → full → peek, or drag it up and down. The handle says what a tap does ("Open the panel", "Enlarge the panel", "Show the map") and has `aria-expanded`. The switch is two buttons with `aria-pressed`. Selecting a place switches to Evidence and opens a peeking sheet to half. The sheet never covers the map's credits.
+- **Each panel exists once.** The narrow layout moves the same elements with CSS (`contents` and grid rows), so the guide's ring always has one target and no state is kept twice.
+- **Compare** (`CompareMap.tsx`, `compare.ts`), at the top of the layers card, appears when two layers share a hazard. It shows two layers on one view, split by a divider (drag it, or use the arrow keys, Shift for bigger steps, Home and End). Each side has a picker for any layer, with its source tag and its legend, and the other side's layer cannot be picked. The pickers sit under the search. The two maps move together. The credits of the basemap and both layers sit once under the map, and the zoom buttons sit once at the top right, so the divider never cuts them. The layers are only shown side by side: nothing is merged, scored or subtracted. While comparing, the evidence panel and the PDF use the two compared layers, and "Show on map" on a row leaves the comparison. The link keeps the pair (`compare=left,right`).
 - The address remembers the view after `#`: the selected place (and zone), and the layers when they differ from the defaults (`viewLink.ts`). A reload or a shared link opens the same view. The fragment never reaches the server, and a searched address's text is never stored, only its point (#70).
-- Esc clears the selection, except in the search box or a dialog. Over the map, the cursor is a pointer on a zone and a crosshair elsewhere, because any place can be clicked.
-- Until a place is selected, a small white hint on the map (top left, like the map controls) says to click a place or search an address.
-- A gear button in the header opens **Settings** (a popover, `Settings.tsx`): the switch "Show the guide every 2 weeks" and an "Open the guide now" button. The setting is kept in this browser only (`localStorage`), never on the server.
-- **The guide** (`Tour.tsx`, `tourSteps.ts`) is eight steps, each labelled "Step N of 8", that point at the part of the screen they describe with a ring. It opens by itself on the first visit and again 14 days after it was last shown, unless the setting is off. Back, Next, Skip and Done move through it. Esc closes it and keeps the selected place.
-- A footer with the screening disclaimer and a small "Sources" button that opens the sources and method dialog (FR-22).
-- No API, version or dataset status line in the header. Versions belong to the evidence they describe: each layer's details and each zone's technical details show its method and dataset version (traceability rule).
+- Esc clears the selection, except in the search box or a dialog. "/" puts the cursor in the search. Over the map, the cursor is a pointer on a zone and a crosshair elsewhere, because any place can be clicked.
+- Until a place is selected, a small white hint under the search says to click a place or search an address.
+- The gear opens **Settings** (a popover, `Settings.tsx`): the switch "Show the guide every 2 weeks" and an "Open the guide now" button. The setting is kept in this browser only (`localStorage`), never on the server.
+- **The guide** (`Tour.tsx`, `tourSteps.ts`) is eight steps, each labelled "Step N of 8", that point at the part of the screen they describe with a ring. It opens by itself on the first visit and again 14 days after it was last shown, unless the setting is off. Back, Next, Skip and Done move through it. Esc closes it and keeps the selected place. A step about the layers unfolds the layers card.
+- No API, version or dataset status line in the menu. Versions belong to the evidence they describe: each layer's details and each zone's technical details show its method and dataset version (traceability rule).
 
 ## Type
 
@@ -34,7 +37,7 @@ Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwin
 
 The tokens are CSS variables in `web/src/index.css`. The map colours are in `web/src/legendStyle.ts`, because MapLibre needs them as values.
 
-- Slate neutrals: white panels, `--subtle` (#f8fafc) for the layers sidebar and the citation box, and `--muted` (#f1f5f9) for hover.
+- Slate neutrals: white panels, `--subtle` (#f8fafc) for the menu, the layers card and the citation box, and `--muted` (#f1f5f9) for hover.
 - Dark primary (#0f172a) for the filled "Observed" badge, checked checkboxes and focus rings.
 - Purple (#9333ea) only for sample data, and orange (#c2410c) only for Land Check analysis layers.
 - The ANAR flood-hazard zone is drawn in flood blue (#1d4ed8) with a diagonal hatch and an outline, so it reads as flood but differs from the solid fills of observed floods. Never purple (that reads as sample data) and never green.
@@ -48,10 +51,11 @@ The tokens are CSS variables in `web/src/index.css`. The map colours are in `web
 - **Source tag:** "CEMS reference" and "ANAR reference" are outlined, "Land Check analysis" is orange, and "Sample" is purple (`SourceTag`). Official ANAR data is never tagged as our own analysis.
 - Sample data is always labelled. A badge never says "safe" or "low risk".
 
-## Layers sidebar
+## Layers card
 
-It is styled like a quiet sidebar menu:
+A card over the map, styled like a quiet sidebar menu:
 
+- **Source** (from mockup B): All, then one button per source served (CEMS reference, ANAR reference, Land Check analysis, Sample), in the order of the source tags. It shows the layers of one source. Like folding, it hides only layers that are off: a layer on the map keeps its row and legend (FR-04). A module with no layer from the chosen source says so. It appears only when the layers come from more than one source.
 - **Sections.** Each module (Flood, Ground stability, Land use) has an uppercase label with a chevron, and a count on the right ("1 of 4 on" while layers are on).
   - Folding hides only the layers that are off. A layer on the map keeps its row and legend, so the map's colours stay explained (FR-04).
   - A module without a layer shows its label and a dashed "Not assessed" badge.
@@ -72,7 +76,8 @@ It is styled like a quiet sidebar menu:
 - **Before a selection:** the prompt, then three numbered steps (switch on layers, click a place or search, read and export), then "How to read the evidence".
 - **A clicked place without a zone:** one card per visible layer, with its status badge and sentence. Its date, source and method sit behind "Details". Under them, "Not on the map:" and one short row per switched-off layer (a series counts once, with its picked year): its title, its status badge and an eye button that shows it on the map. A module with no layer gets a dashed "Not assessed" card.
 - **A clicked zone:** its evidence, then "Other layers at this place", the same module list for the clicked point without the zone's own layer.
-- **Export PDF.** An outline button in the panel's header, shown while a place's evidence is loaded and a layer is on. A dialog says the PDF is being prepared, or that it failed.
+- **Cards by status** (from mockup A): an observed answer is a filled muted card, not observed an outlined card, and no data or not assessed a dashed card. The badge still names the status in words, so the card style never carries the meaning alone.
+- **Copy link and Export PDF** sit side by side at the bottom of the panel, full width. Copy link shows while a place's evidence is loaded; Export PDF also needs a layer on the map. Before that, the bar says to select a place. A dialog says the PDF is being prepared, or that it failed.
 
 ## PDF export
 
@@ -105,4 +110,5 @@ A design change keeps every one of these (PRD 8 and 10.3):
 - No layers, and the API being unreachable.
 - Sign-in, create account and the Google invite step, with sign-in on.
 - The narrow layout below 900 px.
+- The disclaimer on screen at every size, and the map's credits never covered by a card.
 - Keyboard use with a visible focus ring on every control.

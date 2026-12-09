@@ -1,5 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDownIcon, CircleDashedIcon, Columns2Icon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  ChevronDownIcon,
+  CircleDashedIcon,
+  Columns2Icon,
+  LoaderCircleIcon,
+  PanelLeftCloseIcon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,7 +20,7 @@ import { groupByModule } from './evidence'
 import { groupSeries, seriesId, shownIndex, type LayerItem, type LayerSeries } from './series'
 import { displayValue } from './format'
 import { CoverageLegend, LayerLegend } from './Legend'
-import { outlineDashes } from './legendStyle'
+import { outlineDashes, sourceKind, type SourceKind } from './legendStyle'
 import type { Health, Layer } from './types'
 
 interface Props {
@@ -37,9 +44,30 @@ interface Props {
    * Without these props the panel keeps the picked years itself. */
   picked?: Record<string, string>
   onPick?: (seriesId: string, layerId: string) => void
+  /** Folds the layers card on the map (#145). Absent where the panel cannot fold. */
+  onFold?: () => void
 }
 
 const MODULE_HEADING = 'text-[11px] font-semibold tracking-wider text-muted-foreground uppercase'
+
+/** The Source filter from Stefana's mockup B (#145), in the order of the source tags. */
+const SOURCE_ORDER: SourceKind[] = ['cems', 'anar', 'analysis', 'sample']
+const SOURCE_FILTER_LABEL: Record<SourceKind, string> = {
+  cems: 'CEMS reference',
+  anar: 'ANAR reference',
+  analysis: 'Land Check analysis',
+  sample: 'Sample',
+}
+type SourceFilter = SourceKind | 'all'
+
+const isItemOn = (item: LayerItem, visible: Record<string, boolean>) =>
+  item.kind === 'layer' ? Boolean(visible[item.layer.id]) : item.layers.some((l) => visible[l.id])
+
+const itemMatches = (item: LayerItem, source: SourceFilter) =>
+  source === 'all' ||
+  (item.kind === 'layer'
+    ? sourceKind(item.layer) === source
+    : item.layers.some((layer) => sourceKind(layer) === source))
 
 /** Layers grouped by module (PRD 10.5). A module without a layer says "Not assessed". Each card
  * shows the layer's title and tag, its legend while it is on, and its details on request. */
@@ -57,8 +85,11 @@ export function LayerPanel({
   comparing = false,
   picked,
   onPick,
+  onFold,
 }: Props) {
   const [ownPicked, setOwnPicked] = useState<Record<string, string>>({})
+  const [source, setSource] = useState<SourceFilter>('all')
+  const sourceLabel = useId()
   const pickedYears = picked ?? ownPicked
   const pickYear =
     onPick ?? ((id: string, layerId: string) => setOwnPicked((prev) => ({ ...prev, [id]: layerId })))
@@ -66,6 +97,7 @@ export function LayerPanel({
   const dashes = outlineDashes(layers ?? [])
   const groups = groupByModule(layers ?? [])
   const anyVisible = (layers ?? []).some((layer) => visible[layer.id])
+  const kinds = SOURCE_ORDER.filter((kind) => (layers ?? []).some((layer) => sourceKind(layer) === kind))
 
   return (
     <aside
@@ -79,18 +111,32 @@ export function LayerPanel({
             <span className="ml-2 text-xs font-normal text-muted-foreground">{layers.length}</span>
           )}
         </h2>
-        {onCompare && (
-          <Button
-            type="button"
-            size="sm"
-            variant={comparing ? 'default' : 'outline'}
-            aria-pressed={comparing}
-            onClick={onCompare}
-          >
-            <Columns2Icon aria-hidden="true" />
-            Compare
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {onCompare && (
+            <Button
+              type="button"
+              size="sm"
+              variant={comparing ? 'default' : 'outline'}
+              aria-pressed={comparing}
+              onClick={onCompare}
+            >
+              <Columns2Icon aria-hidden="true" />
+              Compare
+            </Button>
+          )}
+          {onFold && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Hide layers"
+              className="max-[900px]:hidden"
+              onClick={onFold}
+            >
+              <PanelLeftCloseIcon aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       </div>
       {comparing && (
         <p className="px-1 text-[12.5px] leading-[18px] text-ink-2">
@@ -110,6 +156,31 @@ export function LayerPanel({
           <TriangleAlertIcon aria-hidden="true" className="mt-0.5 shrink-0" />
           <span>{error}</span>
         </Alert>
+      )}
+
+      {/* Hides only layers that are off: a layer on the map keeps its row and legend (FR-04). */}
+      {kinds.length > 1 && (
+        <div className="flex flex-col gap-1.5 px-1">
+          <span id={sourceLabel} className={MODULE_HEADING}>
+            Source
+          </span>
+          <ToggleGroup
+            type="single"
+            value={source}
+            onValueChange={(value) => {
+              if (value) setSource(value as SourceFilter)
+            }}
+            aria-labelledby={sourceLabel}
+            className="flex-wrap gap-1"
+          >
+            <ToggleGroupItem value="all">All</ToggleGroupItem>
+            {kinds.map((kind) => (
+              <ToggleGroupItem key={kind} value={kind}>
+                {SOURCE_FILTER_LABEL[kind]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
       )}
 
       {layers === null && !error && (
@@ -136,6 +207,7 @@ export function LayerPanel({
               title={title}
               items={groupSeries(moduleLayers)}
               visible={visible}
+              source={source}
               renderItem={(item) =>
                 item.kind === 'layer' ? (
                   <LayerCard
@@ -187,18 +259,22 @@ function ModuleSection({
   title,
   items,
   visible,
+  source = 'all',
   renderItem,
 }: {
   title: string
   items: LayerItem[]
   visible: Record<string, boolean>
+  /** The Source filter. Like folding, it hides only layers that are off. */
+  source?: SourceFilter
   renderItem: (item: LayerItem) => ReactNode
 }) {
   const [open, setOpen] = useState(true)
-  const isOn = (item: LayerItem) =>
-    item.kind === 'layer' ? Boolean(visible[item.layer.id]) : item.layers.some((l) => visible[l.id])
+  const isOn = (item: LayerItem) => isItemOn(item, visible)
   const on = items.filter(isOn).length
-  const shown = open ? items : items.filter(isOn)
+  const shown = (open ? items : items.filter(isOn)).filter(
+    (item) => isOn(item) || itemMatches(item, source),
+  )
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section aria-label={title} className="group/module flex flex-col gap-1">
@@ -220,6 +296,9 @@ function ModuleSection({
         <CollapsibleContent forceMount hidden={false} asChild>
           <ul className="reveal flex flex-col gap-1">{shown.map(renderItem)}</ul>
         </CollapsibleContent>
+        {open && shown.length === 0 && (
+          <p className="px-1 text-[12px] text-muted-foreground">No layer from this source.</p>
+        )}
       </section>
     </Collapsible>
   )

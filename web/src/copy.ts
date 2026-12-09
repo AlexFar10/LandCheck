@@ -45,3 +45,18 @@ export const COPY_LINK = {
   failed: 'Could not copy the link',
   failedDetail: 'Copy it from the address bar instead.',
 }
+
+/** The menu column (AppMenu.tsx, #145). */
+export const MENU_COPY = {
+  subtitle: 'Hazard screening',
+  checkPlace: 'Check a place',
+  map: 'Map',
+  sources: 'Sources and method',
+  recent: 'Recent places',
+  clearRecent: 'Clear',
+  noRecent: 'Places you check appear here. They are kept in this browser only.',
+  pilotLabel: 'Pilot area',
+  pilotName: 'Pechea, Galați County',
+  pilotNote: 'Screening only',
+  menu: 'Menu',
+} as const

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { LayerPanel } from './LayerPanel'
 import type { Health, Layer } from './types'
@@ -107,6 +107,69 @@ describe('LayerPanel', () => {
     // Sample data is labelled as sample, never as a result of either kind.
     expect(sampleItem).toHaveTextContent('Sample')
     expect(sampleItem).not.toHaveTextContent(/CEMS reference|ANAR reference|Land Check analysis/)
+  })
+
+  describe('Source filter (#145)', () => {
+    const cems = { ...layer, id: 'cems', title: 'CEMS', sample: false, method_version: 'cems-ingest-0.1' }
+    const ours = { ...layer, id: 'ours', title: 'Ours', sample: false, method_version: 's1-flood-0.1' }
+    const anar = { ...layer, id: 'anar', title: 'ANAR', sample: false, method_version: 'anar-ingest-0.1' }
+    const ground = {
+      ...layer,
+      id: 'ground',
+      title: 'Ground',
+      hazard_type: 'ground_stability',
+      sample: false,
+      method_version: 'egms-cells-0.1',
+    }
+
+    it('shows the layers of one source, but keeps a switched-on layer of another (FR-04)', () => {
+      render(
+        <LayerPanel
+          health={null}
+          layers={[cems, ours, anar]}
+          error={null}
+          visible={{ ours: true }}
+          onToggle={() => {}}
+        />,
+      )
+      const filter = screen.getByRole('radiogroup', { name: 'Source' })
+      expect(within(filter).getAllByRole('radio').map((r) => r.textContent)).toEqual([
+        'All',
+        'CEMS reference',
+        'ANAR reference',
+        'Land Check analysis',
+      ])
+      expect(within(filter).getByRole('radio', { name: 'All' })).toHaveAttribute('aria-checked', 'true')
+      fireEvent.click(within(filter).getByRole('radio', { name: 'CEMS reference' }))
+      expect(screen.getByRole('checkbox', { name: 'CEMS' })).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: 'ANAR' })).not.toBeInTheDocument()
+      // On the map, so it keeps its row and legend whatever the filter says.
+      expect(screen.getByRole('checkbox', { name: 'Ours' })).toBeChecked()
+      expect(screen.getByRole('list', { name: 'Legend: Ours' })).toBeInTheDocument()
+      fireEvent.click(within(filter).getByRole('radio', { name: 'All' }))
+      expect(screen.getByRole('checkbox', { name: 'ANAR' })).toBeInTheDocument()
+    })
+
+    it('says when a module has no layer from the chosen source', () => {
+      render(<LayerPanel health={null} layers={[cems, ground]} error={null} {...noToggle} />)
+      fireEvent.click(screen.getByRole('radio', { name: 'CEMS reference' }))
+      expect(screen.getByText('No layer from this source.')).toBeInTheDocument()
+      expect(screen.queryByRole('checkbox', { name: 'Ground' })).not.toBeInTheDocument()
+    })
+
+    it('is not offered when every layer comes from one source', () => {
+      render(<LayerPanel health={health} layers={[layer]} error={null} {...noToggle} />)
+      expect(screen.queryByRole('radiogroup', { name: 'Source' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('folds the layers card from its header when the app allows it (#145)', () => {
+    const onFold = vi.fn()
+    const { rerender } = render(<LayerPanel health={null} layers={[layer]} error={null} {...noToggle} />)
+    expect(screen.queryByRole('button', { name: 'Hide layers' })).not.toBeInTheDocument()
+    rerender(<LayerPanel health={null} layers={[layer]} error={null} {...noToggle} onFold={onFold} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide layers' }))
+    expect(onFold).toHaveBeenCalledTimes(1)
   })
 
   it('toggles a layer with its checkbox', () => {

@@ -236,6 +236,14 @@
     bottom: 16px;
   }
 }
+/* On a wide screen the left of the map holds the search and the layers card (#145). The credits
+   keep to the right of the card, so a card never covers them (FR-20). */
+@media (min-width: 901px) {
+  .sheet-area .maplibregl-ctrl-bottom-right,
+  .sheet-area .compare-credits {
+    max-width: calc(100% - 364px);
+  }
+}
 /* The compare divider's line brightens while it is dragged or focused. */
 .compare-divider:focus-visible > span:first-child,
 .compare-divider:active > span:first-child {

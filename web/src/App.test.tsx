@@ -7,6 +7,7 @@ import {
   DISCLAIMER,
   SEARCH_MESSAGES,
 } from "./copy";
+import { RECENT_STORAGE_KEY } from "./recentPlaces";
 
 // MapLibre needs WebGL, which jsdom lacks. This stand-in offers a way to select a zone, to
 // click a place without one, and to fail a layer's tiles as the real map reports it.
@@ -701,6 +702,88 @@ describe("App", () => {
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
   });
 
+  it("lists the places checked under Recent places, keeping only the point (#145)", async () => {
+    const { pointCalls } = api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const recent = screen.getByRole("region", { name: "Recent places" });
+    expect(recent).toHaveTextContent("Places you check appear here.");
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    const PLACE = "45.6000° N, 27.8000° E";
+    expect(within(recent).getByRole("button", { name: PLACE })).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(RECENT_STORAGE_KEY)!)).toEqual([
+      { lng: 27.8, lat: 45.6 },
+    ]);
+    await screen.findByText(/Selected place/);
+
+    // Going back to it selects the point again and asks what each layer says there.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByText(/Selected place/)).not.toBeInTheDocument();
+    const before = pointCalls().length;
+    fireEvent.click(within(recent).getByRole("button", { name: PLACE }));
+    expect(await screen.findByText(/Selected place/)).toBeInTheDocument();
+    expect(pointCalls().length).toBe(before + 1);
+    // The request is a small box around the point.
+    const box = new URL(String(pointCalls().at(-1)![0]), "http://x").searchParams.get("bbox")!;
+    const [west, south, east, north] = box.split(",").map(Number);
+    expect((west + east) / 2).toBeCloseTo(27.8, 6);
+    expect((south + north) / 2).toBeCloseTo(45.6, 6);
+
+    fireEvent.click(within(recent).getByRole("button", { name: "Clear recent places" }));
+    expect(recent).toHaveTextContent("Places you check appear here.");
+    expect(window.localStorage.getItem(RECENT_STORAGE_KEY)).toBeNull();
+  });
+
+  it("keeps a searched address's text out of Recent places (#70)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/api/v1/layers")) return json(layersBody);
+        if (url.endsWith("/api/v1/geocode"))
+          return json({ lng: 27.8, lat: 45.6, label: "Strada Test 1, Pechea", in_pilot: true });
+        if (url.includes("/api/v1/zones?")) return json(coverage("full"));
+        return json({}, 404);
+      }),
+    );
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Strada Test 1, Pechea" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const recent = screen.getByRole("region", { name: "Recent places" });
+    expect(await within(recent).findByRole("button", { name: "45.6000° N, 27.8000° E" })).toBeInTheDocument();
+    expect(recent).not.toHaveTextContent("Strada");
+    expect(window.localStorage.getItem(RECENT_STORAGE_KEY)).not.toContain("Strada");
+  });
+
+  it("folds the layers card on the map and opens it again (#145)", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const card = document.getElementById("layers-card")!;
+    const toggle = screen
+      .getAllByRole("button", { name: "Layers" })
+      .find((button) => button.getAttribute("aria-controls") === "layers-card")!;
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(card).not.toHaveClass("min-[901px]:hidden");
+    fireEvent.click(screen.getByRole("button", { name: "Hide layers" }));
+    expect(card).toHaveClass("min-[901px]:hidden");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    // A switched-on layer stays on the map while its card is folded.
+    expect(screen.getByRole("checkbox", { name: layersBody.layers[0].title })).toBeChecked();
+    fireEvent.click(toggle);
+    expect(card).not.toHaveClass("min-[901px]:hidden");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("puts the cursor in the address search from Check a place (#145)", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "Check a place" }));
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+  });
+
   it("switches between evidence and layers on a narrow screen, and opens the evidence on a click", async () => {
     api(coverage("full"));
     render(<App />);
@@ -787,6 +870,25 @@ describe("App", () => {
       expect(screen.queryByTestId("compare")).not.toBeInTheDocument();
       expect(screen.getAllByTestId("map")).toHaveLength(1);
       expect(window.location.hash).toBe("");
+    });
+
+    it("folds the layers card when a comparison opens, so it does not cover the pickers (#145)", async () => {
+      twoLayers();
+      render(<App />);
+      await screen.findAllByRole("checkbox");
+      const card = document.getElementById("layers-card")!;
+      expect(card).not.toHaveClass("min-[901px]:hidden");
+      fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+      expect(card).toHaveClass("min-[901px]:hidden");
+      // Closing the comparison from the card leaves the card as the user set it.
+      const toggle = screen
+        .getAllByRole("button", { name: "Layers" })
+        .find((button) => button.getAttribute("aria-controls") === "layers-card")!;
+      fireEvent.click(toggle);
+      expect(card).not.toHaveClass("min-[901px]:hidden");
+      fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+      expect(screen.queryByTestId("compare")).not.toBeInTheDocument();
+      expect(card).not.toHaveClass("min-[901px]:hidden");
     });
 
     it("opens a comparison from a shared link, and ignores one with an unknown layer", async () => {

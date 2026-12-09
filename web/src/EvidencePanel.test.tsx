@@ -39,6 +39,39 @@ describe('EvidencePanel', () => {
     expect(screen.getByText('Select a mapped area to see its evidence.')).toBeInTheDocument()
   })
 
+  it('keeps Copy link and Export PDF at the bottom, and says what they need first (#145)', () => {
+    const { container, rerender } = render(<EvidencePanel evidence={{ status: 'idle' }} onRetry={noRetry} />)
+    const bar = container.querySelector('[data-tour="evidence-actions"]')!
+    expect(bar).toHaveTextContent('Select a place to copy its link or export a PDF.')
+    rerender(
+      <EvidencePanel
+        evidence={{ status: 'loaded', zone: zone() }}
+        onRetry={noRetry}
+        actions={<button type="button">Copy link</button>}
+      />,
+    )
+    expect(within(bar as HTMLElement).getByRole('button', { name: 'Copy link' })).toBeInTheDocument()
+    expect(bar).not.toHaveTextContent('Select a place')
+    // The bar comes after the evidence, at the bottom of the panel.
+    expect(bar).toBe(screen.getByRole('complementary', { name: 'Evidence' }).lastElementChild)
+  })
+
+  it('draws each status as its own card: filled, outlined or dashed (#145)', () => {
+    const card = (status: CoverageStatus) => {
+      const { unmount } = render(
+        <EvidencePanel evidence={{ status: 'loaded', zone: zone({ coverage_status: status }) }} onRetry={noRetry} />,
+      )
+      const eyebrow = screen.getByText('Flood', { selector: 'p' })
+      const classes = eyebrow.parentElement!.className
+      unmount()
+      return classes
+    }
+    expect(card('observed')).toContain('bg-muted')
+    expect(card('not_observed')).toMatch(/(^| )border( |$)/)
+    expect(card('not_observed')).not.toContain('border-dashed')
+    expect(card('no_coverage')).toContain('border-dashed')
+  })
+
   it('shows a loading message', () => {
     render(<EvidencePanel evidence={{ status: 'loading' }} onRetry={noRetry} />)
     expect(screen.getByText('Loading evidence...')).toBeInTheDocument()

@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { DISCLAIMER } from './copy'
-import { Methodology } from './Methodology'
+import { MethodologyDialog } from './Methodology'
 import type { Layer } from './types'
 
 const layer: Layer = {
@@ -31,13 +32,26 @@ const layer: Layer = {
   grid_id: null,
 }
 
+/** A button that opens the dialog, as "Sources and method" in the menu does (AppMenu.tsx). */
+function Methodology({ layers }: { layers: Layer[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Sources
+      </button>
+      <MethodologyDialog layers={layers} open={open} onOpenChange={setOpen} />
+    </>
+  )
+}
+
 const openDialog = () => {
   const button = screen.getByRole('button', { name: 'Sources' })
   fireEvent.click(button)
   return button
 }
 
-describe('Methodology', () => {
+describe('MethodologyDialog', () => {
   it('shows the source, date, method, limitations and citation of each layer', () => {
     render(<Methodology layers={[layer]} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -68,7 +82,7 @@ describe('Methodology', () => {
     expect(text).not.toMatch(/low risk/i)
   })
 
-  it('stays open on repeated clicks and can be closed and reopened', () => {
+  it('can be closed and reopened', () => {
     render(<Methodology layers={[layer]} />)
     const button = openDialog()
     fireEvent.click(button)

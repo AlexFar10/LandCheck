@@ -242,7 +242,9 @@ export function CompareMap({
         contributors | Left: {left.attribution} | Right: {right.attribution}
       </p>
 
-      <div className="pointer-events-none absolute top-3 right-14 left-3 z-20 flex items-start justify-between gap-2 max-[600px]:right-12 max-[600px]:flex-col">
+      {/* Below the address search, which floats at the top of the map (#145). On a phone the
+          search hides during a comparison, so the pickers take the top. */}
+      <div className="pointer-events-none absolute top-[68px] right-14 left-3 z-20 max-[900px]:top-3 flex items-start justify-between gap-2 max-[600px]:right-12 max-[600px]:flex-col">
         <div className="flex min-w-0 max-w-[45%] items-start gap-1.5 max-[600px]:max-w-full">
           <LayerPicker label="Left" layers={layers} value={left.id} other={right.id} onChange={(id) => onPair({ left: id, right: right.id })} />
           <Tooltip>

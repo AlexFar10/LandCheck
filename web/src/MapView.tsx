@@ -18,9 +18,10 @@ import {
   drawsRaster,
   isGridLayer,
   outlineDashes,
+  registerHatch,
   zoneColor,
+  zoneFillPaint,
   zoneLineOpacity,
-  zoneOpacity,
 } from "./legendStyle";
 import { MapLoading } from "./MapLoading";
 import { ZONES_PREFIX, reportUnclassified } from "./reportUnclassified";
@@ -215,6 +216,7 @@ export function MapView({
         onUnclassifiedRef.current,
       ),
     );
+    registerHatch(instance);
     instance.once("load", () => setReady(true));
     map.current = instance;
     return () => {
@@ -295,11 +297,7 @@ export function MapView({
             source: zonesId,
             "source-layer": sourceLayer,
             // No antialiasing, so neighbouring grid cells leave no seams. Outlines are a separate layer.
-            paint: {
-              "fill-color": color,
-              "fill-opacity": zoneOpacity(layer),
-              "fill-antialias": false,
-            },
+            paint: zoneFillPaint(layer),
           });
           // Polygon layers get an outline per zone. Grid layers get none: at the start zoom an
           // outline round every 200 m cell would cover the map in lines. The selected cell

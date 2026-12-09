@@ -23,7 +23,7 @@ The deployed address and any account passwords are never written in this reposit
 
 ## Feature checklist
 
-Status on December 8: **Live** means it is on `dev` and on the deployed app (commit `c124df8`, `pilot-pechea` v4, as checked on #126). **Pending** means it waits for a PR.
+Status on December 8: **Live** means it is on `dev` and on the deployed app (commit `48b36bc`, `pilot-pechea` v4, as `/health` reported after the redeploy on December 8). **Pending** means it waits for a PR.
 
 Tick a box only after seeing the feature work on the deployed app with the demo account.
 
@@ -37,7 +37,8 @@ Tick a box only after seeing the feature work on the deployed app with the demo 
 ### 2. The map screen (LC-35, #72, #110)
 
 - [ ] **Live.** Header: "Land Check", "Pilot: Pechea, Galați County. Screening only.", the address search, the account.
-- [ ] Three columns: layers on the left, the map in the middle, evidence on the right. Below 900 px they stack.
+- [ ] Three columns: layers on the left, the map in the middle, evidence on the right.
+- [ ] **Live (#130).** Below 900 px the map comes first, then an Evidence/Layers switch (two buttons) and the chosen panel. Selecting a place switches to Evidence.
 - [ ] OpenStreetMap basemap with its credit on the map (D-12).
 - [ ] The dashed line is the coverage boundary of the visible layers.
 - [ ] The footer holds the disclaimer and a small "Sources" button.
@@ -51,10 +52,11 @@ Tick a box only after seeing the feature work on the deployed app with the demo 
 - [ ] A switched-on layer shows its legend in its row: a swatch and a text label for each colour, so no colour stands alone.
 - [ ] The coverage-boundary line is explained once, under the sections.
 - [ ] A module without any layer shows a dashed "Not assessed" badge.
+- [ ] **Live (#130).** A product with one layer a year is one card with a year picker: "Summer vegetation (NDVI)" with 2018 to 2025. Only the picked year is on the map, because the years share their colours. While the card is off, the picked year is the one the evidence panel lists.
 
 ### 4. The layers in the data
 
-The deployed app serves `pilot-pechea` **v4** (#128, on `c124df8` as checked on #126): v3 (#101: v2 plus the land-use and October 2016 layers) with the October 2016 layer drawn from its 10 m pixels. Check the version on `/health`.
+The deployed app serves `pilot-pechea` **v4** (#128, on `48b36bc` as checked on `/health` on December 8): v3 (#101: v2 plus the land-use and October 2016 layers) with the October 2016 layer drawn from its 10 m pixels. Check the version on `/health`.
 
 | Layer title (as in the app) | Module | Date | Sensor | Drawn as | In |
 |---|---|---|---|---|---|
@@ -76,9 +78,13 @@ Facts from `datasets/pilot-pechea/v*/manifest.json`. Only the 15 September layer
 - [ ] "Citation and technical details" opens the citation with a copy button, the zone ID, and the method and dataset version.
 - [ ] Click inside the coverage, away from any flood: "No flooding mapped in this acquisition. This does not mean the area is safe."
 - [ ] Click outside the dashed line: "No data for this area. This does not mean the area is safe."
-- [ ] A module with no layer: "This module has not been assessed here." Pending #121; until it merges the app says "This layer has not been assessed here."
+- [ ] A module with no layer: "This module has not been assessed here." (#121)
 - [ ] Above a clicked or searched point: "This describes the area around the point. It is not a finding about one property."
 - [ ] Error state: "Evidence could not be loaded. Try again." with a "Try again" button.
+- [ ] **Live (#130).** Every module answers at the clicked place, including its layers that are off. Under the layers on the map, "Not on the map:" lists the others, each with its badge (Observed, Not observed, No data) and an eye button, "Show on map", that switches it on. A note follows: "Not observed, No data and Not assessed do not mean the area is safe."
+- [ ] **Live (#130).** After a click on a mapped area, "Other layers at this place" lists what the other layers say about the same point, in the same form. If they cannot be loaded: "The other layers could not be loaded for this place."
+- [ ] **Live (#130).** Esc clears the selection, unless a dialog is open or the search box is being edited.
+- [ ] **Live (#130).** The address bar keeps the view after `#`: the selected place, the selected area and the layers on the map. A reload or a copied link opens the same view. The part after `#` is never sent to the server, and a searched address's text is never kept, only its point.
 - These four coverage states are product rule 1. They are the core of the pitch: **no data is never low risk.**
 - Screenshots: `design/screenshots/01-flood-zone-selected-1440.jpg`, `03-inside-coverage-nothing-mapped-1440.jpg`, `04-outside-coverage-1440.jpg`.
 
@@ -97,7 +103,7 @@ Facts from `datasets/pilot-pechea/v*/manifest.json`. Only the 15 September layer
 
 ### 8. Land use: summer vegetation (C4, #28, #88)
 
-- [ ] **Live since v3 (#101).** Eight layers, one a year from 2018 to 2025, off by default. Each 200 m cell has a vegetation class from the summer NDVI median.
+- [ ] **Live since v3 (#101).** Eight layers, one a year from 2018 to 2025, off by default. Each 200 m cell has a vegetation class from the summer NDVI median. Since #130 they are one card with a year picker (Section 3).
 - **Say:** "A vegetation class per cell and year from Sentinel-2." Do not call it a land-use map or a risk.
 
 ### 9. Address search (LC-33, #70, #112)
@@ -207,4 +213,4 @@ A deck of about 10 slides that frames the live demo. The live demo is the centre
 
 `DEMO_WALKTHROUGH.md` was written on the earlier screens. PR #126 (Alex) updates it for the current app: the dataset label that is gone from the panel, the feature counts no longer on the cards, land use no longer "not assessed", the address search and PDF export steps, and sign-in. Step 3's "the credit on the map" stays right: the map shows each visible layer's own credit next to OpenStreetMap's (FR-20).
 
-If #130 is in the demo, one more change is needed: each click then lists every layer, including "Flood extent, Land Check Sentinel-1 (14 Oct 2016)", which the script says not to discuss. Rehearse the steps on those screens (#54).
+#130 is merged, so one more change is needed: each click now lists every layer under "Not on the map" or "Other layers at this place", including "Flood extent, Land Check Sentinel-1 (14 Oct 2016)" and the vegetation card, which the script says to leave off and not to discuss. The script should say what to answer if they are asked about (#54).

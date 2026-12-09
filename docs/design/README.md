@@ -8,14 +8,14 @@
 
 ## Screenshots of the app
 
-`screenshots/` shows the app from #74 with the real Pechea dataset (`pilot-pechea/v1`), taken with Playwright on December 3:
+`screenshots/` shows the app from #74 with the real Pechea dataset (`pilot-pechea/v1`), taken with Playwright on December 3. Files 01, 03, 04 and the two `110-` files were retaken on December 8 (#141) on `dev` at `48b36bc` with `pilot-pechea/v4`, with sign-in on and a local placeholder account (`analyst@insurer.example`):
 
 | File | State |
 |---|---|
-| `01-flood-zone-selected-1440.jpg` | A flood zone selected, 1440 × 900 |
+| `01-flood-zone-selected-1440.jpg` | A flood zone selected, 1440 × 900, with "Other layers at this place" below its evidence (#130) |
 | `02-nothing-selected-1440.jpg` | Nothing selected |
-| `03-inside-coverage-nothing-mapped-1440.jpg` | A click inside coverage where nothing was mapped |
-| `04-outside-coverage-1440.jpg` | A click outside coverage |
+| `03-inside-coverage-nothing-mapped-1440.jpg` | A click inside coverage where nothing was mapped, with the layers that are off listed under "Not on the map" (#130) |
+| `04-outside-coverage-1440.jpg` | A click outside coverage, with "Not on the map" (#130) |
 | `05-methodology-1440.jpg` | The methodology dialog |
 | `06-flood-zone-selected-1366.jpg` | A flood zone selected, 1366 × 768 |
 | `07-tablet-portrait.jpg` | Tablet in portrait, 800 × 1280, with the panels stacked |
@@ -28,5 +28,5 @@
 | `14-google-invite-step-1440.jpg` | A new Google account enters its invite code |
 | `76-grid-no-outlines.jpg` | Grid cells before and after #76: an outline round every 200 m cell, then fills without outlines. Summer vegetation 2018 with the CEMS delineation, from a 13-layer test merge |
 | `76-grid-selected-cell.jpg` | A selected grid cell keeps its outline |
-| `110-zone-selected-1440.jpg` | After #110 (`pilot-pechea/v2`, December 6): the layers sidebar with a layer's details open and two layers on, each with its legend in its row, and a flood zone selected with one title |
-| `110-place-selected-1440.jpg` | After #110: a clicked place, with a layer's date, source and method opened under "Details" |
+| `110-zone-selected-1440.jpg` | The layers sidebar with a layer's details open and two layers on, each with its legend in its row, and a flood zone selected with one title (first taken after #110 on `pilot-pechea/v2`) |
+| `110-place-selected-1440.jpg` | A clicked place, with a layer's date, source and method opened under "Details" (first taken after #110) |

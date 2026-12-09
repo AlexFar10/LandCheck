@@ -35,6 +35,7 @@ The tokens are CSS variables in `web/src/index.css`. The map colours are in `web
 - Slate neutrals: white panels, `--subtle` (#f8fafc) for the layers sidebar and the citation box, and `--muted` (#f1f5f9) for hover.
 - Dark primary (#0f172a) for the filled "Observed" badge, checked checkboxes and focus rings.
 - Purple (#9333ea) only for sample data, and orange (#c2410c) only for Land Check analysis layers.
+- The ANAR flood-hazard zone is drawn in flood blue (#1d4ed8) with a diagonal hatch and an outline, so it reads as flood but differs from the solid fills of observed floods. Never purple (that reads as sample data) and never green.
 - The map colours are listed in PRD 10.5.
 - **Never green.** Green reads as "safe" (PRD 10.4). `designTokens.test.ts` fails on any green token.
 - Text and legend colours meet WCAG AA contrast.
@@ -42,7 +43,7 @@ The tokens are CSS variables in `web/src/index.css`. The map colours are in `web
 ## Badges
 
 - **Coverage status:** Observed is filled dark, Not observed and No data are outlined, and Not assessed is dashed. Each has an icon and a text label, so none relies on colour (`StatusBadge`).
-- **Source tag:** "CEMS reference" is outlined, "Land Check analysis" is orange, and "Sample" is purple (`SourceTag`).
+- **Source tag:** "CEMS reference" and "ANAR reference" are outlined, "Land Check analysis" is orange, and "Sample" is purple (`SourceTag`). Official ANAR data is never tagged as our own analysis.
 - Sample data is always labelled. A badge never says "safe" or "low risk".
 
 ## Layers sidebar

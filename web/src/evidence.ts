@@ -3,7 +3,7 @@ import type { CoverageStatus, Layer, ZonesResponse } from './types'
 // PRD Section 10.3. The flood wording is verbatim. The other modules follow Section 8.2.
 const OBSERVED: Record<string, (date: string) => string> = {
   flood_history: (date) => `Flooding observed on ${date}.`,
-  flood_hazard_zone: (date) => `Official flood-hazard zone, dated ${date}.`,
+  flood_hazard_zone: (date) => `Official flood-hazard zone. Records updated ${date}.`,
   ground_stability: (date) => `Ground movement measured up to ${date}.`,
   land_use: (date) => `Land use observed on ${date}.`,
 }

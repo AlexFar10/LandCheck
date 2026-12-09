@@ -72,7 +72,7 @@ export function LayerPanel({
       aria-label="Layers"
       className="flex h-full flex-col gap-3 overflow-y-auto bg-subtle px-3 pt-4 pb-6"
     >
-      <div className="flex items-center justify-between gap-2 px-1">
+      <div data-tour="compare" className="flex items-center justify-between gap-2 px-1">
         <h2 className="text-[15px] leading-5 font-semibold">
           Layers
           {layers && layers.length > 0 && (

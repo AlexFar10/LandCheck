@@ -171,6 +171,25 @@ describe('guided manual (#137)', () => {
     expect(card).not.toHaveClass('min-[901px]:hidden')
   })
 
+  it('opens the evidence panel on a wide screen for the steps about the evidence (#153)', async () => {
+    render(<App />)
+    const card = await screen.findByRole('dialog', { name: TOUR_STEPS[0].title })
+    const panel = document.querySelector('[data-tour="evidence"]')!
+    const closed = () => expect(panel).toHaveClass('min-[901px]:hidden')
+    // Nothing is selected, so the panel is closed until a step needs it.
+    closed()
+    TOUR_STEPS.forEach((step, i) => {
+      expect(screen.getByRole('dialog', { name: step.title })).toBeInTheDocument()
+      if (step.panel === 'evidence') expect(panel).not.toHaveClass('min-[901px]:hidden')
+      else closed()
+      if (i < TOUR_STEPS.length - 1) fireEvent.keyDown(card, { key: 'ArrowRight' })
+    })
+    expect(TOUR_STEPS.some((step) => step.panel === 'evidence')).toBe(true)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(guide()).not.toBeInTheDocument()
+    closed()
+  })
+
   it('can be skipped or closed at any step', async () => {
     const { unmount } = render(<App />)
     await screen.findByRole('dialog', { name: TOUR_STEPS[0].title })

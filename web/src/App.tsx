@@ -411,6 +411,11 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
 
   // With nothing selected the panel is always idle, whatever the last request did.
   const shownEvidence: Evidence = selection === null ? { status: 'idle' } : evidence
+  // On a wide screen the evidence panel is closed while nothing is selected, so the map has the
+  // whole width while the user looks around. A selection opens it, and clearing it closes it. The
+  // guide opens it for its steps about the evidence (#153). Below 900 px the sheet holds it.
+  const guidePanel = guide.step !== null ? TOUR_STEPS[guide.step]?.panel : undefined
+  const evidenceOpen = selection !== null || (page === 'map' && guidePanel === 'evidence')
   const selectedId = selection?.kind === 'zone' ? selection.id : null
 
   // Sets the state the checkbox asks for instead of flipping it, so a repeated event is harmless.
@@ -503,12 +508,16 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       {/* A page covers the map, which stays loaded underneath so it comes back as it was. */}
       <div
         className={cn(
-          'sheet-area relative col-start-2 row-start-1 grid min-h-0 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] max-[1300px]:grid-cols-[360px_minmax(0,1fr)] max-[900px]:col-start-1 max-[900px]:row-start-2 max-[900px]:grid-cols-1',
+          'sheet-area relative col-start-2 row-start-1 grid min-h-0 grid-rows-[minmax(0,1fr)_auto] max-[900px]:col-start-1 max-[900px]:row-start-2 max-[900px]:grid-cols-1',
+          evidenceOpen
+            ? 'grid-cols-[400px_minmax(0,1fr)] max-[1300px]:grid-cols-[360px_minmax(0,1fr)]'
+            : 'grid-cols-[minmax(0,1fr)]',
           SHEET_ROWS[sheet],
           page !== 'map' && 'invisible',
         )}
         inert={page !== 'map'}
         data-sheet={sheet}
+        data-evidence={evidenceOpen ? 'open' : 'closed'}
       >
         <div
           role="group"
@@ -540,6 +549,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             'col-start-1 row-start-1 min-h-0 border-r max-[900px]:z-10 max-[900px]:row-start-3 max-[900px]:overflow-hidden max-[900px]:border-r-0 max-[900px]:bg-background',
             'panel-enter',
             narrowTab !== 'evidence' && 'max-[900px]:hidden',
+            !evidenceOpen && 'min-[901px]:hidden',
           )}
           data-tour="evidence"
         >
@@ -551,7 +561,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             place={selection?.kind === 'point' ? selection : null}
             placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
-            onClear={() => select(null)}
+            onClear={() => {
+              select(null)
+              // On a wide screen the panel closes with its button, so the focus goes to the map,
+              // where the arrow keys pan. Below 900 px the sheet and its button stay.
+              if (window.matchMedia?.('(min-width: 901px)').matches)
+                document.querySelector<HTMLElement>('main[aria-label="Map"] .maplibregl-canvas')?.focus()
+            }}
             onShowLayer={(id) => {
               // "Show on map" leaves a comparison, so the layer really is on the map.
               setCompare(null)
@@ -580,11 +596,15 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             }
           />
         </div>
-        {/* The disclaimer stays in view without opening anything (FR-21): under the evidence, and
-            below 900 px under the sheet in every size. */}
+        {/* The disclaimer stays in view without opening anything (FR-21): under the evidence, under
+            the whole map while the evidence is closed (#153), and below 900 px under the sheet in
+            every size. */}
         <footer
           data-tour="limits"
-          className="col-start-1 row-start-2 flex gap-2 border-t border-r bg-subtle px-4 py-2.5 text-[12px] leading-[17px] text-ink-2 max-[900px]:z-10 max-[900px]:row-start-4 max-[900px]:border-r-0 max-[900px]:py-1.5"
+          className={cn(
+            'col-start-1 row-start-2 flex gap-2 border-t bg-subtle px-4 py-2.5 text-[12px] leading-[17px] text-ink-2 max-[900px]:z-10 max-[900px]:row-start-4 max-[900px]:border-r-0 max-[900px]:py-1.5',
+            evidenceOpen && 'border-r',
+          )}
         >
           <InfoIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
           <p>{DISCLAIMER}</p>
@@ -592,7 +612,10 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         <main
           aria-label="Map"
           data-tour="map"
-          className="relative isolate col-start-2 row-span-2 row-start-1 min-h-0 min-w-0 overflow-hidden max-[900px]:col-start-1 max-[900px]:row-span-1 max-[900px]:row-start-1 max-[900px]:-mb-4"
+          className={cn(
+            'relative isolate row-start-1 min-h-0 min-w-0 overflow-hidden max-[900px]:col-start-1 max-[900px]:row-span-1 max-[900px]:row-start-1 max-[900px]:-mb-4',
+            evidenceOpen ? 'col-start-2 row-span-2' : 'col-start-1 row-span-1',
+          )}
         >
           {compare && layers ? (
             <CompareMap
@@ -613,6 +636,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             />
           ) : (
             <MapView
+              steady
               layers={layers ?? []}
               visible={visible}
               selectedId={selectedId}
@@ -639,8 +663,16 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </main>
 
         {/* The left of the map holds the cards, up to the zoom buttons. The credits keep to the
-            right of the layers card (index.css), so no card covers them. */}
-        <div className="pointer-events-none absolute top-3 right-14 bottom-3 left-[412px] z-10 flex flex-col items-start gap-2 max-[1300px]:left-[372px] max-[900px]:contents">
+            right of the layers card (index.css), so no card covers them. The cards take the map's
+            grid area, so they move with it when the evidence opens, and never cover the
+            disclaimer under the map while it is closed (#153). */}
+        <div
+          className={cn(
+            'pointer-events-none absolute top-3 right-14 bottom-3 left-3 z-10 flex flex-col items-start gap-2 max-[900px]:contents',
+            // An absolutely placed grid child needs its end lines: `auto` means the grid's edge.
+            evidenceOpen ? 'col-start-2 row-start-1 row-end-3' : 'col-start-1 row-start-1 row-end-2',
+          )}
+        >
           {/* Below 900 px it stops short of the zoom buttons, and a comparison hides it: its
               pickers need the top of the small map, and the credits stay clear. */}
           <div

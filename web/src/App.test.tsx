@@ -756,6 +756,57 @@ describe("App", () => {
     expect(window.localStorage.getItem(RECENT_STORAGE_KEY)).not.toContain("Strada");
   });
 
+  it("keeps the evidence panel closed on a wide screen until a place is selected (#153)", async () => {
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const panel = document.querySelector('[data-tour="evidence"]')!;
+    const area = document.querySelector(".sheet-area")!;
+    const map = screen.getByRole("main", { name: "Map" });
+    const disclaimer = document.querySelector('[data-tour="limits"]')!;
+    const closed = () => {
+      expect(panel).toHaveClass("min-[901px]:hidden");
+      expect(area).toHaveAttribute("data-evidence", "closed");
+      // The map takes the whole width, and the disclaimer stays in view under it (FR-21).
+      expect(map).toHaveClass("col-start-1");
+      expect(disclaimer).toHaveTextContent(DISCLAIMER);
+      expect(disclaimer).not.toHaveClass("border-r");
+    };
+    const open = () => {
+      expect(panel).not.toHaveClass("min-[901px]:hidden");
+      expect(area).toHaveAttribute("data-evidence", "open");
+      expect(map).toHaveClass("col-start-2");
+      expect(disclaimer).toHaveTextContent(DISCLAIMER);
+    };
+    closed();
+    // The phone keeps its sheet: the Evidence tab still shows the panel there.
+    expect(panel).not.toHaveClass("max-[900px]:hidden");
+
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    open();
+    // Its own button closes it.
+    fireEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
+    closed();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select test zone at a place" }));
+    open();
+    // So does Esc.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    closed();
+  });
+
+  it("opens the evidence panel for a place in a shared link (#153)", async () => {
+    window.location.hash = "#at=27.8,45.6";
+    try {
+      api(coverage("full"));
+      render(<App />);
+      await screen.findByRole("checkbox");
+      expect(document.querySelector('[data-tour="evidence"]')).not.toHaveClass("min-[901px]:hidden");
+    } finally {
+      window.location.hash = "";
+    }
+  });
+
   it("folds the layers card on the map and opens it again (#145)", async () => {
     api(coverage("full"));
     render(<App />);

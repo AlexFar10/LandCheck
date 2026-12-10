@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { ArrowLeftRightIcon, MinusIcon, PlusIcon, XIcon } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { ArrowLeftRightIcon, ChevronDownIcon, InfoIcon, MinusIcon, PlusIcon, XIcon } from 'lucide-react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { SourceTag } from '@/components/SourceTag'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { clampDivider, type ComparePair } from './compare'
+import { CREDITS_SHOWN_MS } from './credits'
 import { groupByModule } from './evidence'
 import { LayerLegend } from './Legend'
 import { outlineDashes } from './legendStyle'
@@ -56,12 +58,18 @@ function LayerPicker({
 }) {
   const layer = layers.find((l) => l.id === value)
   const dash = layer ? (outlineDashes(layers)[layer.id] ?? null) : null
+  // Below 900 px the card is one row, and its source tag and legend fold away until asked for, so
+  // the two cards leave the map and the divider's grip in view (#144). On a wide screen they show.
+  const [open, setOpen] = useState(false)
+  const detailsId = useId()
   return (
-    <div className="pointer-events-auto flex min-w-0 flex-col gap-1 rounded-lg border bg-background/95 px-2.5 py-2 shadow-md">
-      <label className="flex min-w-0 flex-col gap-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-        {label}
+    <div className="pointer-events-auto flex min-w-0 flex-col gap-1 rounded-lg border bg-background/95 px-2.5 py-2 shadow-md max-[900px]:py-1.5">
+      <div className="flex min-w-0 items-center gap-1">
+      <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase max-[900px]:flex-row max-[900px]:items-center max-[900px]:gap-2">
+        {/* One width for "Left" and "Right" on a phone, so the two lists line up. */}
+        <span className="max-[900px]:w-10 max-[900px]:shrink-0">{label}</span>
         <select
-          className="h-8 max-w-full min-w-0 rounded-md border border-input bg-background px-2 text-[13px] font-medium tracking-normal text-foreground normal-case shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="h-8 max-w-full min-w-0 rounded-md border max-[900px]:flex-1 border-input bg-background px-2 text-[13px] font-medium tracking-normal text-foreground normal-case shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
           value={value}
           onChange={(event) => onChange(event.target.value)}
         >
@@ -80,16 +88,31 @@ function LayerPicker({
         </select>
       </label>
       {layer && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
-          <SourceTag item={layer} />
-          {/* On a phone the credits line below names the source, and the map needs the room. */}
-          <span className="max-[600px]:hidden">{layer.source_name}</span>
-        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-8 shrink-0 min-[901px]:hidden"
+          aria-label={`Legend of the ${label.toLowerCase()} layer`}
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronDownIcon aria-hidden="true" className={cn('transition-transform', open && 'rotate-180')} />
+        </Button>
       )}
-      {/* Each compared layer keeps its legend, whatever is ticked in the sidebar (FR-04). */}
+      </div>
       {layer && (
-        <div className="max-h-28 overflow-y-auto pt-0.5">
-          <LayerLegend layer={layer} dash={dash} />
+        <div id={detailsId} className={cn('flex flex-col gap-1', !open && 'max-[900px]:hidden')}>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
+            <SourceTag item={layer} />
+            {/* On a phone the credits name the source, and the map needs the room. */}
+            <span className="max-[600px]:hidden">{layer.source_name}</span>
+          </div>
+          {/* Each compared layer keeps its legend, whatever is ticked in the sidebar (FR-04). */}
+          <div className="max-h-28 overflow-y-auto pt-0.5">
+            <LayerLegend layer={layer} dash={dash} />
+          </div>
         </div>
       )}
     </div>
@@ -121,6 +144,20 @@ export function CompareMap({
   const box = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const { left: leftMap, setLeft, setRight } = useSyncedMaps()
+  // Below 900 px the credits show when the comparison opens or a side changes, then fold behind
+  // the "i" button after five seconds or when the maps are touched, as the map's own credits do
+  // (credits.ts, #144). The button opens them again. On a wide screen they always show.
+  const pairKey = `${pair.left}|${pair.right}`
+  const [credits, setCredits] = useState({ pair: pairKey, open: true, timed: true })
+  if (credits.pair !== pairKey) setCredits({ pair: pairKey, open: true, timed: true })
+  useEffect(() => {
+    if (!credits.timed) return
+    const timer = setTimeout(() => setCredits((c) => ({ ...c, open: false, timed: false })), CREDITS_SHOWN_MS)
+    return () => clearTimeout(timer)
+  }, [credits.timed, credits.pair])
+  const foldCredits = () => setCredits((c) => (c.open ? { ...c, open: false, timed: false } : c))
+  const creditsOpen = credits.open
+  const creditsId = useId()
   const left = layers.find((layer) => layer.id === pair.left)
   const right = layers.find((layer) => layer.id === pair.right)
   if (!left || !right) return null
@@ -171,7 +208,7 @@ export function CompareMap({
 
   return (
     <div ref={box} className="compare relative h-full w-full" data-testid="compare">
-      <div className="absolute inset-0">
+      <div className="absolute inset-0" onPointerDown={foldCredits} onWheel={foldCredits}>
         {/* Neither map shows its own credits or buttons: the divider would cut them. They are
             drawn once below, over both maps. */}
         <MapView
@@ -185,7 +222,12 @@ export function CompareMap({
           controls={false}
         />
       </div>
-      <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${position}%)` }}>
+      <div
+        className="absolute inset-0"
+        style={{ clipPath: `inset(0 0 0 ${position}%)` }}
+        onPointerDown={foldCredits}
+        onWheel={foldCredits}
+      >
         <MapView
           key={`right-${right.id}`}
           {...shared}
@@ -216,9 +258,11 @@ export function CompareMap({
         onKeyDown={onKeyDown}
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" />
+        {/* The grip. Below 900 px it sits a little above the middle, under the picker cards and
+            clear of the credits while they show (#144). */}
         <span
           aria-hidden="true"
-          className="absolute top-1/2 left-1/2 flex size-8 -translate-1/2 items-center justify-center rounded-full border bg-background shadow-md transition-transform group-hover:scale-110 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-active:scale-95"
+          className="absolute top-1/2 left-1/2 flex size-8 -translate-1/2 items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[max(40%,132px)] group-hover:scale-110 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-active:scale-95"
         >
           <ArrowLeftRightIcon className="size-4" />
         </span>
@@ -233,14 +277,34 @@ export function CompareMap({
         </Button>
       </div>
 
-      {/* The credits of the basemap and of both layers (FR-20), whatever the divider covers. */}
-      <p className="compare-credits absolute right-0 bottom-0 z-20 max-w-full bg-background/80 px-1.5 py-0.5 text-right text-[12px] leading-[18px] text-foreground/75">
-        ©{' '}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" className="underline-offset-2 hover:underline">
-          OpenStreetMap
-        </a>{' '}
-        contributors | Left: {left.attribution} | Right: {right.attribution}
-      </p>
+      {/* The credits of the basemap and of both layers (FR-20), whatever the divider covers. Below
+          900 px they fold behind an "i" button, like the map's own credits (#144). */}
+      <div className="compare-credits absolute right-0 bottom-0 z-20 max-w-full">
+        <p
+          id={creditsId}
+          className={cn(
+            'bg-background/80 px-1.5 py-0.5 text-right text-[12px] leading-[18px] text-foreground/75',
+            'max-[900px]:m-2.5 max-[900px]:rounded-xl max-[900px]:bg-background max-[900px]:py-1 max-[900px]:pr-9 max-[900px]:pl-2.5 max-[900px]:shadow-md',
+            !creditsOpen && 'max-[900px]:hidden',
+          )}
+        >
+          ©{' '}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" className="underline-offset-2 hover:underline">
+            OpenStreetMap
+          </a>{' '}
+          contributors | Left: {left.attribution} | Right: {right.attribution}
+        </p>
+        <button
+          type="button"
+          aria-label="Map credits"
+          aria-expanded={creditsOpen}
+          aria-controls={creditsId}
+          className="absolute right-3.5 bottom-3.5 flex size-7 items-center justify-center rounded-full bg-background text-foreground/75 shadow-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 min-[901px]:hidden"
+          onClick={() => setCredits((c) => ({ ...c, open: !c.open, timed: false }))}
+        >
+          <InfoIcon aria-hidden="true" className="size-4" />
+        </button>
+      </div>
 
       {/* Below the address search, which floats at the top of the map (#145). On a phone the
           search hides during a comparison, so the pickers take the top. */}

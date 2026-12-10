@@ -20,6 +20,7 @@ import {
 import { SignIn } from './SignIn'
 import { isSignInReason, type SignInReason } from './signInReason'
 import { LayerPanel } from './LayerPanel'
+import { MapLegend } from './Legend'
 import { EvidencePanel, type Around } from './EvidencePanel'
 import { CopyLink } from './CopyLink'
 import { ExportPdf } from './ExportPdf'
@@ -703,6 +704,18 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
               onFold={() => setLayersOpen(false)}
             />
           </div>
+          {/* The folded card leaves the legends of the layers that are on, so the map's colours
+              stay explained (FR-04). Wide screens only: below 900 px the sheet holds the layers.
+              A comparison has its own legends in the pickers. */}
+          {!layersOpen && compare === null && layers && (
+            <MapLegend
+              layers={layers}
+              visible={visible}
+              failed={failed}
+              unclassified={unclassified}
+              className="pointer-events-auto hidden min-[901px]:flex"
+            />
+          )}
         </div>
       </div>
       {page !== 'map' && (

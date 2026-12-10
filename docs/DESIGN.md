@@ -100,6 +100,8 @@ A card over the map, styled like a quiet sidebar menu:
 
 The printed report (`ExportReport.tsx`, "Print" in `web/src/index.css`) uses the panel's own components, so wording and badges stay the same. Nothing is behind a click, links print their address, and sample data is labelled. Every module is in it: one whose layers are all switched off gets a dashed card that says so, without a status badge. The disclaimer is printed once, at the top, and each source's citation once, in "Data credits" at the end. The panel's "Citation and technical details" (citation, zone ID, method and dataset version) is left out of the report, to keep it readable. A change to the evidence panel also changes the report, so check both.
 
+The report opens with a header (the place, the export date, the number of layers, and the notice in a box with a dark left edge) and a summary table, one row per layer, before the numbered sections: Map (the legend in two columns), Evidence by layer (one bordered block per layer) and Data credits. Its vertical spacing uses margins (`space-y-*`), not flex gaps, and it pads itself at the sides in print, so it keeps its spacing in every browser and with no print margins. The page footer gives "Page n of m" (#151).
+
 ## Motion
 
 Short and quiet. Nothing moves for long, and nothing moves at all for people who ask for reduced motion (`prefers-reduced-motion`).

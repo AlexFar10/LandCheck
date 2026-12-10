@@ -1055,7 +1055,7 @@ The figures behind the Overview and section pages ([#146](https://github.com/Ale
 | Clickable demo | **Alexandra + Emilia** | Figma wireframe, React map, selectable layer, clickable zone, evidence panel. Since December 2, Raul owns the legend ([#34](https://github.com/AlexFar10/LandCheck/issues/34)) and the evidence states ([#35](https://github.com/AlexFar10/LandCheck/issues/35)), and Emilia continues the design pass ([#40](https://github.com/AlexFar10/LandCheck/issues/40)) with help if needed | Each other |
 | Frontend design and shadcn/ui rebuild | **Raul** (December 2) | Section 10.5 design in `web/` with shadcn/ui, every existing state and test kept (LC-35) | Emilia |
 | Sign-in | **Raul** (December 2) | Accounts with password or Google sign-in and invite codes, off by default (LC-36) | Bianca |
-| Deployment | **Raul** (from Ceca, December 2) | `docs/DEPLOYMENT.md` steps 2 to 7, first production release on December 5 | Bianca |
+| Deployment | **Raul** (from Ceca, December 2) | `docs/DEPLOYMENT.md` steps 2 to 7, first production release through a reviewed PR from `dev` ([#149](https://github.com/AlexFar10/LandCheck/pull/149)) | Bianca |
 | Satellite data and integration | **Stefana + Alexandru** | EOCube project and access, one real dataset, backend exposure, source agreement | Each other |
 
 ### 14.2 Integration ownership
@@ -1336,6 +1336,8 @@ As an analyst, I want to see real flood polygons so that I can inspect the event
 - [x] Under the map, each layer's resolution and source are stated. The evidence section keeps the selected cell's values from the API, so the raster adds no numbers
 - [x] The export only draws precomputed files and never processes a scene (AGENTS.md rule 8). It may take up to 60 s, the app shows that it is being prepared, and a failure gives no partial PDF
 - [x] Only the basemap may be missing. If OpenStreetMap fails or takes more than 15 s, the map is drawn without it and the PDF says "Basemap not available. Layers are drawn without it." (Ceca, December 6)
+- [x] The report opens with the place, the export date and the number of layers, the disclaimer in a box, and a summary table: one row per visible layer (one per zone when there are several) with its status, the evidence panel's sentence and its source type, and one row for each module without a visible layer. It has no combined score. The sections after it are numbered (Map, Evidence by layer, Data credits), each layer's evidence is in its own block, and the pages are numbered ([#151](https://github.com/AlexFar10/LandCheck/issues/151))
+- [x] The report pads itself 10 mm at the sides, inside a small page margin, so its text keeps off the edge of the paper even when the print dialog's margins are set to none. Its spacing uses margins, which every browser keeps across page breaks (#151)
 
 The export uses the browser's print function with a print stylesheet, so it needs no PDF library. The analyst chooses "Save as PDF" in the print dialog, and turns off the browser's own headers and footers there for a clean page. The page title during printing, "Land Check evidence <lat>, <lng> <date>", becomes the suggested file name.
 
@@ -1465,9 +1467,8 @@ As the PDF export (LC-34), I need the full-resolution data of a grid layer, so t
 
 As the team, we want a stable release so that the demo is predictable.
 
-- [ ] The first release reaches `main` on December 5, before the pause (decided December 2)
-- [ ] `main` holds the tested `dev` commit, moved there by the promotion job (Section 17, rule 7)
-- [ ] Promotion is paused from December 8 (repository variable `PROMOTE_PAUSED=true`)
+- [ ] The first release reaches `main` through a reviewed PR from `dev` ([#149](https://github.com/AlexFar10/LandCheck/pull/149), Section 17, rule 7)
+- [ ] `main` holds the tested `dev` commit, and the deployed app tracks `main`
 - [ ] The deployed version reports the expected commit and dataset version
 - [ ] A release tag is created
 - [ ] No major merges follow without team agreement
@@ -1491,14 +1492,14 @@ As a presenter, I want a fallback so that a network outage does not end the demo
 4. Open the PR into `dev` using the template: issue reference, tests, UI screenshots and reviewer.
 5. **One person writes, another reviews.** No self-approval.
 6. Rebase on the latest `dev` before merging.
-7. `main` follows tested `dev`. Once [#47](https://github.com/AlexFar10/LandCheck/pull/47) is merged, the `Promote dev to main` job fast-forwards `main` to a `dev` commit after every GitHub check passes and staging reports that commit. The review on the PR into `dev` is the release review. Nobody pushes to `main` directly. Promotion is paused from December 8 (`PROMOTE_PAUSED=true`) so `main` stays stable for the demo. Until #47 is merged, `dev` reaches `main` through a reviewed PR.
+7. `main` takes tested `dev` only through a reviewed release PR from `dev` into `main`, such as [#149](https://github.com/AlexFar10/LandCheck/pull/149). The `Main only accepts dev` check fails any PR into `main` from another branch, except `hotfix/*`. The release PR lists the PRs and dataset version it brings. By team rule, which the person merging checks, it needs one teammate's approval and a green `CI passed`, is never self-approved, and is merged with **Create a merge commit**, never squash or rebase, so `main` keeps the history of `dev` and the next release PR starts in step. After the merge, `/health` must report the merge commit and dataset version, and the release is tagged ([`DEPLOYMENT.md`](DEPLOYMENT.md) Step 7). Nobody pushes to `main` directly. PRs merged into `dev` after a release reach `main` in the next release PR. The automatic promotion job proposed in [#47](https://github.com/AlexFar10/LandCheck/pull/47) was dropped, and #47 was closed on December 10 (D-20).
 8. Avoid merging untested data changes immediately before the demo.
 
 ```mermaid
 flowchart LR
     I[Issue] --> F[feature/ID-name]
     F -->|Reviewed PR| D[dev]
-    D -->|CI and staging pass, promotion job| M[main]
+    D -->|Reviewed release PR + CI| M[main]
     M -->|Auto-deploy| P[Live app]
 ```
 
@@ -1599,6 +1600,7 @@ Store the sample IDs and results in `docs/validation/`.
 | D-19 | Overview and section pages | Stefana's mockup C ([#146](https://github.com/AlexFar10/LandCheck/issues/146)): an Overview and a page per module plus Sources and method, opened from the menu. Every figure comes from a new `GET /api/v1/summary` (12.14) counted from the served dataset; figures the dataset does not hold are left out, and grid layers are shown as cells, not hectares (Section 10.5) | Raul | Dec 9 | **Decided** |
 | D-11 | Cadastre access for parcel input | Keep out of the MVP | Raul | After demo | Open |
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
+| D-20 | How `dev` reaches `main` | Through a reviewed release PR from `dev` into `main` ([#149](https://github.com/AlexFar10/LandCheck/pull/149) is the first), not the automatic promotion job proposed in [#47](https://github.com/AlexFar10/LandCheck/pull/47), which was closed. Open PRs go into `dev` once approved and reach `main` in the next release PR (Section 17, rule 7) | Raul | Dec 10 | **Decided** |
 
 ---
 

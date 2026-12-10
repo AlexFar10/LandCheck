@@ -8,7 +8,7 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 
 | Item | State |
 |---|---|
-| Live site | Old "under construction" page until the first production release on December 5 (Step 7) |
+| Live site | Old "under construction" page until the first production release through a reviewed PR from `dev` ([#149](https://github.com/AlexFar10/LandCheck/pull/149), Step 7) |
 | Staging | Runs the real app from `dev`, and `/health` passes. The old DNS failure in builds no longer reproduces ([#6](https://github.com/AlexFar10/LandCheck/issues/6), closed December 2) |
 | Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using the packaged pilot dataset |
 | Auto-deploy | On for `main`, so every push to `main` starts a deployment |
@@ -42,7 +42,7 @@ Lint and tests also run **inside the Docker build**, so their results appear in 
 | 4 | Test the container locally | Raul | Nov 25 |
 | 5 | Configure Coolify | Raul, server admin | Nov 25 |
 | 6 | Create staging from `dev` | Raul | Nov 26 |
-| 7 | First production release, through the promotion job in [#47](https://github.com/AlexFar10/LandCheck/pull/47) (Bianca reviews) | Raul | Dec 5 |
+| 7 | First production release, through a reviewed PR from `dev` ([#149](https://github.com/AlexFar10/LandCheck/pull/149), Ceca or Bianca reviews) | Raul | Dec 10 |
 | 8 | Set up HTTPS and harden the server | Server admin | Nov 28 |
 | 9 | Freeze and rehearse | Whole team | Dec 10 |
 
@@ -171,12 +171,24 @@ If the server does not have room for two apps, skip staging and test the contain
 
 ### Step 7: First production release
 
-1. Open a PR from `dev` to `main`.
-2. Wait for CI and a review, then merge.
-3. Click **Deploy** in Coolify and watch the build logs.
-4. Confirm that the log shows `===== CI: passed =====` and `/health` responds. Once FastAPI lands, also confirm its commit and dataset version.
-5. Once the map exists, click through the [demo script](PRD.md#21-demo-script).
-6. Turn **Auto Deploy on**.
+`main` takes `dev` only through a reviewed release PR ([PRD Section 17](PRD.md#17-git-workflow), rule 7). The first one is [#149](https://github.com/AlexFar10/LandCheck/pull/149), which promotes `dev` at `d82f0ce`. The automatic promotion job proposed in [#47](https://github.com/AlexFar10/LandCheck/pull/47) was dropped, and #47 is closed.
+
+Before merging:
+
+1. Confirm that Coolify uses the Dockerfile build pack (Step 5).
+2. Open a PR from `dev` to `main`. The `Main only accepts dev` check fails a PR from any other branch, except `hotfix/*`.
+3. In the description, list the PRs and the dataset version it brings, the deployments so far, and the release issue ([#55](https://github.com/AlexFar10/LandCheck/issues/55)).
+4. Wait for a green `CI passed` and one teammate's approval, then merge. No self-approval.
+
+After merging:
+
+5. Point the deployed app at `main` if it still tracks `dev`, click **Deploy** in Coolify, and watch the build logs.
+6. Confirm that the log shows `===== CI: passed =====` and that `/health` reports the merge commit and the dataset version.
+7. Click through the full path in [PRD Section 21](PRD.md#21-demo-script).
+8. Turn **Auto Deploy on**, if it is not on yet.
+9. Tag the release on `main` (Step 9).
+
+PRs merged into `dev` after this reach `main` in the next release PR (Section 4).
 
 ### Step 8: HTTPS and server hardening
 

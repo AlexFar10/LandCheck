@@ -32,6 +32,16 @@ export const TOUR_STEPS: TourStep[] = [
       'Click any place on the map, or type an address or paste a Google Maps link in the search box on the map. Press / to jump to the search.',
   },
   {
+    // The evidence column starts closed on a wide screen (#153), so this step shows where it is.
+    // Below 900 px the button is hidden and the card sits in the middle, so the text names the
+    // phone's tab too.
+    target: 'evidence-toggle',
+    panel: 'evidence',
+    title: 'Open and hide the evidence',
+    body:
+      'Evidence opens when you pick a place, and stays closed until then so the map has room. On a computer, the Evidence button next to Layers hides it and opens it again, and the place stays selected. On a phone, Evidence is a tab under the map.',
+  },
+  {
     target: 'evidence',
     panel: 'evidence',
     title: 'Read the evidence',
@@ -65,7 +75,7 @@ export const TOUR_STEPS: TourStep[] = [
   },
 ]
 
-/** "Step 2 of 8". */
+/** "Step 2 of 9". */
 export const stepLabel = (index: number, total: number) => `Step ${index + 1} of ${total}`
 
 /** The Settings popover (Settings.tsx). */

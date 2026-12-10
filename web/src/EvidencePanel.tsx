@@ -14,6 +14,7 @@ import {
   MousePointerClickIcon,
   RotateCwIcon,
   TriangleAlertIcon,
+  PanelLeftCloseIcon,
   XIcon,
 } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
@@ -63,6 +64,9 @@ interface Props {
   place?: { lng: number; lat: number } | null;
   onRetry: () => void;
   onClear?: () => void;
+  /** Hides the panel on a wide screen and keeps the place (#153). True when pressed from the
+   * keyboard (Enter or Space give a click with no count). */
+  onHide?: (byKeyboard: boolean) => void;
   /** Copy link and the PDF export, at the bottom of the panel (#145). */
   actions?: ReactNode;
   /** Switches a layer on, from its row in "At this place". */
@@ -93,6 +97,7 @@ export function EvidencePanel({
   place = null,
   onRetry,
   onClear,
+  onHide,
   actions,
   onShowLayer,
   around,
@@ -118,6 +123,24 @@ export function EvidencePanel({
           Evidence
         </h2>
         <div className="flex items-center gap-1">
+          {onHide && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Hide evidence"
+                  className="max-[900px]:hidden"
+                  onClick={(event) => onHide(event.detail === 0)}
+                >
+                  <PanelLeftCloseIcon aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                Hide evidence. The place stays selected.
+              </TooltipContent>
+            </Tooltip>
+          )}
           {evidence.status !== "idle" && onClear && (
             <Tooltip>
               <TooltipTrigger asChild>

@@ -29,6 +29,7 @@ import { MapLoading } from "./MapLoading";
 import { ZONES_PREFIX, reportUnclassified } from "./reportUnclassified";
 import { tileUrl } from "./tiles";
 import type { Layer, Place } from "./types";
+import { HIDDEN_LEFT_PX, steadyPan } from "./mapShift";
 
 /** Raster tile sources and layers, for layers drawn from their full-resolution raster. */
 const RASTER_PREFIX = "raster-";
@@ -63,6 +64,9 @@ interface Props {
   attribution?: false | string;
   /** false: no zoom buttons or scale. Read once. */
   controls?: boolean;
+  /** The map keeps still on screen when a panel opens or closes on its left (#153). For the main
+   * map only: the two maps of a comparison follow each other instead. */
+  steady?: boolean;
 }
 
 
@@ -112,9 +116,12 @@ export function MapView({
   onReady,
   attribution = "",
   controls = true,
+  steady = false,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
+  // Where the user last clicked, so a panel that opens over it can move it back into view.
+  const lastClick = useRef<{ lng: number; lat: number } | null>(null);
   // The click handler is registered once, so it reads the latest callbacks from here.
   const onSelectRef = useRef(onSelect);
   const onSelectPointRef = useRef(onSelectPoint);
@@ -197,6 +204,7 @@ export function MapView({
     instance.on("click", (e) => {
       const hit = zoneAt(e.point);
       const { lng, lat } = e.lngLat.wrap();
+      lastClick.current = { lng, lat };
       if (hit && hit.sourceLayer) {
         // Each tile layer is named after its dataset layer.
         onSelectRef.current(String(hit.properties.zone_id), hit.sourceLayer, {
@@ -268,6 +276,32 @@ export function MapView({
       map.current = null;
     };
   }, []);
+
+  // When the evidence panel opens or closes beside the map, the map's box moves. Panning by the
+  // difference keeps every place where it was on screen (#153). A flight, from a search or a
+  // recent place, already ends at its place, so it is left alone.
+  useEffect(() => {
+    const instance = map.current;
+    const box = container.current;
+    if (!steady || !instance || !box) return;
+    let before = box.getBoundingClientRect();
+    const onResize = () => {
+      const after = box.getBoundingClientRect();
+      const pan = steadyPan(before, after);
+      const opened = after.left > before.left;
+      before = after;
+      if (!pan || instance.isMoving()) return;
+      instance.panBy(pan, { animate: false });
+      // A click near the map's left edge is now under the panel: bring it back into view.
+      const clicked = lastClick.current;
+      if (opened && clicked && instance.project(clicked).x < HIDDEN_LEFT_PX)
+        instance.easeTo({ center: clicked, duration: 400 });
+    };
+    instance.on("resize", onResize);
+    return () => {
+      instance.off("resize", onResize);
+    };
+  }, [steady]);
 
   useEffect(() => {
     visibleRef.current = visible;
@@ -419,6 +453,9 @@ export function MapView({
     const skip = skipFirstFlight.current;
     skipFirstFlight.current = false;
     if (!instance || !flyTo || skip) return;
+    // The evidence panel may have just opened beside the map (#153). MapLibre only learns its new
+    // size on the next frame, and a flight that starts before that lands off centre.
+    instance.resize();
     const from = instance.getCenter();
     instance.flyTo({
       center: [flyTo.lng, flyTo.lat],

@@ -235,6 +235,28 @@
 .flash {
   animation: lc-flash 1.4s ease-out;
 }
+/* On a wide screen the evidence column slides in from the left when it opens, and back out when it
+ * closes, before the map takes its place (#153, EVIDENCE_LEAVE_MS in App.tsx). */
+@keyframes lc-slide-in-left {
+  from {
+    opacity: 0;
+    translate: -16px 0;
+  }
+}
+@keyframes lc-slide-out-left {
+  to {
+    opacity: 0;
+    translate: -24px 0;
+  }
+}
+@media (min-width: 901px) {
+  .evidence-enter {
+    animation: lc-slide-in-left 200ms ease-out;
+  }
+  .evidence-leave {
+    animation: lc-slide-out-left 180ms ease-in forwards;
+  }
+}
 /* Below 900 px, the panel the switch shows slides in (it replays each time it is shown). */
 @media (max-width: 900px) {
   .panel-enter {
@@ -290,6 +312,8 @@
   .enter,
   .flash,
   .panel-enter,
+  .evidence-enter,
+  .evidence-leave,
   [data-slot='tooltip-content'],
   .map-hint,
   [data-slot='dialog-overlay'][data-state='open'],

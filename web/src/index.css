@@ -93,10 +93,24 @@
 }
 
 /* Print: the PDF export (PRD LC-34). On screen the report is laid out out of sight, so its fonts
- * and map image load before the print dialog opens. While there is a report, only it prints. */
+ * and map image load before the print dialog opens. While there is a report, only it prints.
+ * The page margin is small at the sides because the report pads itself (below): its text keeps
+ * off the edge of the paper even when the print settings have no margins (#151). */
 @page {
   size: A4;
-  margin: 15mm;
+  margin: 16mm 8mm 18mm;
+  @bottom-left {
+    content: 'Land Check evidence report';
+    font: 400 8.5pt 'IBM Plex Sans', sans-serif;
+    color: #475569;
+    padding-left: 10mm;
+  }
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    font: 400 8.5pt 'IBM Plex Sans', sans-serif;
+    color: #475569;
+    padding-right: 10mm;
+  }
 }
 .print-report {
   @apply bg-background;
@@ -122,10 +136,13 @@
   body:has(> .print-report) > :not(.print-report) {
     display: none !important;
   }
+  .print-report {
+    padding-inline: 10mm;
+  }
   .print-report :is(h2, h3, h4, .keep-with-next) {
     break-after: avoid;
   }
-  .print-report :is(figure, li, dl, .keep-together, .keep-with-next) {
+  .print-report :is(figure, li, dl, tr, .keep-together, .keep-with-next) {
     break-inside: avoid;
   }
   /* On paper a link needs its address. */

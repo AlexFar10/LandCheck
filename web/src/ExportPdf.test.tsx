@@ -243,6 +243,29 @@ describe('the report', () => {
     expect(within(report).queryByRole('button')).toBeNull()
   })
 
+  it('starts with a summary: one row per visible layer, and the module without one (#151)', async () => {
+    serve()
+    const report = await exportReport()
+    const table = within(report).getByRole('table', { name: 'Summary by layer' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((row) => within(row).getByRole('rowheader').textContent)).toEqual([
+      'FloodLayer cems',
+      'FloodLayer s1',
+      'Ground stabilityLayer ground',
+      'Land use',
+    ])
+    expect(rows[0]).toHaveTextContent('ObservedFlooding observed on 2024-09-15.CEMS reference')
+    expect(rows[1]).toHaveTextContent(
+      'Not observedNo flooding mapped in this acquisition. This does not mean the area is safe.',
+    )
+    expect(rows[3]).toHaveTextContent('Not assessedThis module has not been assessed here.')
+    expect(report).not.toHaveTextContent('Layer hidden')
+    expect(report).toHaveTextContent('The report does not combine them into one score.')
+    // Before the map and the evidence.
+    const map = within(report).getByRole('region', { name: 'Map' })
+    expect(table.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('leaves the citation and technical details to the evidence panel', async () => {
     serve()
     const report = await exportReport()
@@ -287,8 +310,14 @@ describe('the report', () => {
     expect(ground.textContent).toBe(`Ground stability${SWITCHED_OFF}`)
     expect(report).not.toHaveTextContent('Layer ground')
     expect(report).not.toHaveTextContent('Citation ground')
-    // Flood still has evidence, and Land use has no layer at all.
-    expect(within(report).getAllByText(SWITCHED_OFF)).toHaveLength(1)
+    // Flood still has evidence, and Land use has no layer at all. The summary row (#151) says
+    // the same as the card, and has no status either.
+    expect(within(report).getAllByText(SWITCHED_OFF)).toHaveLength(2)
+    const row = within(within(report).getByRole('table', { name: 'Summary by layer' })).getByRole('row', {
+      name: /^Ground stability/,
+    })
+    expect(row).toHaveTextContent(`Ground stability${SWITCHED_OFF}`)
+    expect(row).not.toHaveTextContent(/Observed|No data|Not assessed/)
     expect(within(report).getByRole('region', { name: 'Land use' })).toHaveTextContent('Not assessed')
   })
 

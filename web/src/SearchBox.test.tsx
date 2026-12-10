@@ -64,10 +64,10 @@ describe('SearchBox', () => {
     await screen.findByText(SEARCH_MESSAGES.found(LABEL))
     const box = screen.getByTestId('search-message')
     expect(box).toHaveAttribute('data-pinned', 'false')
-    // Shown only while the search has focus, and never over the map's zoom buttons.
+    // Shown only while the search has focus, as wide as the search card (#145).
     expect(box.className).toMatch(/(^| )hidden( |$)/)
     expect(box.className).toContain('group-focus-within:flex')
-    expect(box.className).toContain('right-12')
+    expect(box.className).toContain('right-0 left-0')
     unmount()
 
     answer(() => json({ error: { code: 'ADDRESS_NOT_FOUND', message: 'x' } }, 404))

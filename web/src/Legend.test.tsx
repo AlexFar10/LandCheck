@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { COVERAGE_LEGEND } from './copy'
-import { CoverageLegend, LayerLegend } from './Legend'
+import { CoverageLegend, LayerLegend, MapLegend } from './Legend'
 import { LayerPanel } from './LayerPanel'
 import type { Layer } from './types'
 
@@ -242,4 +242,29 @@ it('gives each hatched swatch its own pattern id, so the printed report does not
   for (const rect of container.querySelectorAll('rect')) {
     expect(ids).toContain(rect.getAttribute('fill')?.replace(/^url\(#|\)$/g, ''))
   }
+})
+
+describe('legend on the map while the layers card is folded (#147 review)', () => {
+  it('lists only the switched-on layers, with their legends and the coverage line once', () => {
+    render(<MapLegend layers={layers} visible={{ del: true }} />)
+    const legend = screen.getByRole('region', { name: 'Map legend' })
+    expect(legend).toHaveTextContent(delineation.title)
+    expect(screen.getByRole('list', { name: `Legend: ${delineation.title}` })).toHaveTextContent(
+      'Mapped as flooded',
+    )
+    expect(legend).not.toHaveTextContent(monitoring.title)
+    expect(screen.getAllByText(COVERAGE_LEGEND)).toHaveLength(1)
+  })
+
+  it('says a failed layer could not be loaded instead of naming colours it does not draw', () => {
+    render(<MapLegend layers={layers} visible={{ del: true, monit: true }} failed={{ monit: true }} />)
+    expect(screen.getByRole('list', { name: `Legend: ${delineation.title}` })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: `Legend: ${monitoring.title}` })).toBeNull()
+    expect(screen.getByText('This layer could not be loaded.')).toBeInTheDocument()
+  })
+
+  it('shows nothing while no layer is on', () => {
+    const { container } = render(<MapLegend layers={layers} visible={{}} />)
+    expect(container).toBeEmptyDOMElement()
+  })
 })

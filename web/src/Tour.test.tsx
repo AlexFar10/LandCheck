@@ -148,12 +148,27 @@ describe('guided manual (#137)', () => {
     expect(TOUR_STEPS[3].body).toContain('Not observed and No data never mean the area is safe.')
   })
 
-  it('points each step at an element that is on the page', async () => {
+  it('points each step at one element that is on the page', async () => {
     render(<App />)
     await screen.findByRole('checkbox', { name: layer.title })
     for (const step of TOUR_STEPS) {
-      if (step.target) expect(document.querySelector(`[data-tour="${step.target}"]`)).not.toBeNull()
+      // Each panel exists once at every screen size (#145), so the ring has one place to go.
+      if (step.target) expect(document.querySelectorAll(`[data-tour="${step.target}"]`)).toHaveLength(1)
     }
+  })
+
+  it('unfolds the layers card on the map for the steps about layers (#145)', async () => {
+    remember(Date.now(), true)
+    render(<App />)
+    await screen.findByRole('checkbox', { name: layer.title })
+    fireEvent.click(screen.getByRole('button', { name: 'Hide layers' }))
+    const card = document.querySelector('[data-tour="layers"]')!
+    expect(card).toHaveClass('min-[901px]:hidden')
+    const settings = await openSettings()
+    fireEvent.click(within(settings).getByRole('button', { name: SETTINGS_COPY.openNow }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('dialog', { name: TOUR_STEPS[1].title })).toBeInTheDocument()
+    expect(card).not.toHaveClass('min-[901px]:hidden')
   })
 
   it('can be skipped or closed at any step', async () => {

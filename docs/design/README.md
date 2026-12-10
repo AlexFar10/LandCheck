@@ -30,3 +30,14 @@
 | `76-grid-selected-cell.jpg` | A selected grid cell keeps its outline |
 | `110-zone-selected-1440.jpg` | The layers sidebar with a layer's details open and two layers on, each with its legend in its row, and a flood zone selected with one title (first taken after #110 on `pilot-pechea/v2`) |
 | `110-place-selected-1440.jpg` | A clicked place, with a layer's date, source and method opened under "Details" (first taken after #110) |
+
+The `145-` files show the layout from Stefana's map overhaul mockups (#145, D-18), taken with Playwright on December 9 with `pilot-pechea/v5` and sign-in off:
+
+| File | State |
+|---|---|
+| `145-nothing-selected-1440.jpg` | Nothing selected: the menu column, the evidence steps, the search and the layers card over the map |
+| `145-place-selected-1440.jpg` | A place in a CEMS flood zone: the observed card filled, the other modules folded, Copy link and Export PDF at the bottom, the place under Recent places |
+| `145-place-no-data-1280.jpg` | A place outside the layer's coverage at 1280 × 800: the No data card dashed |
+| `145-compare-folded-1440.jpg` | A comparison: the layers card folded to the Layers button, the pickers under the search |
+| `145-guide-share-step-1440.jpg` | The guide's "Share a place" step pointing at Copy link and Export PDF |
+| `145-phone-390.jpg` | A phone, 390 × 844: nothing selected, a flood zone, the menu popover, and the layers in the sheet |

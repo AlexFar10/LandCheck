@@ -21,11 +21,13 @@ type State =
 interface Props extends ExportRequest {
   /** True when the error was a lost session and the sign-in screen takes over. */
   onAuthError: (err: unknown) => boolean
+  /** For the button, e.g. full width at the bottom of the evidence panel (#145). */
+  className?: string
 }
 
 /** The "Export PDF" button. It loads the whole report first and only then opens the browser's
  * print dialog, where "Save as PDF" makes the file. A failure prints nothing. */
-export function ExportPdf({ onAuthError, ...request }: Props) {
+export function ExportPdf({ onAuthError, className, ...request }: Props) {
   const [state, setState] = useState<State>({ kind: 'idle' })
   const running = useRef<AbortController | null>(null)
 
@@ -65,7 +67,7 @@ export function ExportPdf({ onAuthError, ...request }: Props) {
 
   return (
     <>
-      <Button variant="outline" onClick={() => void start()}>
+      <Button variant="outline" className={className} onClick={() => void start()}>
         <FileDownIcon aria-hidden="true" />
         Export PDF
       </Button>

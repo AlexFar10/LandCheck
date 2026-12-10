@@ -4,7 +4,8 @@
 export interface TourStep {
   /** The `data-tour` value of the element the step points at. Null for a centred card. */
   target: string | null
-  /** Below 900 px, the sheet tab that holds the target. */
+  /** The panel that holds the target: below 900 px the sheet shows it, and on a wide screen the
+   * layers card unfolds for it. */
   panel?: 'layers' | 'evidence'
   title: string
   body: string
@@ -27,7 +28,8 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: 'map',
     title: 'Pick a place',
-    body: 'Click any place on the map, or type an address in the search box at the top. Press / to jump to the search.',
+    body:
+      'Click any place on the map, or type an address or paste a Google Maps link in the search box on the map. Press / to jump to the search.',
   },
   {
     target: 'evidence',
@@ -41,7 +43,7 @@ export const TOUR_STEPS: TourStep[] = [
     panel: 'evidence',
     title: 'Share a place',
     body:
-      'With a place selected, the link button at the top of Evidence copies a link for a colleague, and Export PDF makes a report to save or print.',
+      'With a place selected, Copy link at the bottom of Evidence copies a link for a colleague, and Export PDF makes a report to save or print. Recent places in the menu takes you back to the places you checked.',
   },
   {
     target: 'compare',
@@ -54,12 +56,12 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'limits',
     title: 'Know the limits',
     body:
-      'The note at the bottom says what a result is not. Sources lists each dataset with its date, method and limitations.',
+      'The note under Evidence says what a result is not. Sources and method, in the menu, lists each dataset with its date, method and limitations.',
   },
   {
     target: 'settings',
     title: 'Open this guide again',
-    body: 'Settings, the gear at the top, opens this guide again or stops it from opening every 2 weeks.',
+    body: 'Settings, the gear button, opens this guide again or stops it from opening every 2 weeks.',
   },
 ]
 

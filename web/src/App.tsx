@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { InfoIcon, LogOutIcon, MousePointerClickIcon } from 'lucide-react'
+import { InfoIcon, LayersIcon, MousePointerClickIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { NEW_TAB_NOTE_ID } from '@/components/ExternalLink'
-import { LogoMark } from '@/components/LogoMark'
 import {
   ApiError,
   getHealth,
@@ -18,6 +18,7 @@ import {
 import { SignIn } from './SignIn'
 import { isSignInReason, type SignInReason } from './signInReason'
 import { LayerPanel } from './LayerPanel'
+import { MapLegend } from './Legend'
 import { EvidencePanel, type Around } from './EvidencePanel'
 import { CopyLink } from './CopyLink'
 import { ExportPdf } from './ExportPdf'
@@ -27,8 +28,9 @@ import { CompareMap } from './CompareMap'
 import { defaultPair, validPair, type ComparePair } from './compare'
 import { SHEET_ROWS, type Sheet } from './sheet'
 import { SheetHandle } from './SheetHandle'
-import { Methodology } from './Methodology'
+import { AppMenu } from './AppMenu'
 import { SearchBox } from './SearchBox'
+import { addRecent, readRecent, writeRecent } from './recentPlaces'
 import { covers } from './geo'
 import { Settings } from './Settings'
 import { Tour } from './Tour'
@@ -178,6 +180,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const [sheet, setSheet] = useState<Sheet>('half')
   // Two layers side by side, or null for the normal map.
   const [compare, setCompare] = useState<ComparePair | null>(null)
+  // The layers card on the map (#145). It starts folded when a link opens a comparison, so the
+  // card does not cover the comparison's pickers.
+  const [layersOpen, setLayersOpen] = useState(() => !linked.compare)
+  // The places last checked in this browser, for the menu (recentPlaces.ts). A linked place counts.
+  const [recent, setRecent] = useState<Place[]>(() =>
+    linked.at ? addRecent(readRecent(), linked.at) : readRecent(),
+  )
   // The layers on the map: the two compared ones during a comparison, else the sidebar's. The
   // evidence panel and the PDF follow the map, so they never describe other layers (#136 review).
   const onMap: Record<string, boolean> = compare
@@ -202,7 +211,12 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   const showPanel = useCallback((tab: 'evidence' | 'layers') => {
     setNarrowTab(tab)
     setSheet((prev) => (prev === 'peek' ? 'half' : prev))
+    if (tab === 'layers') setLayersOpen(true)
   }, [])
+
+  useEffect(() => {
+    writeRecent(recent)
+  }, [recent])
 
   useEffect(() => {
     let cancelled = false
@@ -336,6 +350,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     if (next?.kind !== 'zone' || !nextPlace) setAround(null)
     else if (!samePlace) setAround({ status: 'loading' })
     setPlace(nextPlace)
+    // Every place checked goes to the top of the recent places. Only the point is kept.
+    if (nextPlace) setRecent((prev) => addRecent(prev, nextPlace))
     if (next !== null) {
       setNarrowTab('evidence')
       setSheet((prev) => (prev === 'peek' ? 'half' : prev))
@@ -394,64 +410,63 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
 
   const isSample = health?.sample === true || layers?.some((layer) => layer.sample) === true
 
+  // The search card and the layers card float over the map (Stefana's mockups A and B, #145).
+  // Below 900 px their column dissolves (`contents`): the search stays over the top of the map and
+  // the layers go into the sheet, so each panel exists once and the guide finds one target.
+  const layersButton = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant={layersOpen ? 'default' : 'outline'}
+          size="icon"
+          aria-label="Layers"
+          aria-pressed={layersOpen}
+          aria-controls="layers-card"
+          className="size-11 shrink-0 rounded-xl shadow-md max-[900px]:hidden"
+          onClick={() => setLayersOpen((open) => !open)}
+        >
+          <LayersIcon aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{layersOpen ? 'Hide layers' : 'Show layers'}</TooltipContent>
+    </Tooltip>
+  )
+
   return (
-    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
-      <header className="relative z-20 grid h-14 grid-cols-[320px_minmax(0,1fr)_minmax(360px,auto)] items-center border-b bg-background max-[900px]:flex max-[900px]:h-auto max-[900px]:flex-wrap max-[900px]:justify-between max-[900px]:gap-2 max-[900px]:py-2">
-        <div className="flex min-w-0 items-center gap-2.5 px-4 max-[900px]:pr-14">
-          <LogoMark />
-          <div className="flex min-w-0 flex-col">
-            <h1 className="text-[15px] leading-[19px] font-semibold">Land Check</h1>
-            <p className="truncate text-xs leading-4 text-muted-foreground">
-              Pilot: Pechea, Galați County. Screening only.
-            </p>
-          </div>
-        </div>
-        {/* Address search goes here (#70). */}
-        <div className="relative min-w-0 px-4" data-tour="search">
-          <SearchBox
-            onFound={selectPlace}
-            onMiss={clearSearchedPlace}
-            hasData={
-              layers ? (lng, lat) => layers.some((layer) => covers(layer.coverage, lng, lat)) : undefined
-            }
+    <div className="grid h-full grid-cols-[220px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] max-[900px]:grid-cols-1 max-[900px]:grid-rows-[auto_minmax(0,1fr)]">
+      <AppMenu
+        account={account}
+        onSignOut={onSignOut}
+        signOutFailed={signOutFailed}
+        layers={layers ?? []}
+        recent={recent}
+        onRecent={(at) => {
+          // A recent place is only a point: no address text was kept (recentPlaces.ts).
+          setFlyTo({ lng: at.lng, lat: at.lat })
+          select({ kind: 'point', lng: at.lng, lat: at.lat })
+        }}
+        onClearRecent={() => setRecent([])}
+        onCheckPlace={() => {
+          const search = document.getElementById('address-search')
+          if (search instanceof HTMLInputElement) search.focus()
+        }}
+        settings={
+          <Settings
+            remind={guide.remind}
+            onRemind={guide.setRemind}
+            onOpenGuide={guide.open}
+            saved={guide.saved}
           />
-        </div>
-        <div className="flex min-w-0 items-center justify-end gap-3 px-4">
-          {/* Below 900 px the header wraps, and the gear stays at the top right. */}
-          <div className="max-[900px]:absolute max-[900px]:top-2 max-[900px]:right-3">
-            <Settings
-              remind={guide.remind}
-              onRemind={guide.setRemind}
-              onOpenGuide={guide.open}
-              saved={guide.saved}
-            />
-          </div>
-          {account && (
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-[12.5px] text-ink-2" title={account.name || undefined}>
-                <span className="sr-only">Signed in as </span>
-                {account.email}
-              </span>
-              <Button variant="ghost" size="sm" onClick={onSignOut}>
-                <LogOutIcon aria-hidden="true" />
-                Sign out
-              </Button>
-              {signOutFailed && (
-                <span role="alert" className="text-[12px] whitespace-nowrap text-danger">
-                  Sign-out failed. Try again.
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </header>
+        }
+      />
 
       {/* Below 900 px the map sits above a sheet that holds the switch and one panel. The map
           runs 16 px under the sheet's rounded top. The sheet's three sizes are the third row's
           height (sheet.ts), and the map shrinks with it, so its credits stay in view. */}
       <div
         className={cn(
-          'sheet-area grid min-h-0 grid-cols-[320px_minmax(0,1fr)_360px] max-[900px]:grid-cols-1',
+          'sheet-area relative grid min-h-0 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] max-[1300px]:grid-cols-[360px_minmax(0,1fr)] max-[900px]:grid-cols-1',
           SHEET_ROWS[sheet],
         )}
         data-sheet={sheet}
@@ -483,89 +498,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         </div>
         <div
           className={cn(
-            'min-h-0 border-r max-[900px]:z-10 max-[900px]:col-start-1 max-[900px]:row-start-3 max-[900px]:overflow-hidden max-[900px]:border-r-0 max-[900px]:bg-background',
-            'panel-enter',
-            narrowTab !== 'layers' && 'max-[900px]:hidden',
-          )}
-          data-tour="layers"
-        >
-          <LayerPanel
-            health={health}
-            layers={layers}
-            error={error}
-            visible={visible}
-            failed={failed}
-            loading={loading}
-            unclassified={unclassified}
-            onToggle={setLayerVisible}
-            highlight={highlight}
-            comparing={compare !== null}
-            onCompare={
-              layers && defaultPair(layers, visible)
-                ? () => setCompare((prev) => (prev ? null : defaultPair(layers, visible)))
-                : undefined
-            }
-            picked={pickedYears}
-            onPick={(id, layerId) => setPickedYears((prev) => ({ ...prev, [id]: layerId }))}
-          />
-        </div>
-        <main
-          aria-label="Map"
-          data-tour="map"
-          className="relative isolate min-h-0 min-w-0 overflow-hidden max-[900px]:col-start-1 max-[900px]:row-start-1 max-[900px]:-mb-4"
-        >
-          {compare && layers ? (
-            <CompareMap
-              layers={layers}
-              pair={compare}
-              onPair={setCompare}
-              onClose={() => setCompare(null)}
-              selectedId={selectedId}
-              point={selection?.kind === 'point' ? selection : null}
-              flyTo={flyTo}
-              startCamera={lastCamera}
-              onCamera={keepCamera}
-              onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
-              onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
-              onLayerError={markLayerFailed}
-              onLayerLoading={setLayerLoading}
-              loadingTitles={loadingTitles}
-            />
-          ) : (
-            <MapView
-              layers={layers ?? []}
-              visible={visible}
-              selectedId={selectedId}
-              point={selection?.kind === 'point' ? selection : null}
-              flyTo={flyTo}
-              startCamera={lastCamera}
-              onCamera={keepCamera}
-              onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
-              onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
-              onLayerError={markLayerFailed}
-              onLayerLoading={setLayerLoading}
-              loadingTitles={loadingTitles}
-              onUnclassified={setLayerUnclassified}
-            />
-          )}
-          {selection === null && compare === null && layers !== null && layers.length > 0 && (
-            <p className="map-hint pointer-events-none absolute top-3 left-3 z-10 flex max-w-[calc(100%-5rem)] items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 text-[12.5px] leading-[18px] text-ink-2 shadow-md">
-              <MousePointerClickIcon aria-hidden="true" className="size-4 shrink-0" />
-              Click any place on the map, or search an address, to see what each source recorded there.
-            </p>
-          )}
-          {isSample && (
-            // The layer panel announces sample data. This only marks the map.
-            <div aria-hidden="true" className="pointer-events-none absolute inset-1.5 z-10 rounded-md border-2 border-dashed border-sample">
-              <span className="absolute top-2 left-1/2 -translate-x-1/2 rounded bg-sample px-2.5 py-1 text-xs font-semibold tracking-wider text-white">
-                SAMPLE DATA
-              </span>
-            </div>
-          )}
-        </main>
-        <div
-          className={cn(
-            'min-h-0 border-l max-[900px]:z-10 max-[900px]:col-start-1 max-[900px]:row-start-3 max-[900px]:overflow-hidden max-[900px]:border-l-0 max-[900px]:bg-background',
+            'col-start-1 row-start-1 min-h-0 border-r max-[900px]:z-10 max-[900px]:row-start-3 max-[900px]:overflow-hidden max-[900px]:border-r-0 max-[900px]:bg-background',
             'panel-enter',
             narrowTab !== 'evidence' && 'max-[900px]:hidden',
           )}
@@ -608,15 +541,145 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             }
           />
         </div>
+        {/* The disclaimer stays in view without opening anything (FR-21): under the evidence, and
+            below 900 px under the sheet in every size. */}
+        <footer
+          data-tour="limits"
+          className="col-start-1 row-start-2 flex gap-2 border-t border-r bg-subtle px-4 py-2.5 text-[12px] leading-[17px] text-ink-2 max-[900px]:z-10 max-[900px]:row-start-4 max-[900px]:border-r-0 max-[900px]:py-1.5"
+        >
+          <InfoIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+          <p>{DISCLAIMER}</p>
+        </footer>
+        <main
+          aria-label="Map"
+          data-tour="map"
+          className="relative isolate col-start-2 row-span-2 row-start-1 min-h-0 min-w-0 overflow-hidden max-[900px]:col-start-1 max-[900px]:row-span-1 max-[900px]:row-start-1 max-[900px]:-mb-4"
+        >
+          {compare && layers ? (
+            <CompareMap
+              layers={layers}
+              pair={compare}
+              onPair={setCompare}
+              onClose={() => setCompare(null)}
+              selectedId={selectedId}
+              point={selection?.kind === 'point' ? selection : null}
+              flyTo={flyTo}
+              startCamera={lastCamera}
+              onCamera={keepCamera}
+              onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
+              onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
+              onLayerError={markLayerFailed}
+              onLayerLoading={setLayerLoading}
+              loadingTitles={loadingTitles}
+            />
+          ) : (
+            <MapView
+              layers={layers ?? []}
+              visible={visible}
+              selectedId={selectedId}
+              point={selection?.kind === 'point' ? selection : null}
+              flyTo={flyTo}
+              startCamera={lastCamera}
+              onCamera={keepCamera}
+              onSelect={(id, layerId, at) => select({ kind: 'zone', id, layerId }, at)}
+              onSelectPoint={(lng, lat) => select({ kind: 'point', lng, lat })}
+              onLayerError={markLayerFailed}
+              onLayerLoading={setLayerLoading}
+              loadingTitles={loadingTitles}
+              onUnclassified={setLayerUnclassified}
+            />
+          )}
+          {isSample && (
+            // The layer panel announces sample data. This only marks the map.
+            <div aria-hidden="true" className="pointer-events-none absolute inset-1.5 z-10 rounded-md border-2 border-dashed border-sample">
+              <span className="absolute top-2 right-14 rounded bg-sample px-2.5 py-1 text-xs font-semibold tracking-wider text-white max-[900px]:top-auto max-[900px]:right-auto max-[900px]:bottom-7 max-[900px]:left-1/2 max-[900px]:-translate-x-1/2">
+                SAMPLE DATA
+              </span>
+            </div>
+          )}
+        </main>
+
+        {/* The left of the map holds the cards, up to the zoom buttons. The credits keep to the
+            right of the layers card (index.css), so no card covers them. */}
+        <div className="pointer-events-none absolute top-3 right-14 bottom-3 left-[412px] z-10 flex flex-col items-start gap-2 max-[1300px]:left-[372px] max-[900px]:contents">
+          {/* Below 900 px it stops short of the zoom buttons, and a comparison hides it: its
+              pickers need the top of the small map, and the credits stay clear. */}
+          <div
+            className={cn(
+              'pointer-events-auto flex w-full max-w-[480px] flex-col gap-2 max-[900px]:col-start-1 max-[900px]:row-start-1 max-[900px]:m-3 max-[900px]:mr-14 max-[900px]:w-auto max-[900px]:max-w-none max-[900px]:self-start',
+              compare && 'max-[900px]:hidden',
+            )}
+          >
+            <div className="flex items-start gap-2">
+              <div className="relative min-w-0 flex-1" data-tour="search">
+                <SearchBox
+                  onFound={selectPlace}
+                  onMiss={clearSearchedPlace}
+                  hasData={
+                    layers ? (lng, lat) => layers.some((layer) => covers(layer.coverage, lng, lat)) : undefined
+                  }
+                />
+              </div>
+              {layersButton}
+            </div>
+            {selection === null && compare === null && layers !== null && layers.length > 0 && (
+              <p className="map-hint flex max-w-[340px] items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 text-[12.5px] leading-[18px] text-ink-2 shadow-md max-[900px]:max-w-none">
+                <MousePointerClickIcon aria-hidden="true" className="size-4 shrink-0" />
+                Click any place on the map, or search an address, to see what each source recorded there.
+              </p>
+            )}
+          </div>
+          <div
+            id="layers-card"
+            className={cn(
+              'pointer-events-auto min-h-0 w-[340px] max-w-full overflow-hidden rounded-xl border bg-subtle shadow-md max-[900px]:z-10 max-[900px]:w-auto max-[900px]:col-start-1 max-[900px]:row-start-3 max-[900px]:rounded-none max-[900px]:border-0 max-[900px]:bg-background max-[900px]:shadow-none',
+              'panel-enter',
+              narrowTab !== 'layers' && 'max-[900px]:hidden',
+              !layersOpen && 'min-[901px]:hidden',
+            )}
+            data-tour="layers"
+          >
+            <LayerPanel
+              health={health}
+              layers={layers}
+              error={error}
+              visible={visible}
+              failed={failed}
+              loading={loading}
+              unclassified={unclassified}
+              onToggle={setLayerVisible}
+              highlight={highlight}
+              comparing={compare !== null}
+              onCompare={
+                layers && defaultPair(layers, visible)
+                  ? () => {
+                      const next = compare ? null : defaultPair(layers, visible)
+                      setCompare(next)
+                      // The card would cover the comparison's pickers, so it folds away.
+                      if (next) setLayersOpen(false)
+                    }
+                  : undefined
+              }
+              picked={pickedYears}
+              onPick={(id, layerId) => setPickedYears((prev) => ({ ...prev, [id]: layerId }))}
+              onFold={() => setLayersOpen(false)}
+            />
+          </div>
+          {/* The folded card leaves the legends of the layers that are on, so the map's colours
+              stay explained (FR-04). Wide screens only: below 900 px the sheet holds the layers.
+              A comparison has its own legends in the pickers. */}
+          {!layersOpen && compare === null && layers && (
+            <MapLegend
+              layers={layers}
+              visible={visible}
+              failed={failed}
+              unclassified={unclassified}
+              className="pointer-events-auto hidden min-[901px]:flex"
+            />
+          )}
+        </div>
       </div>
 
-      <footer data-tour="limits" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t bg-background px-4 py-2">
-        <p className="flex items-center gap-2 text-[13px] leading-[18px] text-ink-2">
-          <InfoIcon aria-hidden="true" className="size-4 shrink-0" />
-          {DISCLAIMER}
-        </p>
-        <Methodology layers={layers ?? []} />
-      </footer>
       {guide.step !== null && (
         <Tour
           steps={TOUR_STEPS}

@@ -37,11 +37,11 @@ Tick a box only after seeing the feature work on the deployed app with the demo 
 ### 2. The map screen (LC-35, #72, #110)
 
 - [ ] **Live.** Header: "Land Check", "Pilot: Pechea, Galați County. Screening only.", the address search, the account.
-- [ ] Three columns: layers on the left, the map in the middle, evidence on the right.
+- [ ] Three columns: the menu on the left, the evidence, then the map with the search and the layers card over its left side (#145).
 - [ ] **Live (#130).** Below 900 px the map comes first, then an Evidence/Layers switch (two buttons) and the chosen panel. Selecting a place switches to Evidence.
 - [ ] OpenStreetMap basemap with its credit on the map (D-12).
 - [ ] The dashed line is the coverage boundary of the visible layers.
-- [ ] The footer holds the disclaimer and a small "Sources" button.
+- [ ] The disclaimer sits under the evidence, and "Sources and method" is in the menu.
 - Design rules and the motion table: [`DESIGN.md`](DESIGN.md). Screenshots: `design/screenshots/110-zone-selected-1440.jpg`, `110-place-selected-1440.jpg`.
 
 ### 3. Layers sidebar (LC-19, #34, #110)
@@ -127,7 +127,7 @@ Facts from `datasets/pilot-pechea/v*/manifest.json`. Only the 15 September layer
 
 ### 11. Sources and method (LC-25, FR-22, #53)
 
-- [ ] **Live.** The footer's "Sources" button opens "Sources and method": how to read the map, how to read the evidence, how the Copernicus EMS layers are prepared, and each layer's source, date, method, limitations and citation, all from the API.
+- [ ] **Live.** "Sources and method" in the menu opens the dialog of that name: how to read the map, how to read the evidence, how the Copernicus EMS layers are prepared, and each layer's source, date, method, limitations and citation, all from the API.
 
 ### 12. Sample data guard (rule 6)
 

@@ -16,9 +16,9 @@ describe('phone sheet sizes', () => {
     expect(tapSheet('full')).toBe('peek')
   })
 
-  it('keeps the same three rows in every size, so the change can animate', () => {
+  it('keeps the same four rows in every size, so the change can animate', () => {
     for (const rows of Object.values(SHEET_ROWS)) {
-      expect(rows).toMatch(/^max-\[900px\]:grid-rows-\[minmax\(0,1fr\)_auto_[^_]+\]$/)
+      expect(rows).toMatch(/^max-\[900px\]:grid-rows-\[minmax\(0,1fr\)_auto_[^_]+_auto\]$/)
     }
   })
 })

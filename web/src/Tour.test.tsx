@@ -135,6 +135,7 @@ describe('guided manual (#137)', () => {
       null,
       'layers',
       'map',
+      'evidence-toggle',
       'evidence',
       'evidence-actions',
       'compare',
@@ -145,7 +146,7 @@ describe('guided manual (#137)', () => {
     for (const step of TOUR_STEPS) {
       expect(step.body.replace('never mean the area is safe', '')).not.toMatch(/safe|low risk/i)
     }
-    expect(TOUR_STEPS[3].body).toContain('Not observed and No data never mean the area is safe.')
+    expect(TOUR_STEPS[4].body).toContain('Not observed and No data never mean the area is safe.')
   })
 
   it('points each step at one element that is on the page', async () => {
@@ -189,6 +190,25 @@ describe('guided manual (#137)', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(guide()).not.toBeInTheDocument()
     await vi.waitFor(() => expect(state()).toBe('closed'))
+  })
+
+  it('shows the Evidence button, since the evidence starts closed (#153)', async () => {
+    render(<App />)
+    const card = await screen.findByRole('dialog', { name: TOUR_STEPS[0].title })
+    const i = TOUR_STEPS.findIndex((step) => step.target === 'evidence-toggle')
+    // It comes right after picking a place and before reading the evidence.
+    expect(TOUR_STEPS[i - 1].target).toBe('map')
+    expect(TOUR_STEPS[i + 1].target).toBe('evidence')
+    for (let n = 0; n < i; n++) fireEvent.keyDown(card, { key: 'ArrowRight' })
+    const step = screen.getByRole('dialog', { name: 'Open and hide the evidence' })
+    expect(step).toHaveTextContent(`Step ${i + 1} of ${TOUR_STEPS.length}`)
+    // The ring goes round the button, shown pressed with the evidence open beside it.
+    const toggle = screen.getByRole('button', { name: 'Evidence panel' })
+    expect(toggle).toHaveAttribute('data-tour', 'evidence-toggle')
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(document.querySelector('.sheet-area')).toHaveAttribute('data-evidence', 'open')
+    // The button is hidden on a phone, so the text names the phone's tab too.
+    expect(step).toHaveTextContent('On a phone, Evidence is a tab under the map.')
   })
 
   it('can be skipped or closed at any step', async () => {

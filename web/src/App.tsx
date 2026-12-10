@@ -483,6 +483,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           aria-label="Evidence panel"
           aria-pressed={evidenceShown}
           aria-controls="evidence-column"
+          data-tour="evidence-toggle"
           className="size-11 shrink-0 rounded-xl shadow-md max-[900px]:hidden"
           onClick={() => setEvidenceOpen(!evidenceShown)}
         >

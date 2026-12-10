@@ -174,20 +174,21 @@ describe('guided manual (#137)', () => {
   it('opens the evidence panel on a wide screen for the steps about the evidence (#153)', async () => {
     render(<App />)
     const card = await screen.findByRole('dialog', { name: TOUR_STEPS[0].title })
-    const panel = document.querySelector('[data-tour="evidence"]')!
-    const closed = () => expect(panel).toHaveClass('min-[901px]:hidden')
+    const area = document.querySelector('.sheet-area')!
+    const state = () => area.getAttribute('data-evidence')
     // Nothing is selected, so the panel is closed until a step needs it.
-    closed()
+    expect(state()).toBe('closed')
     TOUR_STEPS.forEach((step, i) => {
       expect(screen.getByRole('dialog', { name: step.title })).toBeInTheDocument()
-      if (step.panel === 'evidence') expect(panel).not.toHaveClass('min-[901px]:hidden')
-      else closed()
+      // After an evidence step the panel slides out ("closing"), then it is closed.
+      if (step.panel === 'evidence') expect(state()).toBe('open')
+      else expect(state()).not.toBe('open')
       if (i < TOUR_STEPS.length - 1) fireEvent.keyDown(card, { key: 'ArrowRight' })
     })
     expect(TOUR_STEPS.some((step) => step.panel === 'evidence')).toBe(true)
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(guide()).not.toBeInTheDocument()
-    closed()
+    await vi.waitFor(() => expect(state()).toBe('closed'))
   })
 
   it('can be skipped or closed at any step', async () => {

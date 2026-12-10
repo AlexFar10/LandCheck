@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { InfoIcon, LayersIcon, MousePointerClickIcon } from 'lucide-react'
+import { InfoIcon, LayersIcon, MousePointerClickIcon, PanelLeftIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -43,6 +43,9 @@ import { DISCLAIMER } from './copy'
 import { formatViewHash, initialViewHash, parseViewHash, type Page, type ViewState } from './viewLink'
 import { SectionPage, type SummaryState } from './pages/SectionPage'
 import type { Evidence, Health, Layer, Place, Selection } from './types'
+
+/** How long the evidence panel takes to slide out (`.evidence-leave` in index.css). */
+const EVIDENCE_LEAVE_MS = 180
 
 function sameSelection(a: Selection | null, b: Selection | null): boolean {
   if (a?.kind === 'zone' && b?.kind === 'zone') return a.id === b.id
@@ -186,6 +189,10 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   // The layers card on the map (#145). It starts folded when a link opens a comparison, so the
   // card does not cover the comparison's pickers.
   const [layersOpen, setLayersOpen] = useState(() => !linked.compare)
+  // The evidence column on a wide screen (#153). A selection opens it. The Evidence button and the
+  // panel's hide button close and reopen it without clearing the place, and clearing the selection
+  // closes it. Below 900 px the sheet holds the panel whatever this says.
+  const [evidenceOpen, setEvidenceOpen] = useState(() => linkedSelection(linked) !== null)
   // The places last checked in this browser, for the menu (recentPlaces.ts). A linked place counts.
   const [recent, setRecent] = useState<Place[]>(() =>
     linked.at ? addRecent(readRecent(), linked.at) : readRecent(),
@@ -366,6 +373,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       setSelection(null)
       setPlace(null)
       setAround(null)
+      setEvidenceOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -386,6 +394,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       setNarrowTab('evidence')
       setSheet((prev) => (prev === 'peek' ? 'half' : prev))
     }
+    // Even the place already selected reopens a hidden column.
+    setEvidenceOpen(next !== null)
     if (sameSelection(next, selection)) return
     setSelection(next)
     if (next !== null) setEvidence({ status: 'loading' })
@@ -411,11 +421,25 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
 
   // With nothing selected the panel is always idle, whatever the last request did.
   const shownEvidence: Evidence = selection === null ? { status: 'idle' } : evidence
-  // On a wide screen the evidence panel is closed while nothing is selected, so the map has the
-  // whole width while the user looks around. A selection opens it, and clearing it closes it. The
-  // guide opens it for its steps about the evidence (#153). Below 900 px the sheet holds it.
+  // On a wide screen the evidence column is closed until a place is selected, so the map has the
+  // whole width while the user looks around (#153). The guide opens it for its evidence steps.
   const guidePanel = guide.step !== null ? TOUR_STEPS[guide.step]?.panel : undefined
-  const evidenceOpen = selection !== null || (page === 'map' && guidePanel === 'evidence')
+  const evidenceShown = evidenceOpen || (page === 'map' && guidePanel === 'evidence')
+  // When it closes, the panel slides out first and the map takes its place after, unless the
+  // system asks for reduced motion. Derived during render, so no frame shows it gone too early.
+  const [wasShown, setWasShown] = useState(evidenceShown)
+  const [leaving, setLeaving] = useState(false)
+  if (wasShown !== evidenceShown) {
+    setWasShown(evidenceShown)
+    setLeaving(!evidenceShown && !(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false))
+  }
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setLeaving(false), EVIDENCE_LEAVE_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
+  // The column keeps its place in the layout while the panel slides out.
+  const evidenceColumn = evidenceShown || leaving
   const selectedId = selection?.kind === 'zone' ? selection.id : null
 
   // Sets the state the checkbox asks for instead of flipping it, so a repeated event is harmless.
@@ -448,6 +472,27 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   // The search card and the layers card float over the map (Stefana's mockups A and B, #145).
   // Below 900 px their column dissolves (`contents`): the search stays over the top of the map and
   // the layers go into the sheet, so each panel exists once and the guide finds one target.
+  // Beside the Layers button: hides and shows the evidence column without clearing the place.
+  const evidenceButton = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant={evidenceShown ? 'default' : 'outline'}
+          size="icon"
+          aria-label="Evidence panel"
+          aria-pressed={evidenceShown}
+          aria-controls="evidence-column"
+          className="size-11 shrink-0 rounded-xl shadow-md max-[900px]:hidden"
+          onClick={() => setEvidenceOpen(!evidenceShown)}
+        >
+          <PanelLeftIcon aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{evidenceShown ? 'Hide evidence' : 'Show evidence'}</TooltipContent>
+    </Tooltip>
+  )
+
   const layersButton = (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -509,7 +554,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       <div
         className={cn(
           'sheet-area relative col-start-2 row-start-1 grid min-h-0 grid-rows-[minmax(0,1fr)_auto] max-[900px]:col-start-1 max-[900px]:row-start-2 max-[900px]:grid-cols-1',
-          evidenceOpen
+          evidenceColumn
             ? 'grid-cols-[400px_minmax(0,1fr)] max-[1300px]:grid-cols-[360px_minmax(0,1fr)]'
             : 'grid-cols-[minmax(0,1fr)]',
           SHEET_ROWS[sheet],
@@ -517,7 +562,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         )}
         inert={page !== 'map'}
         data-sheet={sheet}
-        data-evidence={evidenceOpen ? 'open' : 'closed'}
+        data-evidence={evidenceShown ? 'open' : leaving ? 'closing' : 'closed'}
       >
         <div
           role="group"
@@ -549,8 +594,11 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             'col-start-1 row-start-1 min-h-0 border-r max-[900px]:z-10 max-[900px]:row-start-3 max-[900px]:overflow-hidden max-[900px]:border-r-0 max-[900px]:bg-background',
             'panel-enter',
             narrowTab !== 'evidence' && 'max-[900px]:hidden',
-            !evidenceOpen && 'min-[901px]:hidden',
+            !evidenceColumn && 'min-[901px]:hidden',
+            evidenceShown ? 'evidence-enter' : leaving && 'evidence-leave',
           )}
+          id="evidence-column"
+          inert={leaving}
           data-tour="evidence"
         >
           <EvidencePanel
@@ -561,6 +609,13 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
             place={selection?.kind === 'point' ? selection : null}
             placeLabel={selection?.kind === 'point' ? selection.label : undefined}
             onRetry={retryEvidence}
+            onHide={(byKeyboard) => {
+              setEvidenceOpen(false)
+              // From the keyboard, the focus goes to the Evidence button over the map, which opens
+              // the panel again. A mouse user sees that button already, without its tooltip.
+              if (byKeyboard)
+                document.querySelector<HTMLElement>('[aria-controls="evidence-column"]')?.focus()
+            }}
             onClear={() => {
               select(null)
               // On a wide screen the panel closes with its button, so the focus goes to the map,
@@ -603,7 +658,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           data-tour="limits"
           className={cn(
             'col-start-1 row-start-2 flex gap-2 border-t bg-subtle px-4 py-2.5 text-[12px] leading-[17px] text-ink-2 max-[900px]:z-10 max-[900px]:row-start-4 max-[900px]:border-r-0 max-[900px]:py-1.5',
-            evidenceOpen && 'border-r',
+            evidenceColumn && 'border-r',
           )}
         >
           <InfoIcon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
@@ -614,7 +669,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           data-tour="map"
           className={cn(
             'relative isolate row-start-1 min-h-0 min-w-0 overflow-hidden max-[900px]:col-start-1 max-[900px]:row-span-1 max-[900px]:row-start-1 max-[900px]:-mb-4',
-            evidenceOpen ? 'col-start-2 row-span-2' : 'col-start-1 row-span-1',
+            evidenceColumn ? 'col-start-2 row-span-2' : 'col-start-1 row-span-1',
           )}
         >
           {compare && layers ? (
@@ -670,7 +725,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           className={cn(
             'pointer-events-none absolute top-3 right-14 bottom-3 left-3 z-10 flex flex-col items-start gap-2 max-[900px]:contents',
             // An absolutely placed grid child needs its end lines: `auto` means the grid's edge.
-            evidenceOpen ? 'col-start-2 row-start-1 row-end-3' : 'col-start-1 row-start-1 row-end-2',
+            evidenceColumn ? 'col-start-2 row-start-1 row-end-3' : 'col-start-1 row-start-1 row-end-2',
           )}
         >
           {/* Below 900 px it stops short of the zoom buttons, and a comparison hides it: its
@@ -691,6 +746,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
                   }
                 />
               </div>
+              {evidenceButton}
               {layersButton}
             </div>
             {selection === null && compare === null && layers !== null && layers.length > 0 && (

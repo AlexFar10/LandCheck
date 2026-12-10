@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import {
@@ -764,9 +764,11 @@ describe("App", () => {
     const area = document.querySelector(".sheet-area")!;
     const map = screen.getByRole("main", { name: "Map" });
     const disclaimer = document.querySelector('[data-tour="limits"]')!;
+    const toggle = screen.getByRole("button", { name: "Evidence panel" });
     const closed = () => {
       expect(panel).toHaveClass("min-[901px]:hidden");
       expect(area).toHaveAttribute("data-evidence", "closed");
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
       // The map takes the whole width, and the disclaimer stays in view under it (FR-21).
       expect(map).toHaveClass("col-start-1");
       expect(disclaimer).toHaveTextContent(DISCLAIMER);
@@ -774,9 +776,20 @@ describe("App", () => {
     };
     const open = () => {
       expect(panel).not.toHaveClass("min-[901px]:hidden");
+      expect(panel).toHaveClass("evidence-enter");
       expect(area).toHaveAttribute("data-evidence", "open");
+      expect(toggle).toHaveAttribute("aria-pressed", "true");
       expect(map).toHaveClass("col-start-2");
       expect(disclaimer).toHaveTextContent(DISCLAIMER);
+    };
+    // It slides out, inert, while the map keeps its size, then the map takes its place.
+    const closes = async () => {
+      expect(area).toHaveAttribute("data-evidence", "closing");
+      expect(panel).toHaveClass("evidence-leave");
+      expect(panel).not.toHaveClass("min-[901px]:hidden");
+      expect(panel).toHaveAttribute("inert");
+      expect(map).toHaveClass("col-start-2");
+      await waitFor(closed);
     };
     closed();
     // The phone keeps its sheet: the Evidence tab still shows the panel there.
@@ -786,13 +799,88 @@ describe("App", () => {
     open();
     // Its own button closes it.
     fireEvent.click(await screen.findByRole("button", { name: "Clear selection" }));
-    closed();
+    await closes();
 
     fireEvent.click(screen.getByRole("button", { name: "Select test zone at a place" }));
     open();
     // So does Esc.
     fireEvent.keyDown(document.body, { key: "Escape" });
-    closed();
+    await closes();
+  });
+
+  it("hides the evidence panel and opens it again with the same place (#153)", async () => {
+    // The focus moves to the Evidence button, whose tooltip measures itself; jsdom has no
+    // ResizeObserver.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const area = document.querySelector(".sheet-area")!;
+    const toggle = screen.getByRole("button", { name: "Evidence panel" });
+    const panel = screen.getByRole("complementary", { name: "Evidence" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    await within(panel).findByText(NOT_OBSERVED);
+    // From the keyboard (a click with no count), the focus goes to the button that opens it again.
+    fireEvent.click(within(panel).getByRole("button", { name: "Hide evidence" }), { detail: 0 });
+    expect(area).toHaveAttribute("data-evidence", "closing");
+    expect(toggle).toHaveFocus();
+    await waitFor(() => expect(area).toHaveAttribute("data-evidence", "closed"));
+    // The place stays selected: the link keeps it, and the panel comes back with its evidence.
+    expect(window.location.hash).toBe("#at=27.8,45.6");
+    fireEvent.click(toggle);
+    expect(area).toHaveAttribute("data-evidence", "open");
+    expect(within(panel).getByText(NOT_OBSERVED)).toBeInTheDocument();
+
+    // A mouse click (a count of 1) leaves the focus alone, so no tooltip pops up over the map.
+    const hide = within(panel).getByRole("button", { name: "Hide evidence" });
+    hide.focus();
+    fireEvent.click(hide, { detail: 1 });
+    expect(toggle).not.toHaveFocus();
+    await waitFor(() => expect(area).toHaveAttribute("data-evidence", "closed"));
+    fireEvent.click(toggle);
+    expect(area).toHaveAttribute("data-evidence", "open");
+
+    // The button hides it too, and selecting the same place again opens it.
+    fireEvent.click(toggle);
+    await waitFor(() => expect(area).toHaveAttribute("data-evidence", "closed"));
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(area).toHaveAttribute("data-evidence", "open");
+
+    // With nothing selected, the button opens the steps and "How to read the evidence".
+    fireEvent.click(within(panel).getByRole("button", { name: "Clear selection" }));
+    await waitFor(() => expect(area).toHaveAttribute("data-evidence", "closed"));
+    fireEvent.click(toggle);
+    expect(area).toHaveAttribute("data-evidence", "open");
+    expect(panel).toHaveTextContent("Select a mapped area to see its evidence.");
+  });
+
+  it("closes the evidence panel at once when the system asks for reduced motion (#153)", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      (query: string) =>
+        ({
+          matches: query === "(prefers-reduced-motion: reduce)",
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    api(coverage("full"));
+    render(<App />);
+    await screen.findByRole("checkbox");
+    const area = document.querySelector(".sheet-area")!;
+    fireEvent.click(screen.getByRole("button", { name: "Click empty map" }));
+    expect(area).toHaveAttribute("data-evidence", "open");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(area).toHaveAttribute("data-evidence", "closed");
   });
 
   it("opens the evidence panel for a place in a shared link (#153)", async () => {

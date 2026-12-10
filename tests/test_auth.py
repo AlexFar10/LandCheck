@@ -240,6 +240,7 @@ def test_with_sign_in_off_the_api_is_public_and_the_auth_routes_do_not_exist(met
         "/api/v1/zones?bbox=27.70,45.55,27.90,45.70",
         "/api/v1/zones?bbox=not-a-bbox",
         "/api/v1/zones/sample_flood_history_v0-0001",
+        "/api/v1/summary",
         "/api/v1/me",
         # Map tiles too. A tile for an unknown layer gets 401, not 404, so layer IDs do not leak.
         TILE,

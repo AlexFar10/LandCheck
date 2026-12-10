@@ -13,7 +13,7 @@ Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwin
 ## Layout
 
 - **Three columns** (`App.tsx`): the menu (220 px), the evidence (400 px, 360 px below 1300 px wide) and the map, which fills the rest.
-- **The menu** (`AppMenu.tsx`): the mark, "Land Check" and "Hazard screening"; "Check a place", which puts the cursor in the address search; the navigation, with Map (the current page) and "Sources and method", which opens the sources and method dialog (FR-22); "Recent places"; and at the bottom the dark pilot card ("Pilot area", "Pechea, Galați County", "Screening only"), then, with sign-in on, the account and "Sign out", and the Settings gear.
+- **The menu** (`AppMenu.tsx`): the mark, "Land Check" and "Hazard screening"; "Check a place", which puts the cursor in the address search; the navigation, with Overview and Map, then a "Sections" label over Flood, Ground stability, Summer vegetation and Sources and method (see "Pages"), the item on screen marked with `aria-current="page"`; "Recent places"; and at the bottom the dark pilot card ("Pilot area", "Pechea, Galați County", "Screening only"), then, with sign-in on, the account and "Sign out", and the Settings gear.
 - **Recent places** (`recentPlaces.ts`) lists the last five places checked in this browser, newest first, by their coordinates. A click selects the place again; "Clear" empties the list. Only the point is kept, never a searched address's text, and only in this browser's local storage, never on the server. If storage is blocked the list stays empty.
 - **Over the map, on the left:** the address search (#70), up to 480 px wide, with a Layers button beside it, then the map hint, then the layers card (340 px, `LayerPanel.tsx`). The Layers button and the card's own fold button fold the card away and open it again. While it is folded, a small legend in its place keeps the colours of the layers that are on explained (FR-04, see Layers card). Opening a comparison folds it, so it does not cover the pickers. The map's credits keep to the right of the card, so no card ever covers them. The zoom buttons stay at the top right.
 - **The disclaimer** sits under the evidence column, always on screen (FR-21).
@@ -26,6 +26,21 @@ Raul designed the app on December 2 (D-15), on shadcn/ui components with Tailwin
 - The gear opens **Settings** (a popover, `Settings.tsx`): the switch "Show the guide every 2 weeks" and an "Open the guide now" button. The setting is kept in this browser only (`localStorage`), never on the server.
 - **The guide** (`Tour.tsx`, `tourSteps.ts`) is eight steps, each labelled "Step N of 8", that point at the part of the screen they describe with a ring. It opens by itself on the first visit and again 14 days after it was last shown, unless the setting is off. Back, Next, Skip and Done move through it. Esc closes it and keeps the selected place. A step about the layers unfolds the layers card.
 - No API, version or dataset status line in the menu. Versions belong to the evidence they describe: each layer's details and each zone's technical details show its method and dataset version (traceability rule).
+
+## Pages
+
+The Overview and section pages (`pages/SectionPage.tsx`, #146, D-19) come from Stefana's mockup C, kept to the rules here.
+
+- **Where:** a page takes the place of the evidence, the search and the map, in the same grid cell. The map stays mounted underneath, `invisible` and `inert`, so it comes back as it was and the keyboard never reaches it. The link keeps the page (`#page=…`). "Check a place", a recent place, "/" and "Open the guide now" go back to the map first; a guide that opens by itself opens on the map.
+- **Figures:** every number comes from `GET /api/v1/summary` (PRD 12.14) and every text about a layer from `GET /api/v1/layers`. Never type a figure into a page. A grid layer is shown as cells ("598 of 15,119 cells"), never as hectares: its cell areas are not the area of what was mapped. A module without a layer shows the Not assessed badge, never 0.
+- **Cards:** white cards with a border and no shadow on the subtle background, a 15 px title, and an "Open …" ghost button. Layer lines reuse the title and source tag of the layers card.
+- **Charts** (`pages/charts.tsx`, `pages/chartMath.ts`), drawn with plain elements:
+  - Bars and columns at most 24 px thick, 4 px rounded at the data end and square at the baseline, 2 px gaps between touching marks; hairline gridlines at round ticks (1, 2, 2.5 or 5 times a power of ten).
+  - Columns start at zero, and a negative value hangs below the baseline.
+  - A mark's colour is its layer's map colour, so a page and the map agree. Neutral measures (median NDVI) use the ink colour. No new colours.
+  - The segmented bar for class shares is 28 px tall, prints a share inside a part only when it fits, and has a legend. Text in a fill is white or near-black by the fill's lightness.
+  - Every mark has an accessible name with its value and a tooltip on hover and keyboard focus, and every chart has "Show as a table". Text never takes a data colour.
+- **States:** loading ("Loading the figures…"), the summary's error with "Try again", the sample banner, and the disclaimer at the bottom of every page.
 
 ## Type
 
@@ -113,5 +128,6 @@ A design change keeps every one of these (PRD 8 and 10.3):
 - No layers, and the API being unreachable.
 - Sign-in, create account and the Google invite step, with sign-in on.
 - The narrow layout below 900 px.
+- On the pages: loading, the summary's error with "Try again", Not assessed for a module without a layer, and the sample banner.
 - The disclaimer on screen at every size, and the map's credits never covered by a card.
 - Keyboard use with a visible focus ring on every control.

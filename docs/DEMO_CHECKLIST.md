@@ -127,7 +127,8 @@ Facts from `datasets/pilot-pechea/v*/manifest.json`. Only the 15 September layer
 
 ### 11. Sources and method (LC-25, FR-22, #53)
 
-- [ ] **Live.** "Sources and method" in the menu opens the dialog of that name: how to read the map, how to read the evidence, how the Copernicus EMS layers are prepared, and each layer's source, date, method, limitations and citation, all from the API.
+- [ ] **Live.** "Sources and method" in the menu opens the page of that name: the house rules, how to read the map, how the Copernicus EMS layers are prepared, and each layer's source, date, method, limitations and citation, all from the API.
+- [ ] **Live.** Overview, Flood, Ground stability and Summer vegetation in the menu open their pages (#146). Every figure comes from `GET /api/v1/summary`. The Sentinel-1 maps show cells, not hectares. "Map" returns to the map as it was.
 
 ### 12. Sample data guard (rule 6)
 

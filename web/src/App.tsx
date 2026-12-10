@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { InfoIcon, LayersIcon, MousePointerClickIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Toaster } from '@/components/ui/sonner'
@@ -10,6 +11,7 @@ import {
   getHealth,
   getLayers,
   getMe,
+  getSummary,
   getZone,
   getZonesAt,
   signOut,
@@ -38,7 +40,8 @@ import { TOUR_STEPS } from './tourSteps'
 import { useGuide } from './useGuide'
 import type { FoundPlace } from './SearchBox'
 import { DISCLAIMER } from './copy'
-import { formatViewHash, initialViewHash, parseViewHash, type ViewState } from './viewLink'
+import { formatViewHash, initialViewHash, parseViewHash, type Page, type ViewState } from './viewLink'
+import { SectionPage, type SummaryState } from './pages/SectionPage'
 import type { Evidence, Health, Layer, Place, Selection } from './types'
 
 function sameSelection(a: Selection | null, b: Selection | null): boolean {
@@ -202,11 +205,19 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
   // a second click on the same layer point again.
   const [highlight, setHighlight] = useState<{ id: string; n: number } | null>(null)
   const [retryCount, setRetryCount] = useState(0)
-    // Where address search last sent the map. A new object each time, so the map moves again.
+  // Where address search last sent the map. A new object each time, so the map moves again.
   const [flyTo, setFlyTo] = useState<{ lng: number; lat: number } | null>(linked.at)
   // The guided manual (#137). The workspace only renders once sign-in is settled, so the guide
   // never opens over the sign-in screen.
   const guide = useGuide()
+  // The Overview and section pages (#146), or the map. The guide walks the map, so a guide that
+  // opens by itself opens on the map.
+  const [page, setPage] = useState<Page | 'map'>(() => (guide.step !== null ? 'map' : (linked.page ?? 'map')))
+  // The figures behind the pages (GET /api/v1/summary), asked for when a page first needs them.
+  const [summary, setSummary] = useState<SummaryState | null>(null)
+  const [summaryTry, setSummaryTry] = useState(0)
+  const needsSummary = page !== 'map' && page !== 'sources'
+  const haveSummary = summary?.status === 'loaded'
   // Below 900 px, a guide step about a panel shows that panel in the sheet.
   const showPanel = useCallback((tab: 'evidence' | 'layers') => {
     setNarrowTab(tab)
@@ -250,6 +261,22 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       cancelled = true
     }
   }, [onAuthError, linked])
+
+  useEffect(() => {
+    if (!needsSummary || haveSummary) return
+    let cancelled = false
+    getSummary()
+      .then((response) => {
+        if (!cancelled) setSummary({ status: 'loaded', summary: response })
+      })
+      .catch((err: unknown) => {
+        if (cancelled || onAuthError(err)) return
+        setSummary({ status: 'error', message: err instanceof Error ? err.message : String(err) })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [needsSummary, haveSummary, summaryTry, onAuthError])
 
   useEffect(() => {
     if (selection === null) return
@@ -298,6 +325,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     const on = layers.filter((layer) => visible[layer.id]).map((layer) => layer.id)
     const isDefault = layers.every((layer) => Boolean(visible[layer.id]) === layer.default_visible)
     const hash = formatViewHash({
+      ...(page !== 'map' ? { page } : {}),
       at: place && selection ? place : null,
       zone: selection?.kind === 'zone' ? { id: selection.id, layerId: selection.layerId } : null,
       layers: isDefault ? null : on,
@@ -307,7 +335,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
     const url = new URL(window.location.href)
     url.hash = hash
     window.history.replaceState(window.history.state, '', url)
-  }, [layers, visible, place, selection, compare])
+  }, [layers, visible, place, selection, compare, page])
 
   // "/" jumps to the address search, unless the user is typing somewhere.
   useEffect(() => {
@@ -318,6 +346,8 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       const search = document.getElementById('address-search')
       if (!(search instanceof HTMLInputElement)) return
       event.preventDefault()
+      // The map is shown again before the search can take the focus.
+      flushSync(() => setPage('map'))
       search.focus()
       search.select()
     }
@@ -439,15 +469,18 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
         account={account}
         onSignOut={onSignOut}
         signOutFailed={signOutFailed}
-        layers={layers ?? []}
+        page={page}
+        onPage={setPage}
         recent={recent}
         onRecent={(at) => {
           // A recent place is only a point: no address text was kept (recentPlaces.ts).
+          setPage('map')
           setFlyTo({ lng: at.lng, lat: at.lat })
           select({ kind: 'point', lng: at.lng, lat: at.lat })
         }}
         onClearRecent={() => setRecent([])}
         onCheckPlace={() => {
+          flushSync(() => setPage('map'))
           const search = document.getElementById('address-search')
           if (search instanceof HTMLInputElement) search.focus()
         }}
@@ -455,7 +488,10 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           <Settings
             remind={guide.remind}
             onRemind={guide.setRemind}
-            onOpenGuide={guide.open}
+            onOpenGuide={() => {
+              setPage('map')
+              guide.open()
+            }}
             saved={guide.saved}
           />
         }
@@ -464,11 +500,14 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
       {/* Below 900 px the map sits above a sheet that holds the switch and one panel. The map
           runs 16 px under the sheet's rounded top. The sheet's three sizes are the third row's
           height (sheet.ts), and the map shrinks with it, so its credits stay in view. */}
+      {/* A page covers the map, which stays loaded underneath so it comes back as it was. */}
       <div
         className={cn(
-          'sheet-area relative grid min-h-0 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] max-[1300px]:grid-cols-[360px_minmax(0,1fr)] max-[900px]:grid-cols-1',
+          'sheet-area relative col-start-2 row-start-1 grid min-h-0 grid-cols-[400px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] max-[1300px]:grid-cols-[360px_minmax(0,1fr)] max-[900px]:col-start-1 max-[900px]:row-start-2 max-[900px]:grid-cols-1',
           SHEET_ROWS[sheet],
+          page !== 'map' && 'invisible',
         )}
+        inert={page !== 'map'}
         data-sheet={sheet}
       >
         <div
@@ -679,8 +718,21 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           )}
         </div>
       </div>
+      {page !== 'map' && (
+        <SectionPage
+          page={page}
+          layers={layers}
+          layersError={error}
+          summary={summary ?? { status: 'loading' }}
+          onRetry={() => {
+            setSummary(null)
+            setSummaryTry((n) => n + 1)
+          }}
+          onPage={setPage}
+        />
+      )}
 
-      {guide.step !== null && (
+      {guide.step !== null && page === 'map' && (
         <Tour
           steps={TOUR_STEPS}
           step={guide.step}

@@ -276,3 +276,57 @@ class Layer(BaseModel):
 
 class LayersResponse(BaseModel):
     layers: list[Layer]
+
+
+class SummaryClass(BaseModel):
+    """One source class of a layer and how many of its zones carry it (PRD 12.14)."""
+
+    label: str
+    zones: int
+    share: float  # of the layer's zones, 0 to 1
+
+
+class HistogramBin(BaseModel):
+    lower: float
+    upper: float  # the last bin includes its upper edge
+    zones: int
+
+
+class MeasurementSummary(BaseModel):
+    """The zones' measured values, as published: no class or threshold is applied."""
+
+    unit: str
+    zones: int  # zones with a value
+    median: float
+    min: float
+    max: float
+    histogram: list[HistogramBin]
+
+
+class LayerSummary(BaseModel):
+    """Figures for one layer, computed from its zones when the API starts (PRD 12.14)."""
+
+    layer_id: str
+    title: str
+    hazard_type: HazardType
+    observation_date: date
+    source_name: str
+    method_version: str
+    dataset_version: str
+    sample: bool
+    zones: int
+    observed_zones: int
+    not_observed_zones: int
+    # Areas in hectares, measured in area_crs (the UTM zone of the coverage), never in degrees.
+    observed_area_ha: float
+    coverage_area_ha: float
+    area_crs: str
+    classes: list[SummaryClass]  # empty when no zone has a classification
+    measurement: MeasurementSummary | None
+
+
+class SummaryResponse(BaseModel):
+    dataset_id: str
+    dataset_version: str
+    sample: bool
+    layers: list[LayerSummary]

@@ -2,34 +2,6 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AppMenu, type AppMenuProps } from './AppMenu'
 import { MENU_COPY } from './copy'
-import type { Layer } from './types'
-
-const layer: Layer = {
-  id: 'test_layer',
-  title: 'Test layer (not real)',
-  hazard_type: 'flood_history',
-  default_visible: true,
-  observation_date: '2000-01-01',
-  sensor: null,
-  source_name: 'Test source (not real)',
-  source_url: 'https://example.org/source',
-  attribution: 'Test citation (not real)',
-  meaning: 'Test meaning.',
-  limitations: ['Test limitation.'],
-  legend: [],
-  feature_count: 0,
-  coverage: { type: 'Polygon', coordinates: [] },
-  method_version: 'test-0',
-  dataset_version: 'v0',
-  sample: true,
-  tiles: {
-    url: '/api/v1/tiles/test_layer/{z}/{x}/{y}.mvt',
-    source_layer: 'test_layer',
-    minzoom: 8,
-    maxzoom: 14,
-  },
-  grid_id: null,
-}
 
 function renderMenu(props: Partial<AppMenuProps> = {}) {
   const handlers = {
@@ -37,12 +9,13 @@ function renderMenu(props: Partial<AppMenuProps> = {}) {
     onRecent: vi.fn(),
     onClearRecent: vi.fn(),
     onCheckPlace: vi.fn(),
+    onPage: vi.fn(),
   }
   render(
     <AppMenu
       account={null}
       signOutFailed={false}
-      layers={[layer]}
+      page="map"
       recent={[]}
       settings={<button type="button">Settings</button>}
       {...handlers}
@@ -68,17 +41,29 @@ describe('AppMenu (#145)', () => {
     expect(within(nav).getByRole('button', { name: MENU_COPY.sources })).not.toHaveAttribute('aria-current')
   })
 
-  it('opens the sources and method dialog, and a second click keeps it open', () => {
-    renderMenu()
-    const item = screen.getByRole('button', { name: MENU_COPY.sources })
-    fireEvent.click(item)
-    const dialog = screen.getByRole('dialog', { name: 'Sources and method' })
-    expect(within(dialog).getByRole('region', { name: layer.title })).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    fireEvent.click(item)
-    fireEvent.click(item)
-    expect(screen.getByRole('dialog', { name: 'Sources and method' })).toBeInTheDocument()
+  it('lists the Overview, the map and the section pages, and marks the one on screen (#146)', () => {
+    renderMenu({ page: 'ground' })
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      MENU_COPY.overview,
+      MENU_COPY.map,
+      MENU_COPY.flood,
+      MENU_COPY.ground,
+      MENU_COPY.vegetation,
+      MENU_COPY.sources,
+    ])
+    expect(within(nav).getByRole('heading', { name: MENU_COPY.sections })).toBeInTheDocument()
+    const current = within(nav).getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'page')
+    expect(current.map((b) => b.textContent)).toEqual([MENU_COPY.ground])
+  })
+
+  it('asks the app for the page an item names', () => {
+    const { onPage } = renderMenu()
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('button', { name: MENU_COPY.sources }))
+    fireEvent.click(within(nav).getByRole('button', { name: MENU_COPY.overview }))
+    fireEvent.click(within(nav).getByRole('button', { name: MENU_COPY.map }))
+    expect(onPage.mock.calls).toEqual([['sources'], ['overview'], ['map']])
   })
 
   it('asks the app to put the cursor in the search from Check a place', () => {
@@ -134,6 +119,14 @@ describe('AppMenu (#145)', () => {
     fireEvent.click(within(popover).getByRole('button', { name: MENU_COPY.checkPlace }))
     expect(onCheckPlace).toHaveBeenCalledTimes(1)
     // Choosing an item closes the menu, so the map is in view again.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('closes the narrow menu when a page is chosen from it', () => {
+    const { onPage } = renderMenu()
+    fireEvent.click(screen.getByRole('button', { name: MENU_COPY.menu }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: MENU_COPY.flood }))
+    expect(onPage).toHaveBeenCalledWith('flood')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

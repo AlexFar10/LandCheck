@@ -18,6 +18,7 @@ import { SourceTag } from '@/components/SourceTag'
 import { cn } from '@/lib/utils'
 import { groupByModule } from './evidence'
 import { groupSeries, seriesId, shownIndex, type LayerItem, type LayerSeries } from './series'
+import { SAMPLE_BANNER } from './copy'
 import { displayValue } from './format'
 import { CoverageLegend, LayerLegend } from './Legend'
 import { outlineDashes, sourceKind, type SourceKind } from './legendStyle'
@@ -147,7 +148,7 @@ export function LayerPanel({
 
       {isSample && (
         <Alert variant="sample" role="status" className="text-[13px]">
-          SAMPLE DATA: the API is serving an invented fixture. Nothing shown is a real result.
+          {SAMPLE_BANNER}
         </Alert>
       )}
 

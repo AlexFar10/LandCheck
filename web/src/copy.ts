@@ -51,6 +51,11 @@ export const MENU_COPY = {
   subtitle: 'Hazard screening',
   checkPlace: 'Check a place',
   map: 'Map',
+  overview: 'Overview',
+  sections: 'Sections',
+  flood: 'Flood',
+  ground: 'Ground stability',
+  vegetation: 'Summer vegetation',
   sources: 'Sources and method',
   recent: 'Recent places',
   clearRecent: 'Clear',
@@ -60,3 +65,7 @@ export const MENU_COPY = {
   pilotNote: 'Screening only',
   menu: 'Menu',
 } as const
+
+/** Shown wherever the API serves the sample fixture (rule 6). */
+export const SAMPLE_BANNER =
+  'SAMPLE DATA: the API is serving an invented fixture. Nothing shown is a real result.'

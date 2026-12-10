@@ -41,3 +41,14 @@ The `145-` files show the layout from Stefana's map overhaul mockups (#145, D-18
 | `145-compare-folded-1440.jpg` | A comparison: the layers card folded to the Layers button, the pickers under the search |
 | `145-guide-share-step-1440.jpg` | The guide's "Share a place" step pointing at Copy link and Export PDF |
 | `145-phone-390.jpg` | A phone, 390 × 844: nothing selected, a flood zone, the menu popover, and the layers in the sheet |
+
+The `146-` files show the Overview and section pages from Stefana's mockup C (#146, D-19), taken with Playwright on December 9 with `pilot-pechea/v5` and sign-in off. Every figure on them comes from `GET /api/v1/summary`:
+
+| File | State |
+|---|---|
+| `146-overview-1440.jpg` | The Overview: a card per module, each flood layer as mapped areas and hectares or as cells, the ground movement median and histogram, and the median NDVI per summer |
+| `146-flood-1440.jpg` | Flood: the CEMS mapped extent per observation, then the Land Check Sentinel-1 maps as cells, never hectares |
+| `146-ground-1440.jpg` | Ground stability: median, cells and range, and the cells per band of mm/year, with no class |
+| `146-vegetation-1440.jpg` | Summer vegetation: the share of cells per legend class each summer, then the median NDVI per summer |
+| `146-sources-1440.jpg` | Sources and method as a page: the house rules, then the former dialog's content |
+| `146-overview-phone-390.jpg` | The Overview on a phone, 390 × 844 |

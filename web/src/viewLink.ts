@@ -1,5 +1,10 @@
 import type { Place } from './types'
 
+/** The pages besides the map (#146). The map is the default and has no name in the link. */
+export const PAGES = ['overview', 'flood', 'ground', 'vegetation', 'sources'] as const
+export type Page = (typeof PAGES)[number]
+const isPage = (value: string | null): value is Page => PAGES.includes(value as Page)
+
 /** What the address bar remembers, so a reload or a shared link opens the same view.
  * It lives in the fragment (after #), which the browser never sends to the server, so the place
  * stays out of access logs (#70). A searched address's text is never stored, only its point. */
@@ -12,6 +17,8 @@ export interface ViewState {
   layers: string[] | null
   /** Two layers shown side by side, left then right. Absent: no comparison. */
   compare?: [string, string]
+  /** A page other than the map. Absent: the map. */
+  page?: Page
 }
 
 const EMPTY: ViewState = { at: null, zone: null, layers: null }
@@ -40,12 +47,14 @@ export function parseViewHash(hash: string): ViewState {
   const pair = (params.get('compare') ?? '').split(',')
   const compare: [string, string] | null =
     pair.length === 2 && pair[0] && pair[1] && pair[0] !== pair[1] ? [pair[0], pair[1]] : null
+  const page = params.get('page')
   return {
     at,
     // A zone without its place cannot be shown with the other layers there, so it needs both.
     zone: at && zoneId && layerId ? { id: zoneId, layerId } : null,
     layers,
     ...(compare ? { compare } : {}),
+    ...(isPage(page) ? { page } : {}),
   }
 }
 
@@ -54,6 +63,7 @@ const round = (value: number) => Number(value.toFixed(5))
 
 export function formatViewHash(view: ViewState): string {
   const parts: string[] = []
+  if (view.page) parts.push(`page=${view.page}`)
   if (view.at) parts.push(`at=${round(view.at.lng)},${round(view.at.lat)}`)
   if (view.at && view.zone)
     parts.push(`zone=${encodeURIComponent(view.zone.id)}`, `layer=${encodeURIComponent(view.zone.layerId)}`)

@@ -1,5 +1,16 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { BookOpenIcon, LogOutIcon, MapIcon, MapPinIcon, MenuIcon } from 'lucide-react'
+import {
+  BookOpenIcon,
+  LayoutGridIcon,
+  LogOutIcon,
+  MapIcon,
+  MapPinIcon,
+  MenuIcon,
+  MountainIcon,
+  SproutIcon,
+  WavesIcon,
+  type LucideIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { LogoMark } from '@/components/LogoMark'
@@ -7,8 +18,8 @@ import { cn } from '@/lib/utils'
 import type { Account } from './api'
 import { MENU_COPY } from './copy'
 import { formatPlace } from './format'
-import { MethodologyDialog } from './Methodology'
-import type { Layer, Place } from './types'
+import type { Place } from './types'
+import type { Page } from './viewLink'
 
 const EYEBROW = 'text-[11px] font-semibold tracking-wider text-muted-foreground uppercase'
 
@@ -16,7 +27,9 @@ export interface AppMenuProps {
   account: Account | null
   onSignOut: () => void
   signOutFailed: boolean
-  layers: Layer[]
+  /** The page on screen: the map or one of the pages (#146). */
+  page: Page | 'map'
+  onPage: (page: Page | 'map') => void
   /** The places last checked in this browser (recentPlaces.ts). */
   recent: Place[]
   onRecent: (place: Place) => void
@@ -33,14 +46,14 @@ export function AppMenu({
   account,
   onSignOut,
   signOutFailed,
-  layers,
+  page,
+  onPage,
   recent,
   onRecent,
   onClearRecent,
   onCheckPlace,
   settings,
 }: AppMenuProps) {
-  const [sourcesOpen, setSourcesOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const keepFocus = useRef(false)
   // Each item closes the popover first, so on a phone the map is in view again.
@@ -52,10 +65,10 @@ export function AppMenu({
         setMenuOpen(false)
         onCheckPlace()
       }}
-      onSources={() => {
-        keepFocus.current = menuOpen
+      page={page}
+      onPage={(next) => {
         setMenuOpen(false)
-        setSourcesOpen(true)
+        onPage(next)
       }}
       onRecent={(place) => {
         setMenuOpen(false)
@@ -107,7 +120,7 @@ export function AppMenu({
               align="end"
               className="flex w-[min(320px,calc(100vw-24px))] flex-col gap-5"
               onCloseAutoFocus={(event) => {
-                // An item that moves the focus (the search, the sources dialog) keeps it there.
+                // An item that moves the focus (the search) keeps it there.
                 if (keepFocus.current) event.preventDefault()
                 keepFocus.current = false
               }}
@@ -125,22 +138,58 @@ export function AppMenu({
           </span>
         )}
       </div>
-
-      <MethodologyDialog layers={layers} open={sourcesOpen} onOpenChange={setSourcesOpen} />
     </header>
+  )
+}
+
+const MAIN: { page: Page | 'map'; label: string; icon: LucideIcon }[] = [
+  { page: 'overview', label: MENU_COPY.overview, icon: LayoutGridIcon },
+  { page: 'map', label: MENU_COPY.map, icon: MapIcon },
+]
+const SECTIONS: { page: Page; label: string; icon: LucideIcon }[] = [
+  { page: 'flood', label: MENU_COPY.flood, icon: WavesIcon },
+  { page: 'ground', label: MENU_COPY.ground, icon: MountainIcon },
+  { page: 'vegetation', label: MENU_COPY.vegetation, icon: SproutIcon },
+  { page: 'sources', label: MENU_COPY.sources, icon: BookOpenIcon },
+]
+
+function NavItem({
+  item,
+  current,
+  onPage,
+}: {
+  item: { page: Page | 'map'; label: string; icon: LucideIcon }
+  current: boolean
+  onPage: (page: Page | 'map') => void
+}) {
+  const Icon = item.icon
+  return (
+    <li>
+      <Button
+        variant="ghost"
+        aria-current={current ? 'page' : undefined}
+        className={cn('h-9 w-full justify-start', current ? 'bg-muted font-semibold' : 'font-normal text-ink-2')}
+        onClick={() => onPage(item.page)}
+      >
+        <Icon aria-hidden="true" />
+        {item.label}
+      </Button>
+    </li>
   )
 }
 
 function MenuItems({
   recent,
   onCheckPlace,
-  onSources,
+  page,
+  onPage,
   onRecent,
   onClearRecent,
 }: {
   recent: Place[]
   onCheckPlace: () => void
-  onSources: () => void
+  page: Page | 'map'
+  onPage: (page: Page | 'map') => void
   onRecent: (place: Place) => void
   onClearRecent: () => void
 }) {
@@ -151,29 +200,20 @@ function MenuItems({
         {MENU_COPY.checkPlace}
       </Button>
 
-      <nav aria-label="Main">
+      <nav aria-label="Main" className="flex flex-col gap-3">
         <ul className="flex flex-col gap-0.5">
-          <li>
-            <Button
-              variant="ghost"
-              aria-current="page"
-              className="h-10 w-full justify-start bg-muted font-semibold"
-            >
-              <MapIcon aria-hidden="true" />
-              {MENU_COPY.map}
-            </Button>
-          </li>
-          <li>
-            <Button
-              variant="ghost"
-              className="h-10 w-full justify-start font-normal text-ink-2"
-              onClick={onSources}
-            >
-              <BookOpenIcon aria-hidden="true" />
-              {MENU_COPY.sources}
-            </Button>
-          </li>
+          {MAIN.map((item) => (
+            <NavItem key={item.page} item={item} current={page === item.page} onPage={onPage} />
+          ))}
         </ul>
+        <div className="flex flex-col gap-1">
+          <h2 className={cn(EYEBROW, 'px-1')}>{MENU_COPY.sections}</h2>
+          <ul className="flex flex-col gap-0.5">
+            {SECTIONS.map((item) => (
+              <NavItem key={item.page} item={item} current={page === item.page} onPage={onPage} />
+            ))}
+          </ul>
+        </div>
       </nav>
 
       <section aria-labelledby="recent-heading" className="flex flex-col gap-2">

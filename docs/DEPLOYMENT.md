@@ -171,14 +171,14 @@ If the server does not have room for two apps, skip staging and test the contain
 
 ### Step 7: First production release
 
-`main` takes `dev` only through a reviewed release PR ([PRD Section 17](PRD.md#17-git-workflow), rule 7). The first one is [#149](https://github.com/AlexFar10/LandCheck/pull/149), which promotes `dev` at `d82f0ce`. The automatic promotion job proposed in [#47](https://github.com/AlexFar10/LandCheck/pull/47) was dropped, and #47 is closed.
+`main` takes `dev` only through a reviewed release PR ([PRD Section 17](PRD.md#17-git-workflow), rule 7). The first one is [#149](https://github.com/AlexFar10/LandCheck/pull/149). The automatic promotion job proposed in [#47](https://github.com/AlexFar10/LandCheck/pull/47) was dropped, and #47 is closed.
 
 Before merging:
 
 1. Confirm that Coolify uses the Dockerfile build pack (Step 5).
 2. Open a PR from `dev` to `main`. The `Main only accepts dev` check fails a PR from any other branch, except `hotfix/*`.
 3. In the description, list the PRs and the dataset version it brings, the deployments so far, and the release issue ([#55](https://github.com/AlexFar10/LandCheck/issues/55)).
-4. Wait for a green `CI passed` and one teammate's approval, then merge. No self-approval.
+4. Wait for a green `CI passed` and one teammate's approval, then merge with **Create a merge commit**, not squash or rebase, so `main` keeps the history of `dev` and the next release PR starts in step. No self-approval. These are team rules: the person who merges checks them.
 
 After merging:
 
@@ -225,8 +225,8 @@ git pull --ff-only
 
 1. Confirm that staging or the local container works.
 2. Open a PR from `dev` to `main`.
-3. Get a review and a green `CI passed` check.
-4. Merge. Coolify deploys automatically.
+3. Get a teammate's review and a green `CI passed` check. These are team rules: the person who merges checks them.
+4. Merge with **Create a merge commit**, not squash or rebase, so `main` keeps the history of `dev`. Coolify deploys automatically.
 5. Check `/health` and the demo path.
 
 ## 5. Rollback

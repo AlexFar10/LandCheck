@@ -21,6 +21,16 @@ describe('design tokens (PRD 10.4 and 10.5)', () => {
     expect(colors.filter(isGreen)).toEqual([])
   })
 
+  it('keeps a visible focus ring on every control', () => {
+    // The shared ring sits 2 px outside the focused element.
+    expect(css).toMatch(/:focus-visible\s*\{\s*@apply outline-2 outline-offset-2 outline-ring;/)
+    // The map clips everything outside its canvas, so the canvas draws the ring inside its edge
+    // (#40). An outward offset would hide it again.
+    const map = css.match(/\.maplibregl-canvas:focus-visible\s*\{([^}]*)\}/)
+    expect(map).not.toBeNull()
+    expect(map![1]).toMatch(/outline-offset:\s*-\d+px/)
+  })
+
   it('ships its fonts with the app instead of loading them at runtime', () => {
     expect(css).toContain("@import '@fontsource/ibm-plex-sans")
     expect(css).not.toMatch(/fonts\.googleapis|https?:\/\//)

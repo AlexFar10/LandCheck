@@ -131,4 +131,4 @@ A design change keeps every one of these (PRD 8 and 10.3):
 - The narrow layout below 900 px.
 - On the pages: loading, the summary's error with "Try again", Not assessed for a module without a layer, and the sample banner.
 - The disclaimer on screen at every size, and the map's credits never covered by a card. Below 900 px "© OpenStreetMap" is always on screen and the rest of the credits open from the "i" button (D-21).
-- Keyboard use with a visible focus ring on every control.
+- Keyboard use with a visible focus ring on every control. The map clips everything outside its canvas, so the map draws its ring just inside its edge (#40).

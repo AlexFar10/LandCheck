@@ -88,6 +88,11 @@
 .maplibregl-ctrl-attrib {
   @apply font-sans text-[11.5px] text-ink-2;
 }
+/* The map clips everything outside its canvas, so the shared focus ring, drawn 2 px outside an
+ * element, never showed on the map. The canvas draws it just inside its edge instead (#40). */
+.maplibregl-canvas:focus-visible {
+  outline-offset: -4px;
+}
 /* On a narrow map the full credits fold behind the "i" button, and "© OpenStreetMap" stays beside it
  * (credits.ts, D-21, #144). */
 .lc-credits-short {

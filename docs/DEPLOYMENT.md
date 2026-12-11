@@ -13,7 +13,7 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 | Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using the packaged pilot dataset |
 | Auto-deploy | Off for now, and it will be turned on soon. Until then, a deployment starts only when someone clicks **Deploy** in Coolify. Once it is on, every push to `main` starts a deployment |
 | Deployed branch | The deployed app serves `dev` until it is switched to serve `main` (Step 7) |
-| Build pack | Coolify uses the Dockerfile build pack (confirmed by the project lead) |
+| Build pack | Dockerfile (Step 5). Raul confirms it in Coolify before the app serves `main` ([#55](https://github.com/AlexFar10/LandCheck/issues/55)) |
 | CI | GitHub Actions passes on `dev`, including the container build. Coolify has not run it yet. The VPS agent's steps are in [`VPS_AGENT_TASK.md`](VPS_AGENT_TASK.md) |
 
 **Do not merge to `main` until Coolify uses the Dockerfile build pack.** Under Railpack, the repo looks like a Python project with nothing serving port 3000, so a successful build could replace the working page with a broken app.

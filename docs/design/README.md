@@ -52,3 +52,18 @@ The `146-` files show the Overview and section pages from Stefana's mockup C (#1
 | `146-vegetation-1440.jpg` | Summer vegetation: the share of cells per legend class each summer, then the median NDVI per summer |
 | `146-sources-1440.jpg` | Sources and method as a page: the house rules, then the former dialog's content |
 | `146-overview-phone-390.jpg` | The Overview on a phone, 390 × 844 |
+
+The `40-` files show every state of the evidence panel for the design checks in #40, taken with Playwright on December 11 at 1440 × 900 with `pilot-pechea/v5` and sign-in off (the sample one with the API's sample fixture):
+
+| File | State |
+|---|---|
+| `40-01-nothing-selected-1440.jpg` | Nothing selected: the evidence column closed and the hint over the map |
+| `40-02-how-to-read-1440.jpg` | The evidence panel opened with nothing selected: the three steps and "How to read the evidence" with all four states |
+| `40-03-observed-1440.jpg` | Observed: a place in the September 2024 flood, five layers on |
+| `40-04-not-observed-1440.jpg` | Not observed: a place inside the flood layers' coverage where nothing was mapped |
+| `40-05-no-data-1440.jpg` | No data: a place outside the flood layers' coverage |
+| `40-06-not-assessed-1440.jpg` | Not assessed: the ground layer failed to load, so its card says it was not assessed here |
+| `40-07-loading-1440.jpg` | Loading: the evidence request is still running |
+| `40-08-error-1440.jpg` | Error: the evidence request failed, with "Try again" focused from the keyboard |
+| `40-09-map-focus-1440.jpg` | The map focused from the keyboard: the focus ring sits just inside the map's edge |
+| `40-10-sample-data-1440.jpg` | Sample fixture: the banner, the dashed purple frame, the SAMPLE DATA tag and the Sample tag on the layer |

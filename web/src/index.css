@@ -88,6 +88,11 @@
 .maplibregl-ctrl-attrib {
   @apply font-sans text-[11.5px] text-ink-2;
 }
+/* The map clips everything outside its canvas, so the shared focus ring, drawn 2 px outside an
+ * element, never showed on the map. The canvas draws it just inside its edge instead (#40). */
+.maplibregl-canvas:focus-visible {
+  outline-offset: -4px;
+}
 .maplibregl-ctrl-scale {
   @apply border-ink-2 bg-white/90 font-mono text-[11px] text-ink-2;
 }

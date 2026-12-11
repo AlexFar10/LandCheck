@@ -8,7 +8,7 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 
 | Item | State |
 |---|---|
-| Live site | Old "under construction" page until the first production release through a reviewed PR from `dev` ([#149](https://github.com/AlexFar10/LandCheck/pull/149), Step 7) |
+| Live site | The Land Check app, the map and the API with the pilot dataset, not the old "under construction" page (checked December 11). [#149](https://github.com/AlexFar10/LandCheck/pull/149) brought `dev` into `main` on December 11 |
 | Staging | Runs the real app from `dev`, and `/health` passes. The old DNS failure in builds no longer reproduces ([#6](https://github.com/AlexFar10/LandCheck/issues/6), closed December 2) |
 | Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using the packaged pilot dataset |
 | Auto-deploy | Off for now, and it will be turned on soon. Until then, a deployment starts only when someone clicks **Deploy** in Coolify. Once it is on, every push to `main` starts a deployment |
@@ -30,7 +30,7 @@ flowchart LR
 
 The app ships as **one Docker container**. FastAPI serves the API and the built React frontend on port 3000. Coolify builds the container, and its Traefik proxy sends visitors to it.
 
-Every change on `main` is deployed. Once Auto Deploy is on, a push to `main` deploys by itself, and until then someone deploys by hand. Branch protection is what makes this safe: code reaches `main` only through a reviewed PR with passing CI.
+Every change on `main` is deployed. Once Auto Deploy is on, a push to `main` deploys by itself, and until then someone deploys by hand. Today team rules keep this safe, not branch protection: code reaches `main` through a PR from `dev`, and the person who merges it checks for a teammate's review and a green `CI passed` (Section 4).
 
 Lint and tests also run **inside the Docker build**, so their results appear in each Coolify deployment log. If they fail, the image is not built and that deployment stops.
 

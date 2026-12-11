@@ -52,6 +52,7 @@ export const ground = layer({
   id: 'ground',
   title: 'Ground movement, test (not real)',
   hazard_type: 'ground_stability',
+  method_version: 'ground-egms-cells-0.1',
   grid_id: 'test-grid',
   legend: [{ label: 'Measured velocity', color: '#8b7355' }],
 })

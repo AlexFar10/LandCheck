@@ -21,6 +21,7 @@ import {
   formatCount,
   formatHa,
   formatMeasure,
+  isEgmsCellMedian,
   isGrid,
   joinFigures,
   ofHazard,
@@ -217,7 +218,7 @@ function figureLine({ layer, summary }: Figures): string {
   return `${formatCount(summary.observed_zones)} ${zoneNoun(layer, summary.observed_zones)} · ${formatHa(summary.observed_area_ha)}`
 }
 
-/** Cells per band of a measured value, as the source publishes it: no class or threshold. */
+/** Cells per band of a cell value (for EGMS, Land Check's median per 200 m cell of the source points, not a value the source publishes): no class or threshold. */
 function Histogram({ layer, m, table = true }: { layer: Layer; m: NonNullable<Figures['summary']['measurement']>; table?: boolean }) {
   return (
     <>
@@ -280,7 +281,9 @@ function OverviewPage({ figures, layers, onPage }: { figures: Figures[]; layers:
                   <span className="text-[26px] leading-8 font-semibold">{formatMeasure(m.median, m.unit)}</span>
                   <span className={BODY}>
                     Median of {formatCount(m.zones)} cells, from {formatMeasure(m.min, m.unit)} to {formatMeasure(m.max, m.unit)}.
-                    Measured values, with no stability class.
+                    {isEgmsCellMedian(layer)
+                      ? " Each cell holds Land Check's median of the EGMS Ortho points in it, with no stability class."
+                      : ' No stability class is applied.'}
                   </span>
                 </p>
                 <Histogram layer={layer} m={m} table={false} />
@@ -381,7 +384,7 @@ function FloodPage({ figures, onPage }: { figures: Figures[]; onPage: Props['onP
         </Card>
       )}
       <Card title="How to read a place" action={<OpenPage page="map" onPage={onPage} label="Open the map" />}>
-        <StatusGuide />
+        <StatusGuide layers={hazardZones.map(({ layer }) => layer)} />
       </Card>
       <Card title="About each layer">
         <AboutLayers figures={[...flood, ...hazardZones]} />
@@ -410,8 +413,10 @@ function GroundPage({ figures }: { figures: Figures[] }) {
                   <Stat label="Range" value={`${formatMeasure(m.min, m.unit)} to ${formatMeasure(m.max, m.unit)}`} />
                 </dl>
                 <p className={BODY}>
-                  Measured values as the source publishes them. No stability class or threshold is applied, so the
-                  bands below are only ranges of the value.
+                  {isEgmsCellMedian(layer)
+                    ? "Each value is Land Check's median per 200 m cell of the EGMS Ortho 100 m points, not a value EGMS publishes. "
+                    : ''}
+                  No stability class or threshold is applied, so the bands below are only ranges of the value.
                 </p>
                 <Histogram layer={layer} m={m} />
               </>
@@ -531,7 +536,7 @@ function VegetationPage({ figures, layers }: { figures: Figures[]; layers: Layer
 }
 
 const HOUSE_RULES = [
-  'No data is never low risk. Observed, Not observed, No data and Not assessed are kept apart, and none of them means an area is safe.',
+  'No data is never low risk. Observed, Not observed, No data and Not assessed are kept apart, and so are In modelled zone and Outside modelled zone, the words for a modelled zone. None of them means an area is safe.',
   'No combined hazard score. Each source is shown on its own, with its own date.',
   'Every value names its source, date, method version and dataset version.',
   'Sample data is always labelled as sample.',

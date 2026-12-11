@@ -146,7 +146,7 @@ describe('guided manual (#137)', () => {
     for (const step of TOUR_STEPS) {
       expect(step.body.replace('never mean the area is safe', '')).not.toMatch(/safe|low risk/i)
     }
-    expect(TOUR_STEPS[4].body).toContain('Not observed and No data never mean the area is safe.')
+    expect(TOUR_STEPS[4].body).toContain('Not observed, Outside modelled zone and No data never mean the area is safe.')
   })
 
   it('points each step at one element that is on the page', async () => {

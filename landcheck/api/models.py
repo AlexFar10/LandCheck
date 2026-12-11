@@ -293,7 +293,7 @@ class HistogramBin(BaseModel):
 
 
 class MeasurementSummary(BaseModel):
-    """The zones' measured values, as published: no class or threshold is applied."""
+    """The zones' measured values, as the layer stores them: no class or threshold is applied."""
 
     unit: str
     zones: int  # zones with a value

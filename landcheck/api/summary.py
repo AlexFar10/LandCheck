@@ -2,8 +2,8 @@
 
 Everything here is counted or measured from the served dataset's zones when the API starts. No
 figure is typed in: a page shows what this returns, or nothing. Areas are measured in the UTM
-zone of each layer's coverage, never in degrees. Measured values are summarised as published:
-no class, threshold or score is applied to them.
+zone of each layer's coverage, never in degrees. Measured values are summarised as the layer stores them
+(for EGMS, Land Check's median per cell): no class, threshold or score is applied to them.
 """
 
 from __future__ import annotations

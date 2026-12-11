@@ -47,3 +47,29 @@ export function validPair(pair: [string, string] | undefined, layers: Layer[]): 
 export function clampDivider(position: number): number {
   return Math.min(95, Math.max(5, Math.round(position)))
 }
+
+/** The gap between a picker's list and its tag and legend (`gap-1`). */
+export const DETAILS_GAP = 4
+/** Below 900 px: the grip's size, the gap it keeps under the cards and above the folded credits,
+ * and the height kept free at the bottom of the map for the folded credits (#144, #158). */
+const GRIP = 32
+const GRIP_GAP = 8
+const CREDITS_ROOM = 48
+/** The fewest pixels an open legend keeps on a short map, so it still shows a row or two. */
+const DETAILS_MIN = 56
+
+/**
+ * Below 900 px, where the grip may sit and how tall the open legend may be (#158). The grip's centre
+ * is at least 24 px under the cards' end (`min`), and never lower than just above the folded credits
+ * (`max`), so it stays on the map. The open legend scrolls past the room left between the folded
+ * cards and the grip, so the cards end above the grip.
+ */
+export function gripRoom({ end, folded, height }: { end: number; folded: number; height: number }) {
+  const max = height - CREDITS_ROOM - GRIP_GAP - GRIP / 2
+  const cardsEnd = max - GRIP / 2 - GRIP_GAP
+  return {
+    min: end + GRIP_GAP + GRIP / 2,
+    max,
+    detailsMax: Math.max(DETAILS_MIN, cardsEnd - folded - DETAILS_GAP),
+  }
+}

@@ -28,7 +28,7 @@ import { MapView } from './MapView'
 import type { Camera } from './camera'
 import { CompareMap } from './CompareMap'
 import { defaultPair, validPair, type ComparePair } from './compare'
-import { SHEET_ROWS, type Sheet } from './sheet'
+import { sheetRows, type Sheet } from './sheet'
 import { SheetHandle } from './SheetHandle'
 import { AppMenu } from './AppMenu'
 import { SearchBox } from './SearchBox'
@@ -558,7 +558,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           evidenceColumn
             ? 'grid-cols-[400px_minmax(0,1fr)] max-[1300px]:grid-cols-[360px_minmax(0,1fr)]'
             : 'grid-cols-[minmax(0,1fr)]',
-          SHEET_ROWS[sheet],
+          sheetRows(sheet, compare !== null),
           page !== 'map' && 'invisible',
         )}
         inert={page !== 'map'}

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { CompareMap } from './CompareMap'
 import type { Layer } from './types'
@@ -134,6 +134,73 @@ describe('CompareMap', () => {
     expect(screen.getByLabelText('Right')).toHaveValue('s1')
   })
 
+  it('opens one picker legend at a time on a phone (#158)', () => {
+    setup()
+    const leftToggle = screen.getByRole('button', { name: 'Legend of the left layer' })
+    const rightToggle = screen.getByRole('button', { name: 'Legend of the right layer' })
+    fireEvent.click(leftToggle)
+    expect(leftToggle).toHaveAttribute('aria-expanded', 'true')
+    // Opening the other one folds the first, so the two never stack up over the grip.
+    fireEvent.click(rightToggle)
+    expect(rightToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(leftToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById(leftToggle.getAttribute('aria-controls')!)).toHaveClass('max-[900px]:hidden')
+    fireEvent.click(rightToggle)
+    expect(rightToggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('keeps the grip under the cards and above the credits, and scrolls a legend that would not fit (#158)', () => {
+    let measure: () => void = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          measure = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    try {
+      setup()
+      const grip = screen.getByTestId('compare-grip')
+      // Below 900 px the grip is 24 px under the cards' end, but never lower than above the credits.
+      expect(grip.className).toContain('max-[900px]:top-[min(max(40%,132px,var(--grip-min)),var(--grip-max))]')
+      const cards = screen.getByLabelText('Left').closest('.pointer-events-none') as HTMLElement
+      const frame = screen.getByTestId('compare')
+      const size = (map: number, top: number, height: number, legend = 0) => {
+        Object.defineProperty(frame, 'clientHeight', { configurable: true, value: map })
+        Object.defineProperty(cards, 'offsetTop', { configurable: true, value: top })
+        Object.defineProperty(cards, 'offsetHeight', { configurable: true, value: height })
+        const open = cards.querySelector('[data-legend-details="open"]')
+        if (open) Object.defineProperty(open, 'offsetHeight', { configurable: true, value: legend })
+      }
+      size(400, 12, 100)
+      act(() => measure())
+      expect(grip.style.getPropertyValue('--grip-min')).toBe('136px')
+      expect(grip.style.getPropertyValue('--grip-max')).toBe('328px')
+
+      // An open legend grows the cards, and the grip follows them down.
+      const toggle = screen.getByRole('button', { name: 'Legend of the right layer' })
+      fireEvent.click(toggle)
+      const details = document.getElementById(toggle.getAttribute('aria-controls')!)!
+      size(400, 12, 254, 150)
+      act(() => measure())
+      expect(grip.style.getPropertyValue('--grip-min')).toBe('290px')
+      // The legend may take what is left above the grip, and scrolls past it.
+      expect(details).toHaveClass('max-[900px]:max-h-(--details-max)', 'max-[900px]:overflow-y-auto')
+      expect(details.style.getPropertyValue('--details-max')).toBe('188px')
+
+      // On a short map the legend keeps only a row or two, so the cards still end above the grip.
+      size(250, 12, 254, 150)
+      act(() => measure())
+      expect(grip.style.getPropertyValue('--grip-max')).toBe('178px')
+      expect(details.style.getPropertyValue('--details-max')).toBe('56px')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('folds the credits on a phone to "© OpenStreetMap" beside an "i" button that opens them (#144)', () => {
     setup()
     const button = screen.getByRole('button', { name: 'Map credits' })
@@ -167,6 +234,36 @@ describe('CompareMap', () => {
     fireEvent.click(button)
     fireEvent.wheel(screen.getByRole('button', { name: 'Click cems' }))
     expect(shown()).toBe(false)
+  })
+
+  it('folds the open credits on the zoom buttons and on a divider drag or key move (#157)', () => {
+    setup()
+    const button = screen.getByRole('button', { name: 'Map credits' })
+    const rest = screen.getByText(/contributors \| Left: Copernicus EMS credit/)
+    const shown = () => !rest.classList.contains('max-[900px]:hidden')
+    const divider = screen.getByRole('separator')
+    const open = () => {
+      if (!shown()) fireEvent.click(button)
+      expect(shown()).toBe(true)
+    }
+    for (const act of [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Zoom in' })),
+      () => fireEvent.click(screen.getByRole('button', { name: 'Zoom out' })),
+      () => fireEvent.pointerDown(divider, { clientX: 10, pointerId: 1 }),
+      () => fireEvent.keyDown(divider, { key: 'ArrowLeft' }),
+      () => fireEvent.keyDown(divider, { key: 'Home' }),
+    ]) {
+      open()
+      act()
+      expect(shown()).toBe(false)
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      // "© OpenStreetMap" stays on screen (D-21).
+      expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeVisible()
+    }
+    // A key that does not move the divider leaves them open.
+    open()
+    fireEvent.keyDown(divider, { key: 'a' })
+    expect(shown()).toBe(true)
   })
 
   it('keeps the credits folded when a side changes, with the new layer behind the button (#144)', () => {
@@ -206,6 +303,23 @@ describe('CompareMap', () => {
     fireEvent.pointerUp(divider, { pointerId: 1 })
     fireEvent.pointerMove(divider, { clientX: 700, pointerId: 1 })
     expect(divider).toHaveAttribute('aria-valuenow', '25')
+  })
+
+  it('drags the divider from the grip too, which a phone draws above the picker cards (#158)', () => {
+    setup()
+    const box = screen.getByTestId('compare')
+    box.getBoundingClientRect = () => ({ left: 100, width: 800, top: 0, height: 600, right: 900, bottom: 600, x: 100, y: 0, toJSON: () => ({}) })
+    const divider = screen.getByRole('separator')
+    const grip = screen.getByTestId('compare-grip')
+    // Its own element, beside the divider and above the cards (z-20) below 900 px, where it goes along.
+    expect(divider).not.toContainElement(grip)
+    expect(grip).toHaveClass('z-10', 'max-[900px]:z-30')
+    expect(grip.style.left).toBe('50%')
+    fireEvent.pointerDown(grip, { clientX: 500, pointerId: 2 })
+    fireEvent.pointerMove(grip, { clientX: 700, pointerId: 2 })
+    expect(divider).toHaveAttribute('aria-valuenow', '75')
+    expect(grip.style.left).toBe('75%')
+    fireEvent.pointerUp(grip, { pointerId: 2 })
   })
 
   it('opens the evidence from either side and closes', () => {

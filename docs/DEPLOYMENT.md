@@ -11,7 +11,9 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 | Live site | Old "under construction" page until the first production release through a reviewed PR from `dev` ([#149](https://github.com/AlexFar10/LandCheck/pull/149), Step 7) |
 | Staging | Runs the real app from `dev`, and `/health` passes. The old DNS failure in builds no longer reproduces ([#6](https://github.com/AlexFar10/LandCheck/issues/6), closed December 2) |
 | Deployable app | The root `Dockerfile` runs CI, builds React and serves the app and API from one container using the packaged pilot dataset |
-| Auto-deploy | On for `main`, so every push to `main` starts a deployment |
+| Auto-deploy | Off for now, and it will be turned on soon. Until then, a deployment starts only when someone clicks **Deploy** in Coolify. Once it is on, every push to `main` starts a deployment |
+| Deployed branch | The deployed app serves `dev` until it is switched to serve `main` (Step 7) |
+| Build pack | Coolify uses the Dockerfile build pack (confirmed by the project lead) |
 | CI | GitHub Actions passes on `dev`, including the container build. Coolify has not run it yet. The VPS agent's steps are in [`VPS_AGENT_TASK.md`](VPS_AGENT_TASK.md) |
 
 **Do not merge to `main` until Coolify uses the Dockerfile build pack.** Under Railpack, the repo looks like a Python project with nothing serving port 3000, so a successful build could replace the working page with a broken app.
@@ -21,14 +23,14 @@ This is the plan for getting Land Check from GitHub to a live app on Coolify bef
 ```mermaid
 flowchart LR
     A[Feature branch] -->|PR + CI| B[dev]
-    B -->|Auto-deploy| C[Staging on Coolify]
+    B -->|Deploy| C[Staging on Coolify]
     B -->|Reviewed PR + CI| D[main]
-    D -->|Auto-deploy| E[Production on Coolify]
+    D -->|Deploy, automatic once Auto Deploy is on| E[Production on Coolify]
 ```
 
 The app ships as **one Docker container**. FastAPI serves the API and the built React frontend on port 3000. Coolify builds the container, and its Traefik proxy sends visitors to it.
 
-Branch protection is what makes auto-deploy safe: code reaches `main` only through a reviewed PR with passing CI.
+Every change on `main` is deployed. Once Auto Deploy is on, a push to `main` deploys by itself, and until then someone deploys by hand. Branch protection is what makes this safe: code reaches `main` only through a reviewed PR with passing CI.
 
 Lint and tests also run **inside the Docker build**, so their results appear in each Coolify deployment log. If they fail, the image is not built and that deployment stops.
 
@@ -48,7 +50,7 @@ Lint and tests also run **inside the Docker build**, so their results appear in 
 
 ### Step 1: Stabilize
 
-1. In Coolify, turn **Auto Deploy off** for the production app until Step 4 passes.
+1. In Coolify, keep **Auto Deploy off** for the production app until Step 4 passes.
 2. In GitHub, protect `main` and `dev` using the settings in [Section 6](#6-ci).
 3. Send all new work to `dev`.
 
@@ -110,7 +112,7 @@ Set these on the production application:
 | Dockerfile Location | `/Dockerfile` |
 | Ports Exposes | `3000` |
 | Health check | Defined by the Dockerfile |
-| Auto Deploy | Off until the first manual deploy succeeds, then on |
+| Auto Deploy | Off until the first manual deploy succeeds. Turn it on after that (Step 7) |
 
 Runtime environment variables:
 
@@ -185,7 +187,7 @@ After merging:
 5. Point the deployed app at `main` if it still tracks `dev`, click **Deploy** in Coolify, and watch the build logs.
 6. Confirm that the log shows `===== CI: passed =====` and that `/health` reports the merge commit and the dataset version.
 7. Click through the full path in [PRD Section 21](PRD.md#21-demo-script).
-8. Turn **Auto Deploy on**, if it is not on yet.
+8. Turn **Auto Deploy on** once the manual deploy has passed these checks, if it is not on yet. From then on, every push to `main` deploys by itself.
 9. Tag the release on `main` (Step 9).
 
 PRs merged into `dev` after this reach `main` in the next release PR (Section 4).
@@ -226,7 +228,7 @@ git pull --ff-only
 1. Confirm that staging or the local container works.
 2. Open a PR from `dev` to `main`.
 3. Get a teammate's review and a green `CI passed` check. These are team rules: the person who merges checks them.
-4. Merge with **Create a merge commit**, not squash or rebase, so `main` keeps the history of `dev`. Coolify deploys automatically.
+4. Merge with **Create a merge commit**, not squash or rebase, so `main` keeps the history of `dev`. If Auto Deploy is on, Coolify deploys by itself. If it is off, click **Deploy** in Coolify.
 5. Check `/health` and the demo path.
 
 ## 5. Rollback
@@ -297,7 +299,7 @@ GitHub remains the place for PR-only checks: source-branch rules, tracked `.env`
 3. Add API contract tests with LC-21.
 4. Add frontend checks when `web/` lands.
 5. Add secret scanning, such as gitleaks, after checking the existing history.
-6. After the demo, if Coolify should deploy only after GitHub CI passes, turn off Auto Deploy and trigger it with a [deploy webhook](https://coolify.io/docs/applications/sources/github/actions) from a job that depends on `CI passed`.
+6. Later, if Coolify should deploy only after GitHub CI passes, turn off Auto Deploy and trigger it with a [deploy webhook](https://coolify.io/docs/applications/sources/github/actions) from a job that depends on `CI passed`.
 
 ## 7. Troubleshooting
 

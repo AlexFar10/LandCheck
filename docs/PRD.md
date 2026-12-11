@@ -258,7 +258,7 @@ The CEMS vectors are already processed and compact, so the team can serve a vers
 | Risk modules | `flood`, `ground` and `landuse` are stubs that return `Unknown` through the pipeline | Verified |
 | API | Not started | Verified |
 | React frontend | Not started. The root `index.html` is the "under construction" page | Verified |
-| Deployment | Auto-deploys from `main`. The latest build failed, and the deployed commit has no web server for the expected port 3000 | Reported by the team's server audit |
+| Deployment | Deployed from `main` at the time of the audit. The latest build failed, and the deployed commit has no web server for the expected port 3000 | Reported by the team's server audit |
 
 ### 6.2 Known defects
 
@@ -1500,7 +1500,7 @@ flowchart LR
     I[Issue] --> F[feature/ID-name]
     F -->|Reviewed PR| D[dev]
     D -->|Reviewed release PR + CI| M[main]
-    M -->|Auto-deploy| P[Live app]
+    M -->|Deploy, automatic once Auto Deploy is on| P[Live app]
 ```
 
 **Review pairs:** Ceca reviews Raul's requirements. Raul covers Alexandra for now, and Bianca reviews Emilia. Stefana and Alexandru review each other. Bianca and available teammates cross-review infrastructure and workflow PRs.

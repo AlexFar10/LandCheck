@@ -93,6 +93,23 @@
 .maplibregl-canvas:focus-visible {
   outline-offset: -4px;
 }
+/* On a narrow map the full credits fold behind the "i" button, and "© OpenStreetMap" stays beside it
+ * (credits.ts, D-21, #144). */
+.lc-credits-short {
+  display: none;
+}
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .lc-credits-short {
+  display: block;
+  padding: 0 4px 0 8px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* Opened, the credits of every layer that is on can fill most of a phone's map: they scroll past
+ * eight rem instead. */
+.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+  max-height: 8rem;
+  overflow-y: auto;
+}
 .maplibregl-ctrl-scale {
   @apply border-ink-2 bg-white/90 font-mono text-[11px] text-ink-2;
 }

@@ -9,6 +9,7 @@ import type { PointLike } from "maplibre-gl";
 import "./maplibre-worker";
 import { BASEMAP_STYLE, PILOT_CENTER, PILOT_ZOOM, SEARCH_ZOOM } from "./basemap";
 import { escapeHtml } from "./format";
+import { isNarrow, mapCredits, NARROW_QUERY } from "./credits";
 import {
   COVERAGE_COLOR,
   COVERAGE_DASH,
@@ -172,15 +173,22 @@ export function MapView({
       zoom: camera?.zoom ?? PILOT_ZOOM,
       bearing: camera?.bearing ?? 0,
       pitch: camera?.pitch ?? 0,
-      // Expanded, so the basemap attribution stays visible.
-      attributionControl:
-        start.attribution === false
-          ? false
-          : {
-              compact: false,
-              ...(start.attribution ? { customAttribution: start.attribution } : {}),
-            },
+      // The credits are added below, folded on a narrow screen (#144).
+      attributionControl: false,
     });
+    // Written out on a wide screen, so the basemap attribution stays visible. On a narrow one they
+    // start folded behind the "i" button, and they change over when the window crosses 900 px.
+    const credits = start.attribution === false ? null : start.attribution || undefined;
+    let creditsControl = credits === null ? null : mapCredits(isNarrow(), credits);
+    if (creditsControl) instance.addControl(creditsControl);
+    const narrowQuery = window.matchMedia?.(NARROW_QUERY);
+    const onNarrowChange = (event: MediaQueryListEvent) => {
+      if (!creditsControl) return;
+      instance.removeControl(creditsControl);
+      creditsControl = mapCredits(event.matches, credits ?? undefined);
+      instance.addControl(creditsControl);
+    };
+    narrowQuery?.addEventListener?.("change", onNarrowChange);
     if (start.controls) {
       // Top right, clear of the sample label at the top centre.
       instance.addControl(new NavigationControl(), "top-right");
@@ -271,6 +279,7 @@ export function MapView({
     map.current = instance;
     onReadyRef.current?.(instance);
     return () => {
+      narrowQuery?.removeEventListener?.("change", onNarrowChange);
       onReadyRef.current?.(null);
       instance.remove();
       map.current = null;

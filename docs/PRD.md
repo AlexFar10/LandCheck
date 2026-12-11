@@ -1500,7 +1500,7 @@ flowchart LR
     I[Issue] --> F[feature/ID-name]
     F -->|Reviewed PR| D[dev]
     D -->|Reviewed release PR + CI| M[main]
-    M -->|Auto-deploy| P[Live app]
+    M -->|Deploy, automatic once Auto Deploy is on| P[Live app]
 ```
 
 **Review pairs:** Ceca reviews Raul's requirements. Raul covers Alexandra for now, and Bianca reviews Emilia. Stefana and Alexandru review each other. Bianca and available teammates cross-review infrastructure and workflow PRs.

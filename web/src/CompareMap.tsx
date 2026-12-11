@@ -283,7 +283,7 @@ export function CompareMap({
         aria-valuenow={position}
         aria-valuetext={`${position}% shows ${left.title}`}
         tabIndex={0}
-        className="compare-divider group absolute top-0 bottom-0 z-10 w-8 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
+        className="compare-divider peer absolute top-0 bottom-0 z-10 w-8 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
         style={{ left: `${position}%` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -292,17 +292,23 @@ export function CompareMap({
         onKeyDown={onKeyDown}
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" />
-        {/* The grip. Below 900 px it sits a little above the middle, but never higher than just
-            under the picker cards, however tall an open legend makes them (#144, #158). */}
-        <span
-          aria-hidden="true"
-          data-testid="compare-grip"
-          style={{ '--grip-min': `${grip.min}px`, '--grip-max': `${grip.max}px` } as CSSProperties}
-          className="absolute top-1/2 left-1/2 flex size-8 -translate-1/2 items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[min(max(40%,132px,var(--grip-min)),var(--grip-max))] group-hover:scale-110 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-active:scale-95"
-        >
-          <ArrowLeftRightIcon className="size-4" />
-        </span>
       </div>
+      {/* The grip. Below 900 px it sits a little above the middle, under the picker cards, but never
+          lower than just above the folded credits, so it stays on the map (#144, #158). It is drawn
+          above the cards, so on a very short map an open legend's last pixels go under it rather than
+          the grip under the card, and it drags the divider as the line does. */}
+      <span
+        aria-hidden="true"
+        data-testid="compare-grip"
+        style={{ left: `${position}%`, '--grip-min': `${grip.min}px`, '--grip-max': `${grip.max}px` } as CSSProperties}
+        className="absolute top-1/2 z-10 flex size-8 max-[900px]:z-30 -translate-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[min(max(40%,132px,var(--grip-min)),var(--grip-max))] hover:scale-110 active:scale-95 peer-hover:scale-110 peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-active:scale-95"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <ArrowLeftRightIcon className="size-4" />
+      </span>
 
       <div className="absolute top-3 right-3 z-20 flex flex-col overflow-hidden rounded-md border bg-background shadow-md">
         <Button type="button" variant="ghost" size="icon" className="rounded-none" aria-label="Zoom in" onClick={() => leftMap?.zoomIn()}>

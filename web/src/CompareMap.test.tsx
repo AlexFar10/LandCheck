@@ -275,6 +275,23 @@ describe('CompareMap', () => {
     expect(divider).toHaveAttribute('aria-valuenow', '25')
   })
 
+  it('drags the divider from the grip too, which a phone draws above the picker cards (#158)', () => {
+    setup()
+    const box = screen.getByTestId('compare')
+    box.getBoundingClientRect = () => ({ left: 100, width: 800, top: 0, height: 600, right: 900, bottom: 600, x: 100, y: 0, toJSON: () => ({}) })
+    const divider = screen.getByRole('separator')
+    const grip = screen.getByTestId('compare-grip')
+    // Its own element, beside the divider and above the cards (z-20) below 900 px, where it goes along.
+    expect(divider).not.toContainElement(grip)
+    expect(grip).toHaveClass('z-10', 'max-[900px]:z-30')
+    expect(grip.style.left).toBe('50%')
+    fireEvent.pointerDown(grip, { clientX: 500, pointerId: 2 })
+    fireEvent.pointerMove(grip, { clientX: 700, pointerId: 2 })
+    expect(divider).toHaveAttribute('aria-valuenow', '75')
+    expect(grip.style.left).toBe('75%')
+    fireEvent.pointerUp(grip, { pointerId: 2 })
+  })
+
   it('opens the evidence from either side and closes', () => {
     const props = setup()
     fireEvent.click(screen.getByRole('button', { name: 'Click s1' }))

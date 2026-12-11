@@ -263,16 +263,30 @@ export function CompareMap({
       </div>
 
       <div className="absolute top-3 right-3 z-20 flex flex-col overflow-hidden rounded-md border bg-background shadow-md">
-        <Button type="button" variant="ghost" size="icon" className="rounded-none" aria-label="Zoom in" onClick={() => {
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="rounded-none"
+          aria-label="Zoom in"
+          onClick={() => {
             foldCredits()
             leftMap?.zoomIn()
-          }}>
+          }}
+        >
           <PlusIcon aria-hidden="true" />
         </Button>
-        <Button type="button" variant="ghost" size="icon" className="rounded-none border-t" aria-label="Zoom out" onClick={() => {
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="rounded-none border-t"
+          aria-label="Zoom out"
+          onClick={() => {
             foldCredits()
             leftMap?.zoomOut()
-          }}>
+          }}
+        >
           <MinusIcon aria-hidden="true" />
         </Button>
       </div>

@@ -169,6 +169,36 @@ describe('CompareMap', () => {
     expect(shown()).toBe(false)
   })
 
+  it('folds the open credits on the zoom buttons and on a divider drag or key move (#157)', () => {
+    setup()
+    const button = screen.getByRole('button', { name: 'Map credits' })
+    const rest = screen.getByText(/contributors \| Left: Copernicus EMS credit/)
+    const shown = () => !rest.classList.contains('max-[900px]:hidden')
+    const divider = screen.getByRole('separator')
+    const open = () => {
+      if (!shown()) fireEvent.click(button)
+      expect(shown()).toBe(true)
+    }
+    for (const act of [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Zoom in' })),
+      () => fireEvent.click(screen.getByRole('button', { name: 'Zoom out' })),
+      () => fireEvent.pointerDown(divider, { clientX: 10, pointerId: 1 }),
+      () => fireEvent.keyDown(divider, { key: 'ArrowLeft' }),
+      () => fireEvent.keyDown(divider, { key: 'Home' }),
+    ]) {
+      open()
+      act()
+      expect(shown()).toBe(false)
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      // "© OpenStreetMap" stays on screen (D-21).
+      expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeVisible()
+    }
+    // A key that does not move the divider leaves them open.
+    open()
+    fireEvent.keyDown(divider, { key: 'a' })
+    expect(shown()).toBe(true)
+  })
+
   it('keeps the credits folded when a side changes, with the new layer behind the button (#144)', () => {
     const props = setup()
     cleanup()

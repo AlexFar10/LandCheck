@@ -145,8 +145,8 @@ export function CompareMap({
   const dragging = useRef(false)
   const { left: leftMap, setLeft, setRight } = useSyncedMaps()
   // Below 900 px the credits start folded behind the "i" button, with "© OpenStreetMap" beside it,
-  // as the map's own credits do (credits.ts, D-21, #144). The button opens them; touching either map
-  // folds them again. On a wide screen they always show.
+  // as the map's own credits do (credits.ts, D-21, #144). The button opens them; touching either map,
+  // the zoom buttons or the divider folds them again. On a wide screen they always show.
   const [creditsOpen, setCreditsOpen] = useState(false)
   const foldCredits = () => setCreditsOpen(false)
   const creditsId = useId()
@@ -160,6 +160,7 @@ export function CompareMap({
     setPosition(clampDivider(((clientX - rect.left) / rect.width) * 100))
   }
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    foldCredits()
     dragging.current = true
     event.currentTarget.setPointerCapture?.(event.pointerId)
     moveTo(event.clientX)
@@ -184,6 +185,7 @@ export function CompareMap({
               : null
     if (next === null) return
     event.preventDefault()
+    foldCredits()
     setPosition(clampDivider(next))
   }
 
@@ -261,10 +263,16 @@ export function CompareMap({
       </div>
 
       <div className="absolute top-3 right-3 z-20 flex flex-col overflow-hidden rounded-md border bg-background shadow-md">
-        <Button type="button" variant="ghost" size="icon" className="rounded-none" aria-label="Zoom in" onClick={() => leftMap?.zoomIn()}>
+        <Button type="button" variant="ghost" size="icon" className="rounded-none" aria-label="Zoom in" onClick={() => {
+            foldCredits()
+            leftMap?.zoomIn()
+          }}>
           <PlusIcon aria-hidden="true" />
         </Button>
-        <Button type="button" variant="ghost" size="icon" className="rounded-none border-t" aria-label="Zoom out" onClick={() => leftMap?.zoomOut()}>
+        <Button type="button" variant="ghost" size="icon" className="rounded-none border-t" aria-label="Zoom out" onClick={() => {
+            foldCredits()
+            leftMap?.zoomOut()
+          }}>
           <MinusIcon aria-hidden="true" />
         </Button>
       </div>

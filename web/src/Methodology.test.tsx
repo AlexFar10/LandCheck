@@ -63,6 +63,7 @@ describe('SourcesContent', () => {
     expect(screen.getByText('In modelled zone')).toBeInTheDocument()
     expect(screen.getByText('Outside modelled zone')).toBeInTheDocument()
     expect(screen.getByText(/It is a model, not an observation/)).toBeInTheDocument()
+    expect(screen.getByText(/as ANAR does, a place outside them shows No data\./)).toBeInTheDocument()
     // The two longer badges get a column as wide as they are, so they never run into the text.
     expect(guide()).toHaveClass('grid-cols-[max-content_minmax(0,1fr)]')
   })

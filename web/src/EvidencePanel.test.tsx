@@ -286,5 +286,7 @@ describe('a modelled zone is not worded as observed (#161)', () => {
     const guide = screen.getByRole('region', { name: 'How to read the evidence' })
     expect(within(guide).getByText('In modelled zone')).toBeInTheDocument()
     expect(within(guide).getByText('Outside modelled zone')).toBeInTheDocument()
+    // ANAR gives only its zones, so the guide says what a place outside them shows.
+    expect(guide).toHaveTextContent('Where a source gives only its zones, as ANAR does, a place outside them shows No data.')
   })
 })

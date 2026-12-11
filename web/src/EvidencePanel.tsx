@@ -359,7 +359,7 @@ export function StatusGuide({ layers = [] }: { layers?: Layer[] }) {
               <StatusBadge status="not_observed" hazardType={MODELLED_ZONE} />
             </dt>
             <dd>
-              Inside the source's coverage, but outside the modelled zone.
+              Inside the source's coverage, but outside the modelled zone. Where a source gives only its zones, as ANAR does, a place outside them shows No data.
             </dd>
           </>
         )}

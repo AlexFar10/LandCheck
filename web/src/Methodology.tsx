@@ -62,7 +62,7 @@ export function SourcesContent({ layers }: { layers: Layer[] }) {
               </dt>
               <dd>
                 Inside the source's coverage, but outside the modelled zone. This does not mean the
-                area is safe.
+                area is safe. Where a source gives only its zones, as ANAR does, a place outside them shows No data.
               </dd>
             </>
           )}

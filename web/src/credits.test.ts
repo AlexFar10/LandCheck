@@ -1,6 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { CREDITS_SHOWN_MS, isNarrow, mapCredits, NARROW_QUERY } from './credits'
+import { isNarrow, mapCredits, NARROW_QUERY, OSM_COPYRIGHT_URL } from './credits'
 
 type Handler = (event?: unknown) => void
 
@@ -27,31 +30,41 @@ function fakeMap(width: number) {
 const folded = (el: HTMLElement) =>
   el.classList.contains('maplibregl-compact') && !el.classList.contains('maplibregl-compact-show')
 const open = (el: HTMLElement) => el.classList.contains('maplibregl-compact-show')
+const button = (el: HTMLElement) => el.querySelector<HTMLElement>('summary.maplibregl-ctrl-attrib-button')!
+const short = (el: HTMLElement) => el.querySelector<HTMLElement>('.lc-credits-short')
 
 describe('map credits (#144)', () => {
-  beforeEach(() => vi.useFakeTimers())
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.unstubAllGlobals()
-  })
+  afterEach(() => vi.unstubAllGlobals())
 
-  it('show on a narrow map without a tap, then fold behind the "i" button after five seconds', () => {
+  it('start folded on a narrow map, with "© OpenStreetMap" beside the "i" button', () => {
     const { map } = fakeMap(390)
     const el = mapCredits(true, 'Copernicus EMS').onAdd(map)
-    // Seen first, with no interaction (OSMF attribution guidelines, 1.3).
-    expect(open(el)).toBe(true)
-    vi.advanceTimersByTime(CREDITS_SHOWN_MS - 1)
-    expect(open(el)).toBe(true)
-    vi.advanceTimersByTime(1)
     expect(folded(el)).toBe(true)
-    expect(CREDITS_SHOWN_MS).toBe(5000)
-    expect(el.querySelector('summary.maplibregl-ctrl-attrib-button')).toHaveAttribute(
-      'aria-label',
-      'Toggle attribution',
-    )
+    expect(button(el)).toHaveAttribute('aria-expanded', 'false')
+    expect(button(el)).toHaveAttribute('aria-label', 'Toggle attribution')
+    // The OpenStreetMap credit is seen without a tap (OSMF attribution guidelines 1.3), in a form
+    // they accept (1.4), linked to the licence. The CSS shows it only while the credits are folded.
+    expect(short(el)).toHaveTextContent(/^© OpenStreetMap$/)
+    expect(short(el)!.querySelector('a')).toHaveAttribute('href', OSM_COPYRIGHT_URL)
+    expect(short(el)!.nextElementSibling).toHaveClass('maplibregl-ctrl-attrib-inner')
+    // The <details> element stays open, so the short credit is never hidden with the full ones.
+    expect(el).toHaveAttribute('open')
   })
 
-  it('fold as soon as the user drags, clicks, zooms or turns the map', () => {
+  it('open on a tap of the "i" button and fold on a second tap, with the element kept open', () => {
+    const { map } = fakeMap(390)
+    const el = mapCredits(true, 'Copernicus EMS').onAdd(map)
+    button(el).click()
+    expect(open(el)).toBe(true)
+    expect(button(el)).toHaveAttribute('aria-expanded', 'true')
+    expect(el).toHaveAttribute('open')
+    button(el).click()
+    expect(folded(el)).toBe(true)
+    expect(button(el)).toHaveAttribute('aria-expanded', 'false')
+    expect(el).toHaveAttribute('open')
+  })
+
+  it('stay open after a tap until the user drags, clicks, zooms or turns the map', () => {
     for (const [type, event] of [
       ['drag', {}],
       ['click', {}],
@@ -60,60 +73,35 @@ describe('map credits (#144)', () => {
     ] as const) {
       const { map, fire } = fakeMap(390)
       const el = mapCredits(true).onAdd(map)
+      button(el).click()
+      fire('resize')
       expect(open(el)).toBe(true)
       fire(type, event)
       expect(folded(el)).toBe(true)
+      expect(button(el)).toHaveAttribute('aria-expanded', 'false')
     }
   })
 
-  it("stay open while the app itself flies the map, such as to a searched place", () => {
+  it('stay open while the app itself flies the map, such as to a searched place', () => {
     const { map, fire } = fakeMap(390)
     const el = mapCredits(true).onAdd(map)
+    button(el).click()
     fire('zoomstart', {})
     expect(open(el)).toBe(true)
   })
 
-  it('show for five seconds when MapLibre fills them in after the style loads', () => {
+  it('start folded too when MapLibre fills them in after the style loads', () => {
     const { map, fire } = fakeMap(390)
     const el = mapCredits(true, 'Copernicus EMS').onAdd(map)
     // Before the style loads there are no credits yet, and MapLibre leaves them as they are.
-    vi.runAllTimers()
     el.classList.remove('maplibregl-compact', 'maplibregl-compact-show')
     el.classList.add('maplibregl-attrib-empty')
     fire('resize')
     expect(el.classList.contains('maplibregl-compact')).toBe(false)
-    // Once they are filled in, MapLibre opens them, and they fold five seconds later.
+    // Once they are filled in, MapLibre would open them: they fold at once.
     el.classList.remove('maplibregl-attrib-empty')
     fire('resize')
-    expect(open(el)).toBe(true)
-    vi.advanceTimersByTime(CREDITS_SHOWN_MS)
     expect(folded(el)).toBe(true)
-  })
-
-  it('open again on a tap, with no timer folding them, and fold on a second tap', () => {
-    const { map, fire } = fakeMap(390)
-    const el = mapCredits(true, 'Copernicus EMS').onAdd(map)
-    fire('drag')
-    expect(folded(el)).toBe(true)
-    const button = el.querySelector<HTMLElement>('summary')!
-    button.click()
-    expect(open(el)).toBe(true)
-    // The first five seconds are long over, and a later update leaves them open.
-    vi.advanceTimersByTime(CREDITS_SHOWN_MS * 2)
-    fire('resize')
-    expect(open(el)).toBe(true)
-    button.click()
-    expect(folded(el)).toBe(true)
-  })
-
-  it('a tap during the first five seconds is not undone by the timer', () => {
-    const { map } = fakeMap(390)
-    const el = mapCredits(true).onAdd(map)
-    const button = el.querySelector<HTMLElement>('summary')!
-    button.click() // folds them
-    button.click() // opens them again
-    vi.advanceTimersByTime(CREDITS_SHOWN_MS)
-    expect(open(el)).toBe(true)
   })
 
   it('are written out on a wide screen and never fold, as before', () => {
@@ -121,30 +109,42 @@ describe('map credits (#144)', () => {
     const el = mapCredits(false).onAdd(map)
     fire('resize')
     fire('click')
-    vi.advanceTimersByTime(CREDITS_SHOWN_MS)
+    fire('drag')
     expect(el.classList.contains('maplibregl-compact')).toBe(false)
     expect(el).toHaveAttribute('open')
+    expect(button(el)).not.toHaveAttribute('aria-expanded')
   })
 
-  it('stop listening and timing when removed from the map', () => {
+  it('stop listening when removed from the map', () => {
     const { map, count } = fakeMap(390)
     const control = mapCredits(true)
-    // jsdom also times the <details> element's own toggle event, so this reads the fold timer.
-    const foldTimer = () => (control as unknown as { foldTimer?: unknown }).foldTimer
     control.onAdd(map)
     expect(count('click')).toBe(1)
-    expect(foldTimer()).toBeDefined()
     control.onRemove()
-    expect(count('click')).toBe(0)
-    expect(count('zoomstart')).toBe(0)
-    expect(count('rotatestart')).toBe(0)
-    expect(foldTimer()).toBeUndefined()
+    for (const type of ['click', 'drag', 'zoomstart', 'rotatestart']) expect(count(type)).toBe(0)
   })
 
   it('keep the text they are given', () => {
     const control = mapCredits(true, 'Contains modified Copernicus Service information [2024]')
     expect(control.options.customAttribution).toBe('Contains modified Copernicus Service information [2024]')
     expect(mapCredits(false).options.customAttribution).toBeUndefined()
+  })
+
+  it('show the short credit only while folded, and scroll when open (index.css)', () => {
+    // Read from disk, because Vitest does not load CSS into tests. Tests run from web/.
+    const css = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8')
+    const rule = (selector: string) => {
+      const at = css.indexOf(selector + ' {')
+      expect(at).toBeGreaterThan(-1)
+      return css.slice(at, css.indexOf('}', at))
+    }
+    expect(rule('.lc-credits-short')).toMatch(/display:\s*none/)
+    expect(rule('.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .lc-credits-short')).toMatch(
+      /display:\s*block/,
+    )
+    const opened = rule('.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner')
+    expect(opened).toMatch(/max-height:\s*8rem/)
+    expect(opened).toMatch(/overflow-y:\s*auto/)
   })
 
   it('count as narrow at 900 px and below, like the rest of the phone layout', () => {

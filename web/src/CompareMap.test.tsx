@@ -1,7 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { CompareMap } from './CompareMap'
-import { CREDITS_SHOWN_MS } from './credits'
 import type { Layer } from './types'
 
 // MapLibre needs WebGL. The stand-in shows which layers each map draws and what it was given.
@@ -135,69 +134,50 @@ describe('CompareMap', () => {
     expect(screen.getByLabelText('Right')).toHaveValue('s1')
   })
 
-  it('shows the credits first on a phone, then folds them behind an "i" button (#144)', () => {
-    vi.useFakeTimers()
-    try {
-      setup()
-      const button = screen.getByRole('button', { name: 'Map credits' })
-      // Only on a phone: on a wide screen the credits always show, as before.
-      expect(button).toHaveClass('min-[901px]:hidden')
-      const credits = document.getElementById(button.getAttribute('aria-controls')!)!
-      const shown = () => !credits.classList.contains('max-[900px]:hidden')
-      // The same text as on a wide screen: the basemap and both layers (FR-20).
-      expect(credits).toHaveTextContent(
-        '© OpenStreetMap contributors | Left: Copernicus EMS credit | Right: Land Check S1 credit',
-      )
-      // Seen without a tap, then folded after five seconds (OSMF attribution guidelines).
-      expect(shown()).toBe(true)
-      expect(button).toHaveAttribute('aria-expanded', 'true')
-      act(() => vi.advanceTimersByTime(CREDITS_SHOWN_MS - 1))
-      expect(shown()).toBe(true)
-      act(() => vi.advanceTimersByTime(1))
-      expect(shown()).toBe(false)
-      expect(button).toHaveAttribute('aria-expanded', 'false')
+  it('folds the credits on a phone to "© OpenStreetMap" beside an "i" button that opens them (#144)', () => {
+    setup()
+    const button = screen.getByRole('button', { name: 'Map credits' })
+    // Only on a phone: on a wide screen the credits always show, as before.
+    expect(button).toHaveClass('min-[901px]:hidden')
+    const credits = document.getElementById(button.getAttribute('aria-controls')!)!
+    // The same text as on a wide screen: the basemap and both layers (FR-20).
+    expect(credits).toHaveTextContent(
+      '© OpenStreetMap contributors | Left: Copernicus EMS credit | Right: Land Check S1 credit',
+    )
+    expect(credits.querySelector('a')).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright')
+    const rest = screen.getByText(/contributors \| Left: Copernicus EMS credit/)
+    const shown = () => !rest.classList.contains('max-[900px]:hidden')
+    // Folded from the start, with "© OpenStreetMap" left on screen (OSMF attribution guidelines
+    // 1.3 and 1.4): only the rest folds, never the OpenStreetMap credit.
+    expect(credits).not.toHaveClass('max-[900px]:hidden')
+    expect(shown()).toBe(false)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
 
-      // The button opens them again, with no timer folding them, and folds them.
-      fireEvent.click(button)
-      expect(shown()).toBe(true)
-      act(() => vi.advanceTimersByTime(CREDITS_SHOWN_MS * 2))
-      expect(shown()).toBe(true)
-      fireEvent.click(button)
-      expect(shown()).toBe(false)
+    // The button opens them and folds them.
+    fireEvent.click(button)
+    expect(shown()).toBe(true)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(button)
+    expect(shown()).toBe(false)
 
-      // Touching either map folds them, as dragging or zooming the map does.
-      fireEvent.click(button)
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Click s1' }))
-      expect(shown()).toBe(false)
-      fireEvent.click(button)
-      fireEvent.wheel(screen.getByRole('button', { name: 'Click cems' }))
-      expect(shown()).toBe(false)
-
-    } finally {
-      vi.useRealTimers()
-    }
+    // Touching either map folds them, as dragging or zooming the map does.
+    fireEvent.click(button)
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Click s1' }))
+    expect(shown()).toBe(false)
+    fireEvent.click(button)
+    fireEvent.wheel(screen.getByRole('button', { name: 'Click cems' }))
+    expect(shown()).toBe(false)
   })
 
-  it('shows the credits again for five seconds when a side changes (#144)', () => {
-    vi.useFakeTimers()
-    try {
-      const props = setup()
-      const credits = () =>
-        document.getElementById(screen.getByRole('button', { name: 'Map credits' }).getAttribute('aria-controls')!)!
-      act(() => vi.advanceTimersByTime(CREDITS_SHOWN_MS))
-      expect(credits()).toHaveClass('max-[900px]:hidden')
-      cleanup()
-      const { rerender } = render(<CompareMap {...props} />)
-      act(() => vi.advanceTimersByTime(CREDITS_SHOWN_MS))
-      expect(credits()).toHaveClass('max-[900px]:hidden')
-      rerender(<CompareMap {...props} pair={{ left: 'cems', right: 'fep' }} />)
-      expect(credits()).not.toHaveClass('max-[900px]:hidden')
-      expect(credits()).toHaveTextContent('Right: CEMS FEP credit')
-      act(() => vi.advanceTimersByTime(CREDITS_SHOWN_MS))
-      expect(credits()).toHaveClass('max-[900px]:hidden')
-    } finally {
-      vi.useRealTimers()
-    }
+  it('keeps the credits folded when a side changes, with the new layer behind the button (#144)', () => {
+    const props = setup()
+    cleanup()
+    const { rerender } = render(<CompareMap {...props} />)
+    rerender(<CompareMap {...props} pair={{ left: 'cems', right: 'fep' }} />)
+    const rest = screen.getByText(/Right: CEMS FEP credit/)
+    expect(rest).toHaveClass('max-[900px]:hidden')
+    fireEvent.click(screen.getByRole('button', { name: 'Map credits' }))
+    expect(rest).not.toHaveClass('max-[900px]:hidden')
   })
 
   it('moves the divider with the arrow keys, Home and End, inside the map', () => {

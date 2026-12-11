@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { SourceTag } from '@/components/SourceTag'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { clampDivider, type ComparePair } from './compare'
-import { CREDITS_SHOWN_MS } from './credits'
+import { OSM_COPYRIGHT_URL } from './credits'
 import { groupByModule } from './evidence'
 import { LayerLegend } from './Legend'
 import { outlineDashes } from './legendStyle'
@@ -144,19 +144,11 @@ export function CompareMap({
   const box = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
   const { left: leftMap, setLeft, setRight } = useSyncedMaps()
-  // Below 900 px the credits show when the comparison opens or a side changes, then fold behind
-  // the "i" button after five seconds or when the maps are touched, as the map's own credits do
-  // (credits.ts, #144). The button opens them again. On a wide screen they always show.
-  const pairKey = `${pair.left}|${pair.right}`
-  const [credits, setCredits] = useState({ pair: pairKey, open: true, timed: true })
-  if (credits.pair !== pairKey) setCredits({ pair: pairKey, open: true, timed: true })
-  useEffect(() => {
-    if (!credits.timed) return
-    const timer = setTimeout(() => setCredits((c) => ({ ...c, open: false, timed: false })), CREDITS_SHOWN_MS)
-    return () => clearTimeout(timer)
-  }, [credits.timed, credits.pair])
-  const foldCredits = () => setCredits((c) => (c.open ? { ...c, open: false, timed: false } : c))
-  const creditsOpen = credits.open
+  // Below 900 px the credits start folded behind the "i" button, with "© OpenStreetMap" beside it,
+  // as the map's own credits do (credits.ts, D-21, #144). The button opens them; touching either map
+  // folds them again. On a wide screen they always show.
+  const [creditsOpen, setCreditsOpen] = useState(false)
+  const foldCredits = () => setCreditsOpen(false)
   const creditsId = useId()
   const left = layers.find((layer) => layer.id === pair.left)
   const right = layers.find((layer) => layer.id === pair.right)
@@ -259,7 +251,7 @@ export function CompareMap({
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" />
         {/* The grip. Below 900 px it sits a little above the middle, under the picker cards and
-            clear of the credits while they show (#144). */}
+            clear of the credits when they are open (#144). */}
         <span
           aria-hidden="true"
           className="absolute top-1/2 left-1/2 flex size-8 -translate-1/2 items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[max(40%,132px)] group-hover:scale-110 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-active:scale-95"
@@ -278,21 +270,23 @@ export function CompareMap({
       </div>
 
       {/* The credits of the basemap and of both layers (FR-20), whatever the divider covers. Below
-          900 px they fold behind an "i" button, like the map's own credits (#144). */}
+          900 px they fold to "© OpenStreetMap" beside an "i" button, like the map's own (#144). */}
       <div className="compare-credits absolute right-0 bottom-0 z-20 max-w-full">
         <p
           id={creditsId}
           className={cn(
             'bg-background/80 px-1.5 py-0.5 text-right text-[12px] leading-[18px] text-foreground/75',
             'max-[900px]:m-2.5 max-[900px]:rounded-xl max-[900px]:bg-background max-[900px]:py-1 max-[900px]:pr-9 max-[900px]:pl-2.5 max-[900px]:shadow-md',
-            !creditsOpen && 'max-[900px]:hidden',
           )}
         >
           ©{' '}
-          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" className="underline-offset-2 hover:underline">
+          <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noopener" className="underline-offset-2 hover:underline">
             OpenStreetMap
-          </a>{' '}
-          contributors | Left: {left.attribution} | Right: {right.attribution}
+          </a>
+          <span className={cn(!creditsOpen && 'max-[900px]:hidden')}>
+            {' '}
+            contributors | Left: {left.attribution} | Right: {right.attribution}
+          </span>
         </p>
         <button
           type="button"
@@ -300,7 +294,7 @@ export function CompareMap({
           aria-expanded={creditsOpen}
           aria-controls={creditsId}
           className="absolute right-3.5 bottom-3.5 flex size-7 items-center justify-center rounded-full bg-background text-foreground/75 shadow-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 min-[901px]:hidden"
-          onClick={() => setCredits((c) => ({ ...c, open: !c.open, timed: false }))}
+          onClick={() => setCreditsOpen((open) => !open)}
         >
           <InfoIcon aria-hidden="true" className="size-4" />
         </button>

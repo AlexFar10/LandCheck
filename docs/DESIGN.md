@@ -63,7 +63,7 @@ The tokens are CSS variables in `web/src/index.css`. The map colours are in `web
 
 ## Badges
 
-- **Coverage status:** Observed is filled dark, Not observed and No data are outlined, and Not assessed is dashed. Each has an icon and a text label, so none relies on colour (`StatusBadge`).
+- **Coverage status:** Observed is filled dark, Not observed and No data are outlined, and Not assessed is dashed. Each has an icon and a text label, so none relies on colour (`StatusBadge`). For a `flood_hazard_zone` layer (a modelled zone, not an observation) the badge reads "In modelled zone" (waves icon, filled like Observed) or "Outside modelled zone" (outlined), never "Observed" or "Not observed". Always word a status with `statusLabel(status, hazardType)` and pass `hazardType` to `StatusBadge`; a count of layers per status counts the modelled-zone labels apart. The Flood and Sources guides explain the two words when such a layer is served, and the guide's evidence step, the note under the evidence and the house rules name them too (#161).
 - **Source tag:** "CEMS reference" and "ANAR reference" are outlined, "Land Check analysis" is orange, and "Sample" is purple (`SourceTag`). Official ANAR data is never tagged as our own analysis.
 - Sample data is always labelled. A badge never says "safe" or "low risk".
 

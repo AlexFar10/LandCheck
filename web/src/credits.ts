@@ -32,6 +32,11 @@ export function shortOsmCredit(): HTMLElement {
  * folded behind the "i" button, with only "© OpenStreetMap" beside it. The button opens the full
  * credits, every layer's included, with the same text as on a wide screen, and folds them again.
  * A drag, click, zoom or turn of the map by the user folds them too, as MapLibre does on a drag.
+ *
+ * It uses MapLibre's private members (`_updateCompact`, `_toggleAttribution`, `_updateCompactMinimize`,
+ * `_container`, `_innerContainer`, `_compactButton`), which are not public API and may change in any
+ * release that `^6.19.0` in package.json allows. After upgrading MapLibre, run credits.test.ts and
+ * check the phone credits in a browser.
  */
 export class MapCredits extends AttributionControl {
   constructor(options: AttributionControlOptions & { compact: boolean }) {

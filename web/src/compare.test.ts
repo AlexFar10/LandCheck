@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampDivider, defaultPair, partnerFor, validPair } from './compare'
+import { clampDivider, defaultPair, partnerFor, validPair, gripRoom } from './compare'
 import type { Layer } from './types'
 
 const layer = (id: string, hazard_type: string, method_version: string, observation_date: string) =>
@@ -40,5 +40,22 @@ describe('compare pair', () => {
     expect(clampDivider(-10)).toBe(5)
     expect(clampDivider(50.4)).toBe(50)
     expect(clampDivider(140)).toBe(95)
+  })
+})
+
+describe('gripRoom (#158)', () => {
+  it('puts the grip 24 px under the cards, and no lower than above the folded credits', () => {
+    const room = gripRoom({ end: 112, folded: 112, height: 400 })
+    expect(room.min).toBe(136)
+    expect(room.max).toBe(400 - 48 - 8 - 16)
+  })
+
+  it('gives an open legend the room between the folded cards and the grip', () => {
+    // The cards may end 24 px above the grip's lowest centre: 328 - 24 = 304.
+    expect(gripRoom({ end: 266, folded: 112, height: 400 }).detailsMax).toBe(304 - 112 - 4)
+  })
+
+  it('keeps a row or two of the legend on a short map', () => {
+    expect(gripRoom({ end: 266, folded: 112, height: 250 }).detailsMax).toBe(56)
   })
 })

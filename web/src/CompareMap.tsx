@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { ArrowLeftRightIcon, ChevronDownIcon, InfoIcon, MinusIcon, PlusIcon, XIcon } from 'lucide-react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { SourceTag } from '@/components/SourceTag'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { clampDivider, type ComparePair } from './compare'
+import { clampDivider, DETAILS_GAP, gripRoom, type ComparePair } from './compare'
 import { OSM_COPYRIGHT_URL } from './credits'
 import { groupByModule } from './evidence'
 import { LayerLegend } from './Legend'
@@ -49,18 +49,25 @@ function LayerPicker({
   value,
   other,
   onChange,
+  open,
+  onOpen,
+  detailsMax,
 }: {
   label: string
   layers: Layer[]
   value: string
   other: string
   onChange: (id: string) => void
+  /** Below 900 px the card is one row, and its source tag and legend fold away until asked for, so
+   * the two cards leave the map and the divider's grip in view (#144). On a wide screen they show.
+   * CompareMap holds this, so only one card is open at a time (#158). */
+  open: boolean
+  onOpen: (open: boolean) => void
+  /** Below 900 px, the most the open tag and legend may take, in px: they scroll past it (#158). */
+  detailsMax: number
 }) {
   const layer = layers.find((l) => l.id === value)
   const dash = layer ? (outlineDashes(layers)[layer.id] ?? null) : null
-  // Below 900 px the card is one row, and its source tag and legend fold away until asked for, so
-  // the two cards leave the map and the divider's grip in view (#144). On a wide screen they show.
-  const [open, setOpen] = useState(false)
   const detailsId = useId()
   return (
     <div className="pointer-events-auto flex min-w-0 flex-col gap-1 rounded-lg border bg-background/95 px-2.5 py-2 shadow-md max-[900px]:py-1.5">
@@ -96,21 +103,29 @@ function LayerPicker({
           aria-label={`Legend of the ${label.toLowerCase()} layer`}
           aria-expanded={open}
           aria-controls={detailsId}
-          onClick={() => setOpen(!open)}
+          onClick={() => onOpen(!open)}
         >
           <ChevronDownIcon aria-hidden="true" className={cn('transition-transform', open && 'rotate-180')} />
         </Button>
       )}
       </div>
       {layer && (
-        <div id={detailsId} className={cn('flex flex-col gap-1', !open && 'max-[900px]:hidden')}>
+        <div
+          id={detailsId}
+          data-legend-details={open ? 'open' : undefined}
+          style={{ '--details-max': `${detailsMax}px` } as CSSProperties}
+          className={cn(
+            'flex flex-col gap-1 max-[900px]:max-h-(--details-max) max-[900px]:overflow-y-auto',
+            !open && 'max-[900px]:hidden',
+          )}
+        >
           <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
             <SourceTag item={layer} />
             {/* On a phone the credits name the source, and the map needs the room. */}
             <span className="max-[600px]:hidden">{layer.source_name}</span>
           </div>
           {/* Each compared layer keeps its legend, whatever is ticked in the sidebar (FR-04). */}
-          <div className="max-h-28 overflow-y-auto pt-0.5">
+          <div className="pt-0.5 min-[901px]:max-h-28 min-[901px]:overflow-y-auto">
             <LayerLegend layer={layer} dash={dash} />
           </div>
         </div>
@@ -150,6 +165,33 @@ export function CompareMap({
   const [creditsOpen, setCreditsOpen] = useState(false)
   const foldCredits = () => setCreditsOpen(false)
   const creditsId = useId()
+  // Below 900 px one picker card at a time shows its tag and legend (#158).
+  const [legend, setLegend] = useState<'left' | 'right' | null>(null)
+  // Where the picker cards end, from the top of the map, with and without the open legend, and the
+  // map's height. An open legend makes a card taller, so the grip below 900 px follows the cards
+  // down, and the legend scrolls rather than push the grip under the credits or off the map (#158).
+  const pickers = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState({ end: 0, folded: 0, height: 0 })
+  const hasPair = layers.some((layer) => layer.id === pair.left) && layers.some((layer) => layer.id === pair.right)
+  useEffect(() => {
+    const el = pickers.current
+    const frame = box.current
+    if (!el || !frame) return
+    const measure = () => {
+      const end = el.offsetTop + el.offsetHeight
+      const details = el.querySelector<HTMLElement>('[data-legend-details="open"]')
+      const folded = details ? end - details.offsetHeight - DETAILS_GAP : end
+      const height = frame.clientHeight
+      setRoom((was) => (was.end === end && was.folded === folded && was.height === height ? was : { end, folded, height }))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    observer.observe(frame)
+    return () => observer.disconnect()
+  }, [hasPair])
+  const grip = gripRoom(room)
   const left = layers.find((layer) => layer.id === pair.left)
   const right = layers.find((layer) => layer.id === pair.right)
   if (!left || !right) return null
@@ -243,7 +285,7 @@ export function CompareMap({
         aria-valuenow={position}
         aria-valuetext={`${position}% shows ${left.title}`}
         tabIndex={0}
-        className="compare-divider group absolute top-0 bottom-0 z-10 w-8 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
+        className="compare-divider peer absolute top-0 bottom-0 z-10 w-8 -translate-x-1/2 cursor-ew-resize touch-none outline-none"
         style={{ left: `${position}%` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -252,15 +294,23 @@ export function CompareMap({
         onKeyDown={onKeyDown}
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" />
-        {/* The grip. Below 900 px it sits a little above the middle, under the picker cards and
-            clear of the credits when they are open (#144). */}
-        <span
-          aria-hidden="true"
-          className="absolute top-1/2 left-1/2 flex size-8 -translate-1/2 items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[max(40%,132px)] group-hover:scale-110 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-active:scale-95"
-        >
-          <ArrowLeftRightIcon className="size-4" />
-        </span>
       </div>
+      {/* The grip. Below 900 px it sits a little above the middle, under the picker cards, but never
+          lower than just above the folded credits, so it stays on the map (#144, #158). It is drawn
+          above the cards, so on a very short map an open legend's last pixels go under it rather than
+          the grip under the card, and it drags the divider as the line does. */}
+      <span
+        aria-hidden="true"
+        data-testid="compare-grip"
+        style={{ left: `${position}%`, '--grip-min': `${grip.min}px`, '--grip-max': `${grip.max}px` } as CSSProperties}
+        className="absolute top-1/2 z-10 flex size-8 max-[900px]:z-30 -translate-1/2 cursor-ew-resize touch-none items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[min(max(40%,132px,var(--grip-min)),var(--grip-max))] hover:scale-110 active:scale-95 peer-hover:scale-110 peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50 peer-active:scale-95"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <ArrowLeftRightIcon className="size-4" />
+      </span>
 
       <div className="absolute top-3 right-3 z-20 flex flex-col overflow-hidden rounded-md border bg-background shadow-md">
         <Button
@@ -324,9 +374,18 @@ export function CompareMap({
 
       {/* Below the address search, which floats at the top of the map (#145). On a phone the
           search hides during a comparison, so the pickers take the top. */}
-      <div className="pointer-events-none absolute top-[68px] right-14 left-3 z-20 max-[900px]:top-3 flex items-start justify-between gap-2 max-[600px]:right-12 max-[600px]:flex-col">
+      <div ref={pickers} className="pointer-events-none absolute top-[68px] right-14 left-3 z-20 max-[900px]:top-3 flex items-start justify-between gap-2 max-[600px]:right-12 max-[600px]:flex-col">
         <div className="flex min-w-0 max-w-[45%] items-start gap-1.5 max-[600px]:max-w-full">
-          <LayerPicker label="Left" layers={layers} value={left.id} other={right.id} onChange={(id) => onPair({ left: id, right: right.id })} />
+          <LayerPicker
+            label="Left"
+            layers={layers}
+            value={left.id}
+            other={right.id}
+            onChange={(id) => onPair({ left: id, right: right.id })}
+            open={legend === 'left'}
+            onOpen={(open) => setLegend(open ? 'left' : null)}
+            detailsMax={grip.detailsMax}
+          />
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -344,7 +403,16 @@ export function CompareMap({
           </Tooltip>
         </div>
         <div className="min-w-0 max-w-[45%] max-[600px]:max-w-full">
-          <LayerPicker label="Right" layers={layers} value={right.id} other={left.id} onChange={(id) => onPair({ left: left.id, right: id })} />
+          <LayerPicker
+            label="Right"
+            layers={layers}
+            value={right.id}
+            other={left.id}
+            onChange={(id) => onPair({ left: left.id, right: id })}
+            open={legend === 'right'}
+            onOpen={(open) => setLegend(open ? 'right' : null)}
+            detailsMax={grip.detailsMax}
+          />
         </div>
       </div>
     </div>

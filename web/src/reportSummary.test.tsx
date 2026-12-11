@@ -1,7 +1,10 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { Summary } from './ExportReport'
 import type { LayerEvidence } from './prepareReport'
 import { SWITCHED_OFF_SUMMARY, summaryRows } from './reportSummary'
 import type { Layer, ZoneDetail } from './types'
@@ -96,5 +99,42 @@ describe('the printed page (#151)', () => {
   it('numbers the pages and keeps table rows whole', () => {
     expect(css).toMatch(/@bottom-right \{\s*content: 'Page ' counter\(page\) ' of ' counter\(pages\);/)
     expect(print).toMatch(/:is\([^)]*\btr\b[^)]*\) \{\s*break-inside: avoid;/)
+  })
+})
+
+describe('the report words a modelled zone (#161)', () => {
+  const anar = layer('anar', 'flood_hazard_zone', 'anar-0')
+  const cems = layer('cems', 'flood_history')
+
+  it('carries the hazard type of each row, from its zone or its layer', () => {
+    const rows = summaryRows(
+      [evidence(anar, [zone('a', anar, 'observed')], 'observed'), evidence(cems, [], 'not_observed')],
+      [anar, cems],
+    )
+    expect(rows.slice(0, 2).map((row) => [row.title, row.hazardType])).toEqual([
+      ['Layer anar', 'flood_hazard_zone'],
+      ['Layer cems', 'flood_history'],
+    ])
+  })
+
+  it('prints "In modelled zone" and "Outside modelled zone" in the summary table', () => {
+    const inside = evidence(anar, [zone('a', anar, 'observed')], 'observed')
+    const outside = evidence(anar, [], 'not_observed')
+    const { unmount } = render(
+      <TooltipProvider>
+        <Summary evidence={[inside, evidence(cems, [zone('c', cems, 'observed')], 'observed')]} layers={[anar, cems]} />
+      </TooltipProvider>,
+    )
+    const table = screen.getByRole('table', { name: 'Summary by layer' })
+    expect(within(table).getByText('In modelled zone')).toBeInTheDocument()
+    expect(within(table).getByText('Observed')).toBeInTheDocument()
+    unmount()
+    render(
+      <TooltipProvider>
+        <Summary evidence={[outside]} layers={[anar]} />
+      </TooltipProvider>,
+    )
+    expect(screen.getByText('Outside modelled zone')).toBeInTheDocument()
+    expect(screen.queryByText('Not observed')).not.toBeInTheDocument()
   })
 })

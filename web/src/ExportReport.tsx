@@ -180,7 +180,7 @@ function SectionHeading({ number, children }: { number: number; children: ReactN
   )
 }
 
-function Summary({ evidence, layers }: { evidence: LayerEvidence[]; layers: Layer[] }) {
+export function Summary({ evidence, layers }: { evidence: LayerEvidence[]; layers: Layer[] }) {
   return (
     <table
       aria-label="Summary by layer"
@@ -211,7 +211,7 @@ function Summary({ evidence, layers }: { evidence: LayerEvidence[]; layers: Laye
             <td className="space-y-1.5 py-2.5 pr-4">
               {row.status && (
                 <div>
-                  <StatusBadge status={row.status} />
+                  <StatusBadge status={row.status} hazardType={row.hazardType} />
                 </div>
               )}
               <p>{row.sentence}</p>

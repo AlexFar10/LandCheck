@@ -25,3 +25,12 @@ export const SHEET_ROWS: Record<Sheet, string> = {
   half: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_42%_auto]',
   full: 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-10rem)_auto]',
 }
+
+/** While two layers are compared, the full sheet leaves the map this tall, so the picker cards, the
+ * divider's grip and the credits fit on it (#159). All but the top 26 rem is about 320 px of map. */
+export const COMPARE_FULL_ROWS = 'max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-26rem)_auto]'
+
+/** The rows for a sheet size: the same as SHEET_ROWS, except full while comparing. */
+export function sheetRows(sheet: Sheet, comparing: boolean): string {
+  return sheet === 'full' && comparing ? COMPARE_FULL_ROWS : SHEET_ROWS[sheet]
+}

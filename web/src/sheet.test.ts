@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SHEET_ROWS, stepSheet, tapSheet } from './sheet'
+import { COMPARE_FULL_ROWS, SHEET_ROWS, sheetRows, stepSheet, tapSheet } from './sheet'
 
 describe('phone sheet sizes', () => {
   it('steps one size at a time and stops at the ends', () => {
@@ -20,5 +20,15 @@ describe('phone sheet sizes', () => {
     for (const rows of Object.values(SHEET_ROWS)) {
       expect(rows).toMatch(/^max-\[900px\]:grid-rows-\[minmax\(0,1fr\)_auto_[^_]+_auto\]$/)
     }
+  })
+
+  it('keeps the same rows while comparing, except full, which leaves the map taller (#159)', () => {
+    expect(sheetRows('peek', true)).toBe(SHEET_ROWS.peek)
+    expect(sheetRows('half', true)).toBe(SHEET_ROWS.half)
+    expect(sheetRows('full', false)).toBe(SHEET_ROWS.full)
+    expect(sheetRows('full', true)).toBe(COMPARE_FULL_ROWS)
+    expect(COMPARE_FULL_ROWS).toMatch(/^max-\[900px\]:grid-rows-\[minmax\(0,1fr\)_auto_calc\(100%-26rem\)_auto\]$/)
+    // Still the same four tracks, so the change animates.
+    expect(COMPARE_FULL_ROWS.split('_')).toHaveLength(SHEET_ROWS.full.split('_').length)
   })
 })

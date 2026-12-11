@@ -1049,6 +1049,22 @@ describe("App", () => {
       );
     }
 
+    it("leaves the comparison's map taller when the phone sheet is full (#159)", async () => {
+      twoLayers();
+      const { container } = render(<App />);
+      await screen.findAllByRole("checkbox");
+      const area = container.querySelector(".sheet-area")!;
+      fireEvent.click(screen.getByRole("button", { name: "Enlarge the panel" }));
+      expect(area).toHaveAttribute("data-sheet", "full");
+      expect(area).toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-10rem)_auto]");
+      fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+      expect(area).toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-26rem)_auto]");
+      expect(area).not.toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-10rem)_auto]");
+      // Closing the comparison gives the sheet its usual full height back.
+      fireEvent.click(screen.getByRole("button", { name: "Close comparison" }));
+      expect(area).toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-10rem)_auto]");
+    });
+
     it("opens two layers side by side, keeps them in the link and closes", async () => {
       twoLayers();
       render(<App />);

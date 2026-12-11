@@ -134,6 +134,8 @@ describe('SectionPage (#146)', () => {
     show('sources', { summary: { status: 'error', message: 'unavailable' } })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(card('House rules')).toHaveTextContent('No data is never low risk.')
+    // The house rules name a modelled zone's two words too (#161).
+    expect(card('House rules')).toHaveTextContent(/and so are In modelled zone and Outside modelled zone/)
     expect(screen.getByRole('region', { name: floodMapped.title })).toHaveTextContent(floodMapped.attribution)
   })
 

@@ -531,7 +531,7 @@ function VegetationPage({ figures, layers }: { figures: Figures[]; layers: Layer
 }
 
 const HOUSE_RULES = [
-  'No data is never low risk. Observed, Not observed, No data and Not assessed are kept apart, and none of them means an area is safe.',
+  'No data is never low risk. Observed, Not observed, No data and Not assessed are kept apart, and so are In modelled zone and Outside modelled zone, the words for a modelled zone. None of them means an area is safe.',
   'No combined hazard score. Each source is shown on its own, with its own date.',
   'Every value names its source, date, method version and dataset version.',
   'Sample data is always labelled as sample.',

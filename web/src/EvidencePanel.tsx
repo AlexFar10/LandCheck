@@ -320,7 +320,13 @@ export function StatusGuide({ layers = [] }: { layers?: Layer[] }) {
   const modelled = layers.some((layer) => isModelledZone(layer.hazard_type));
   return (
     <>
-      <dl className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-2.5 text-[12.5px] leading-[18px] text-ink-2">
+      {/* The modelled-zone badges are wider than 112 px, so with them the badge column fits its widest badge. */}
+      <dl
+        className={cn(
+          "grid items-start gap-2.5 text-[12.5px] leading-[18px] text-ink-2",
+          modelled ? "grid-cols-[max-content_minmax(0,1fr)]" : "grid-cols-[112px_minmax(0,1fr)]",
+        )}
+      >
         <dt>
           <StatusBadge status="observed" />
         </dt>
@@ -347,7 +353,7 @@ export function StatusGuide({ layers = [] }: { layers?: Layer[] }) {
             </dt>
             <dd>
               For a modelled zone, such as the 1% flood zone: this place is inside the zone the source
-              models. Nothing was observed here.
+              modelled. It is a model, not an observation.
             </dd>
             <dt>
               <StatusBadge status="not_observed" hazardType={MODELLED_ZONE} />

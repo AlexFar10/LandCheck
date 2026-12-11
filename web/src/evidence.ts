@@ -1,12 +1,12 @@
 import type { CoverageStatus, Layer, ZonesResponse } from './types'
 
-// PRD Section 10.3. The flood wording is verbatim. The other modules follow Section 8.2.
 /** The hazard type of a modelled zone (ANAR's 1% flood-hazard map). It is not an observation, so its
  * two stored states are worded as being in or outside the mapped zone (#161). */
 export const MODELLED_ZONE = 'flood_hazard_zone'
 
 export const isModelledZone = (hazardType: string | undefined): boolean => hazardType === MODELLED_ZONE
 
+// PRD Section 10.3. The flood wording is verbatim. The other modules follow Section 8.2.
 const OBSERVED: Record<string, (date: string) => string> = {
   flood_history: (date) => `Flooding observed on ${date}.`,
   flood_hazard_zone: (date) => `Official flood-hazard zone. Records updated ${date}.`,
@@ -99,7 +99,7 @@ export const STATUS_HELP: Record<CoverageStatus, string> = {
 }
 
 const MODELLED_HELP: Partial<Record<CoverageStatus, string>> = {
-  observed: 'This place is inside the zone the source models. Nothing was observed here.',
+  observed: 'This place is inside the zone the source modelled. It is a model, not an observation.',
   not_observed:
     "Inside the source's coverage, but outside the modelled zone. This does not mean the area is safe.",
 }

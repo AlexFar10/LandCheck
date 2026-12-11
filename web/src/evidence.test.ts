@@ -77,7 +77,7 @@ describe('statusLabel and statusHelp (#161)', () => {
   it('words a modelled zone as in or outside the zone, never as observed', () => {
     expect(statusLabel('observed', 'flood_hazard_zone')).toBe('In modelled zone')
     expect(statusLabel('not_observed', 'flood_hazard_zone')).toBe('Outside modelled zone')
-    expect(statusHelp('observed', 'flood_hazard_zone')).toMatch(/Nothing was observed/)
+    expect(statusHelp('observed', 'flood_hazard_zone')).toMatch(/a model, not an observation/)
     expect(statusHelp('not_observed', 'flood_hazard_zone')).toMatch(/does not mean the area is safe/)
   })
 

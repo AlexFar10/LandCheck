@@ -57,8 +57,13 @@ describe('SourcesContent', () => {
   it('explains the words for a modelled zone only when such a layer is served (#161)', () => {
     const { rerender } = render(<SourcesContent layers={[layer]} />)
     expect(screen.queryByText('In modelled zone')).not.toBeInTheDocument()
+    const guide = () => screen.getByText('Not assessed').closest('dl')!
+    expect(guide()).toHaveClass('grid-cols-[112px_minmax(0,1fr)]')
     rerender(<SourcesContent layers={[{ ...layer, hazard_type: 'flood_hazard_zone' }]} />)
     expect(screen.getByText('In modelled zone')).toBeInTheDocument()
     expect(screen.getByText('Outside modelled zone')).toBeInTheDocument()
+    expect(screen.getByText(/It is a model, not an observation/)).toBeInTheDocument()
+    // The two longer badges get a column as wide as they are, so they never run into the text.
+    expect(guide()).toHaveClass('grid-cols-[max-content_minmax(0,1fr)]')
   })
 })

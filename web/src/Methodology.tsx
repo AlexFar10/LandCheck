@@ -2,6 +2,7 @@ import { ExternalLink } from '@/components/ExternalLink'
 import { SourceTag } from '@/components/SourceTag'
 import { StatusBadge } from '@/components/StatusBadge'
 import { MODELLED_ZONE, isModelledZone } from '@/evidence'
+import { cn } from '@/lib/utils'
 import { displayValue } from './format'
 import { isCemsReference } from './legendStyle'
 import type { Layer } from './types'
@@ -15,12 +16,19 @@ const DETAILS =
  * the API. The Sources and method page shows it (#146). */
 export function SourcesContent({ layers }: { layers: Layer[] }) {
   const hasCems = layers.some(isCemsReference)
+  const modelled = layers.some((layer) => isModelledZone(layer.hazard_type))
 
   return (
     <div className="flex flex-col gap-5 text-[13px] leading-5">
       <section className="flex flex-col gap-2.5">
         <h3 className={HEADING}>How to read the map</h3>
-        <dl className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-2.5 text-ink-2">
+        {/* The modelled-zone badges are wider than 112 px, so with them the badge column fits its widest badge. */}
+        <dl
+          className={cn(
+            'grid items-start gap-2.5 text-ink-2',
+            modelled ? 'grid-cols-[max-content_minmax(0,1fr)]' : 'grid-cols-[112px_minmax(0,1fr)]',
+          )}
+        >
           <dt>
             <StatusBadge status="observed" />
           </dt>
@@ -40,14 +48,14 @@ export function SourcesContent({ layers }: { layers: Layer[] }) {
             <StatusBadge status="not_assessed" />
           </dt>
           <dd>The layer is not available here.</dd>
-          {layers.some((layer) => isModelledZone(layer.hazard_type)) && (
+          {modelled && (
             <>
               <dt>
                 <StatusBadge status="observed" hazardType={MODELLED_ZONE} />
               </dt>
               <dd>
                 A modelled zone, such as the 1% flood zone: this place is inside the zone the source
-                models. Nothing was observed here.
+                modelled. It is a model, not an observation.
               </dd>
               <dt>
                 <StatusBadge status="not_observed" hazardType={MODELLED_ZONE} />

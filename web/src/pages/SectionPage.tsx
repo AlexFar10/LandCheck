@@ -282,7 +282,7 @@ function OverviewPage({ figures, layers, onPage }: { figures: Figures[]; layers:
                   <span className={BODY}>
                     Median of {formatCount(m.zones)} cells, from {formatMeasure(m.min, m.unit)} to {formatMeasure(m.max, m.unit)}.
                     {isEgmsCellMedian(layer)
-                      ? " Each cell holds Land Check's median of the EGMS points in it, with no stability class."
+                      ? " Each cell holds Land Check's median of the EGMS Ortho points in it, with no stability class."
                       : ' No stability class is applied.'}
                   </span>
                 </p>
@@ -414,7 +414,7 @@ function GroundPage({ figures }: { figures: Figures[] }) {
                 </dl>
                 <p className={BODY}>
                   {isEgmsCellMedian(layer)
-                    ? "Each value is Land Check's median per 200 m cell of the EGMS measurement points, not a value EGMS publishes. "
+                    ? "Each value is Land Check's median per 200 m cell of the EGMS Ortho 100 m points, not a value EGMS publishes. "
                     : ''}
                   No stability class or threshold is applied, so the bands below are only ranges of the value.
                 </p>

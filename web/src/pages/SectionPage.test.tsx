@@ -89,11 +89,15 @@ describe('SectionPage (#146)', () => {
   })
 
   it('says the ground values are the median per 200 m cell of the EGMS points, not as EGMS publishes them (#160)', () => {
-    show('ground')
+    const { unmount } = show('ground')
     const text = card(ground.title).textContent ?? ''
-    expect(text).toContain("Each value is Land Check's median per 200 m cell of the EGMS measurement points, not a value EGMS publishes.")
+    expect(text).toContain("Each value is Land Check's median per 200 m cell of the EGMS Ortho 100 m points, not a value EGMS publishes.")
     expect(text).toContain('No stability class or threshold is applied')
     expect(text).not.toMatch(/as the source publishes/i)
+    unmount()
+    // The Overview's ground card says the same in short.
+    show('overview')
+    expect(card('Ground stability')).toHaveTextContent("Each cell holds Land Check's median of the EGMS Ortho points in it")
   })
 
   it('names the EGMS cell median only for a layer made with that method (#160)', () => {

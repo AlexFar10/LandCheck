@@ -73,7 +73,7 @@ export const isGrid = (layer: Layer) => Boolean(layer.grid_id)
 /** "598 of 15,119 cells". */
 export const cellsOf = (observed: number, all: number) => `${formatCount(observed)} of ${formatCount(all)} cells`
 
-/** The EGMS layer's cells hold Land Check's median of the EGMS points in each 200 m cell (method
+/** The EGMS layer's cells hold Land Check's median of the EGMS Ortho 100 m points in each 200 m cell (method
  * `ground-egms-cells-*`, the layer's meaning and provenance). Only that method gets the sentence
  * that says so: another ground layer would be described wrongly (#160). */
 export const isEgmsCellMedian = (layer: Layer) => layer.method_version.startsWith('ground-egms-cells-')

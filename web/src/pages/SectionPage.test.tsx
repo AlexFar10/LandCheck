@@ -152,3 +152,18 @@ describe('SectionPage (#146)', () => {
     }
   })
 })
+
+describe('the Flood page words a modelled zone (#161)', () => {
+  it('explains "In modelled zone" and "Outside modelled zone" next to the four statuses', () => {
+    show('flood')
+    const guide = card('How to read a place')
+    expect(within(guide).getByText('In modelled zone')).toBeInTheDocument()
+    expect(within(guide).getByText('Outside modelled zone')).toBeInTheDocument()
+    expect(within(guide).getByText('Observed')).toBeInTheDocument()
+  })
+
+  it('leaves them out when no such layer is served', () => {
+    show('flood', { layers: layers.filter((l) => l.hazard_type !== 'flood_hazard_zone') })
+    expect(within(card('How to read a place')).queryByText('In modelled zone')).not.toBeInTheDocument()
+  })
+})

@@ -212,3 +212,79 @@ describe('EvidencePanel', () => {
       expect(screen.getByRole('region', { name: module })).toHaveTextContent('Not assessed')
   })
 })
+
+describe('a modelled zone is not worded as observed (#161)', () => {
+  const anar = {
+    id: 'anar',
+    title: 'ANAR 1% zone',
+    hazard_type: 'flood_hazard_zone',
+    observation_date: '2026-05-15',
+  } as Layer
+  const cems = { id: 'cems', title: 'CEMS extent', hazard_type: 'flood_history', observation_date: '2024-09-14' } as Layer
+  const feature = (layer: Layer) => ({
+    ...zone({ layer_id: layer.id, hazard_type: layer.hazard_type, sample: false }),
+    id: `${layer.id}-1`,
+  })
+  const response = (features: object[], coverage: object[]) =>
+    ({ type: 'FeatureCollection', coverage, features }) as unknown as ZonesResponse
+
+  it('says "In modelled zone" in the evidence card, with an icon, and not "Observed"', () => {
+    render(
+      <EvidencePanel
+        evidence={{ status: 'loaded', zone: zone({ layer_id: 'anar', hazard_type: 'flood_hazard_zone', sample: false }) }}
+        layers={[anar]}
+        onRetry={noRetry}
+      />,
+    )
+    const badge = screen.getByText('In modelled zone')
+    expect(badge.querySelector('svg')).not.toBeNull()
+    expect(screen.queryByText('Observed')).not.toBeInTheDocument()
+  })
+
+  it('counts a modelled zone apart from the Observed of other layers in the folded list', () => {
+    const around = response([feature(anar), feature(cems)], [
+      { layer_id: 'anar', status: 'full' },
+      { layer_id: 'cems', status: 'full' },
+    ])
+    render(
+      <EvidencePanel
+        evidence={{ status: 'point', response: around }}
+        layers={[anar, cems]}
+        visible={{}}
+        onRetry={noRetry}
+      />,
+    )
+    const tally = screen.getByRole('button', { name: '2 more flood layers' }).parentElement!
+    expect(tally).toHaveTextContent('Observed1')
+    expect(tally).toHaveTextContent('In modelled zone1')
+    expect(tally).not.toHaveTextContent('Observed2')
+    // Each row names its own status.
+    fireEvent.click(screen.getByRole('button', { name: '2 more flood layers' }))
+    const rows = within(screen.getByRole('list', { name: 'Flood: layers off on the map' }))
+    expect(within(rows.getByText('ANAR 1% zone').closest('li')!).getByText('In modelled zone')).toBeInTheDocument()
+    expect(within(rows.getByText('CEMS extent').closest('li')!).getByText('Observed')).toBeInTheDocument()
+  })
+
+  it('says "Outside modelled zone" inside the coverage, and No data outside it', () => {
+    const inside = response([], [{ layer_id: 'anar', status: 'full' }])
+    const { unmount } = render(
+      <EvidencePanel evidence={{ status: 'point', response: inside }} layers={[anar]} visible={{}} onRetry={noRetry} />,
+    )
+    const tally = screen.getByRole('button', { name: '1 more flood layer' }).parentElement!
+    expect(tally).toHaveTextContent('Outside modelled zone1')
+    expect(tally).not.toHaveTextContent(/Not observed/)
+    unmount()
+    const outside = response([], [{ layer_id: 'anar', status: 'none' }])
+    render(
+      <EvidencePanel evidence={{ status: 'point', response: outside }} layers={[anar]} visible={{}} onRetry={noRetry} />,
+    )
+    expect(screen.getByRole('button', { name: '1 more flood layer' }).parentElement).toHaveTextContent('No data1')
+  })
+
+  it('explains the two words in the guide when such a layer is served', () => {
+    render(<EvidencePanel evidence={{ status: 'idle' }} layers={[anar]} onRetry={noRetry} />)
+    const guide = screen.getByRole('region', { name: 'How to read the evidence' })
+    expect(within(guide).getByText('In modelled zone')).toBeInTheDocument()
+    expect(within(guide).getByText('Outside modelled zone')).toBeInTheDocument()
+  })
+})

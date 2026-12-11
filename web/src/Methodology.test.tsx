@@ -53,4 +53,12 @@ describe('SourcesContent', () => {
     expect(text.match(/does not mean the area is safe/g)).toHaveLength(2)
     expect(text).not.toMatch(/low risk/i)
   })
+
+  it('explains the words for a modelled zone only when such a layer is served (#161)', () => {
+    const { rerender } = render(<SourcesContent layers={[layer]} />)
+    expect(screen.queryByText('In modelled zone')).not.toBeInTheDocument()
+    rerender(<SourcesContent layers={[{ ...layer, hazard_type: 'flood_hazard_zone' }]} />)
+    expect(screen.getByText('In modelled zone')).toBeInTheDocument()
+    expect(screen.getByText('Outside modelled zone')).toBeInTheDocument()
+  })
 })

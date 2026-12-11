@@ -36,8 +36,10 @@ import { ExternalLink } from "@/components/ExternalLink";
 import { SourceTag } from "@/components/SourceTag";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
+  MODELLED_ZONE,
   MODULE_NOT_ASSESSED,
   MODULES,
+  isModelledZone,
   moduleTitle,
   pointStatus,
   statusMessage,
@@ -190,7 +192,7 @@ export function EvidencePanel({
               key={contentKey(evidence, place)}
               className="fade-in flex flex-col gap-4"
             >
-              {evidence.status === "idle" && <Idle />}
+              {evidence.status === "idle" && <Idle layers={layers} />}
               {evidence.status === "loading" && <Loading />}
               {evidence.status === "loaded" && (
                 <>
@@ -274,7 +276,7 @@ const STEPS = [
   "Read what each source recorded there. Export it as a PDF, or copy a link for a colleague.",
 ];
 
-function Idle() {
+function Idle({ layers }: { layers: Layer[] }) {
   return (
     <>
       <div className="flex flex-col items-start gap-3 pt-2 pb-1">
@@ -306,14 +308,16 @@ function Idle() {
         className="flex flex-col gap-2.5 border-t pt-3.5"
       >
         <h3 className={EYEBROW}>How to read the evidence</h3>
-        <StatusGuide />
+        <StatusGuide layers={layers} />
       </section>
     </>
   );
 }
 
 /** What each status means, and that none of them means safe. Also on the Flood page (#146). */
-export function StatusGuide() {
+export function StatusGuide({ layers = [] }: { layers?: Layer[] }) {
+  // A modelled zone has its own two words, so the guide explains them when such a layer is served.
+  const modelled = layers.some((layer) => isModelledZone(layer.hazard_type));
   return (
     <>
       <dl className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-2.5 text-[12.5px] leading-[18px] text-ink-2">
@@ -336,6 +340,23 @@ export function StatusGuide() {
           <StatusBadge status="not_assessed" />
         </dt>
         <dd>The layer is not available here.</dd>
+        {modelled && (
+          <>
+            <dt>
+              <StatusBadge status="observed" hazardType={MODELLED_ZONE} />
+            </dt>
+            <dd>
+              For a modelled zone, such as the 1% flood zone: this place is inside the zone the source
+              models. Nothing was observed here.
+            </dd>
+            <dt>
+              <StatusBadge status="not_observed" hazardType={MODELLED_ZONE} />
+            </dt>
+            <dd>
+              Inside the source's coverage, but outside the modelled zone.
+            </dd>
+          </>
+        )}
       </dl>
       <p className="text-[12.5px] leading-[18px] text-ink-2">
         None of these means the area is safe.
@@ -393,7 +414,7 @@ export function ZoneEvidence({
           {layer?.title ?? module}
         </h3>
         <div className="flex flex-wrap gap-1.5">
-          <StatusBadge status={p.coverage_status} />
+          <StatusBadge status={p.coverage_status} hazardType={p.hazard_type} />
           <SourceTag item={p} />
         </div>
         <p className="mt-0.5 text-[17px] leading-6 font-semibold">
@@ -468,7 +489,7 @@ export function LayerWithoutZone({
         <p className={EYEBROW}>{moduleTitle(layer.hazard_type)}</p>
         <h3 className="text-[15px] leading-5 font-semibold">{layer.title}</h3>
         <div className="flex flex-wrap gap-1.5">
-          <StatusBadge status={status} />
+          <StatusBadge status={status} hazardType={layer.hazard_type} />
           <SourceTag item={layer} />
         </div>
         <p className="mt-0.5 text-[17px] leading-6 font-semibold">
@@ -711,10 +732,15 @@ function OffLayers({
   const { open: openModules, setOpen } = useContext(OffOpenContext);
   const open = openModules[module] ?? false;
   const noun = `${module.toLowerCase()} layer${rows.length === 1 ? "" : "s"}`;
-  const tally = STATUS_ORDER.map((status) => ({
-    status,
-    count: rows.filter((row) => row.status === status).length,
-  })).filter((t) => t.count > 0);
+  // A modelled zone's two states are counted apart from the same states of other layers, so
+  // "Observed 1" never includes a layer whose badge says "In modelled zone" (#161).
+  const tally = STATUS_ORDER.flatMap((status) =>
+    [false, true].map((modelled) => ({
+      status,
+      hazardType: modelled ? MODELLED_ZONE : undefined,
+      count: rows.filter((row) => row.status === status && isModelledZone(row.layer.hazard_type) === modelled).length,
+    })),
+  ).filter((t) => t.count > 0);
   return (
     <Collapsible
       open={open}
@@ -730,8 +756,8 @@ function OffLayers({
           {rows.length} more {noun}
         </CollapsibleTrigger>
         <span className="flex flex-wrap gap-1">
-          {tally.map(({ status, count }) => (
-            <StatusBadge key={status} status={status} count={count} />
+          {tally.map(({ status, hazardType, count }) => (
+            <StatusBadge key={`${status}:${hazardType ?? ''}`} status={status} hazardType={hazardType} count={count} />
           ))}
         </span>
       </div>
@@ -745,7 +771,7 @@ function OffLayers({
               <span className="min-w-0 flex-1 text-[12.5px] leading-[18px] text-ink-2">
                 {title}
               </span>
-              <StatusBadge status={status} />
+              <StatusBadge status={status} hazardType={layer.hazard_type} />
               {onShowLayer && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -914,7 +940,7 @@ function LayerStatus({
     >
       <h4 className="text-[13px] leading-[18px] font-medium">{layer.title}</h4>
       <div className="flex flex-wrap gap-1.5">
-        <StatusBadge status={status} />
+        <StatusBadge status={status} hazardType={layer.hazard_type} />
         <SourceTag item={layer} />
       </div>
       <p className="text-sm leading-5 font-medium">

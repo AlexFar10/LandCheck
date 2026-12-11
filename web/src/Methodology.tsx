@@ -1,6 +1,7 @@
 import { ExternalLink } from '@/components/ExternalLink'
 import { SourceTag } from '@/components/SourceTag'
 import { StatusBadge } from '@/components/StatusBadge'
+import { MODELLED_ZONE, isModelledZone } from '@/evidence'
 import { displayValue } from './format'
 import { isCemsReference } from './legendStyle'
 import type { Layer } from './types'
@@ -39,6 +40,24 @@ export function SourcesContent({ layers }: { layers: Layer[] }) {
             <StatusBadge status="not_assessed" />
           </dt>
           <dd>The layer is not available here.</dd>
+          {layers.some((layer) => isModelledZone(layer.hazard_type)) && (
+            <>
+              <dt>
+                <StatusBadge status="observed" hazardType={MODELLED_ZONE} />
+              </dt>
+              <dd>
+                A modelled zone, such as the 1% flood zone: this place is inside the zone the source
+                models. Nothing was observed here.
+              </dd>
+              <dt>
+                <StatusBadge status="not_observed" hazardType={MODELLED_ZONE} />
+              </dt>
+              <dd>
+                Inside the source's coverage, but outside the modelled zone. This does not mean the
+                area is safe.
+              </dd>
+            </>
+          )}
         </dl>
       </section>
 

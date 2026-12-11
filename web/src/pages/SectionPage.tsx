@@ -381,7 +381,7 @@ function FloodPage({ figures, onPage }: { figures: Figures[]; onPage: Props['onP
         </Card>
       )}
       <Card title="How to read a place" action={<OpenPage page="map" onPage={onPage} label="Open the map" />}>
-        <StatusGuide />
+        <StatusGuide layers={hazardZones.map(({ layer }) => layer)} />
       </Card>
       <Card title="About each layer">
         <AboutLayers figures={[...flood, ...hazardZones]} />

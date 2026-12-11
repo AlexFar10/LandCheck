@@ -1,6 +1,12 @@
 import type { CoverageStatus, Layer, ZonesResponse } from './types'
 
 // PRD Section 10.3. The flood wording is verbatim. The other modules follow Section 8.2.
+/** The hazard type of a modelled zone (ANAR's 1% flood-hazard map). It is not an observation, so its
+ * two stored states are worded as being in or outside the mapped zone (#161). */
+export const MODELLED_ZONE = 'flood_hazard_zone'
+
+export const isModelledZone = (hazardType: string | undefined): boolean => hazardType === MODELLED_ZONE
+
 const OBSERVED: Record<string, (date: string) => string> = {
   flood_history: (date) => `Flooding observed on ${date}.`,
   flood_hazard_zone: (date) => `Official flood-hazard zone. Records updated ${date}.`,
@@ -25,7 +31,9 @@ export function statusMessage(hazardType: string, status: CoverageStatus, date: 
     case 'not_observed':
       return hazardType === 'flood_history'
         ? 'No flooding mapped in this acquisition. This does not mean the area is safe.'
-        : 'Nothing mapped in this source. This does not mean the area is safe.'
+        : hazardType === MODELLED_ZONE
+          ? 'Outside the modelled zone in this source. This does not mean the area is safe.'
+          : 'Nothing mapped in this source. This does not mean the area is safe.'
     case 'no_coverage':
       return 'No data for this area. This does not mean the area is safe.'
     case 'not_assessed':
@@ -73,6 +81,13 @@ export const STATUS_LABEL: Record<CoverageStatus, string> = {
   not_assessed: 'Not assessed',
 }
 
+/** The labels of a modelled zone: it is mapped by a model, so nothing was observed. No data and Not
+ * assessed keep their words. */
+const MODELLED_LABEL: Partial<Record<CoverageStatus, string>> = {
+  observed: 'In modelled zone',
+  not_observed: 'Outside modelled zone',
+}
+
 /** What each state means, for the badge's tooltip. Same meaning as the legend in the empty
  * evidence panel, and never "safe". */
 export const STATUS_HELP: Record<CoverageStatus, string> = {
@@ -81,4 +96,21 @@ export const STATUS_HELP: Record<CoverageStatus, string> = {
     "Inside the source's coverage, nothing was mapped in this acquisition. This does not mean the area is safe.",
   no_coverage: "Outside the source's coverage, so there is no data here. This does not mean the area is safe.",
   not_assessed: 'This layer is not available here.',
+}
+
+const MODELLED_HELP: Partial<Record<CoverageStatus, string>> = {
+  observed: 'This place is inside the zone the source models. Nothing was observed here.',
+  not_observed:
+    "Inside the source's coverage, but outside the modelled zone. This does not mean the area is safe.",
+}
+
+/** The one place that words a status for a layer. Every badge, count and report row goes through it
+ * (#161), so a modelled zone is never called "Observed" in one place and "In modelled zone" in another. */
+export function statusLabel(status: CoverageStatus, hazardType?: string): string {
+  return (isModelledZone(hazardType) && MODELLED_LABEL[status]) || STATUS_LABEL[status]
+}
+
+/** The badge tooltip for a status, worded for the layer's hazard type like `statusLabel`. */
+export function statusHelp(status: CoverageStatus, hazardType?: string): string {
+  return (isModelledZone(hazardType) && MODELLED_HELP[status]) || STATUS_HELP[status]
 }

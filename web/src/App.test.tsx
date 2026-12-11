@@ -1058,7 +1058,7 @@ describe("App", () => {
       expect(area).toHaveAttribute("data-sheet", "full");
       expect(area).toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-10rem)_auto]");
       fireEvent.click(screen.getByRole("button", { name: "Compare" }));
-      expect(area).toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-26rem)_auto]");
+      expect(area).toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_max(42%,calc(100%-26rem))_auto]");
       expect(area).not.toHaveClass("max-[900px]:grid-rows-[minmax(0,1fr)_auto_calc(100%-10rem)_auto]");
       // Closing the comparison gives the sheet its usual full height back.
       fireEvent.click(screen.getByRole("button", { name: "Close comparison" }));

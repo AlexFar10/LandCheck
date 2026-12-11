@@ -27,7 +27,7 @@ describe('phone sheet sizes', () => {
     expect(sheetRows('half', true)).toBe(SHEET_ROWS.half)
     expect(sheetRows('full', false)).toBe(SHEET_ROWS.full)
     expect(sheetRows('full', true)).toBe(COMPARE_FULL_ROWS)
-    expect(COMPARE_FULL_ROWS).toMatch(/^max-\[900px\]:grid-rows-\[minmax\(0,1fr\)_auto_calc\(100%-26rem\)_auto\]$/)
+    expect(COMPARE_FULL_ROWS).toMatch(/^max-\[900px\]:grid-rows-\[minmax\(0,1fr\)_auto_max\(42%,calc\(100%-26rem\)\)_auto\]$/)
     // Still the same four tracks, so the change animates.
     expect(COMPARE_FULL_ROWS.split('_')).toHaveLength(SHEET_ROWS.full.split('_').length)
   })

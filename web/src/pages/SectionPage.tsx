@@ -21,6 +21,7 @@ import {
   formatCount,
   formatHa,
   formatMeasure,
+  isEgmsCellMedian,
   isGrid,
   joinFigures,
   ofHazard,
@@ -280,7 +281,9 @@ function OverviewPage({ figures, layers, onPage }: { figures: Figures[]; layers:
                   <span className="text-[26px] leading-8 font-semibold">{formatMeasure(m.median, m.unit)}</span>
                   <span className={BODY}>
                     Median of {formatCount(m.zones)} cells, from {formatMeasure(m.min, m.unit)} to {formatMeasure(m.max, m.unit)}.
-                    Median per 200 m cell of the EGMS points, with no stability class.
+                    {isEgmsCellMedian(layer)
+                      ? " Each cell holds Land Check's median of the EGMS points in it, with no stability class."
+                      : ' No stability class is applied.'}
                   </span>
                 </p>
                 <Histogram layer={layer} m={m} table={false} />
@@ -410,9 +413,10 @@ function GroundPage({ figures }: { figures: Figures[] }) {
                   <Stat label="Range" value={`${formatMeasure(m.min, m.unit)} to ${formatMeasure(m.max, m.unit)}`} />
                 </dl>
                 <p className={BODY}>
-                  Each value is Land Check's median per 200 m cell of the EGMS measurement points, not a value EGMS
-                  publishes. No stability class or threshold is applied, so the bands below are only ranges of the
-                  value.
+                  {isEgmsCellMedian(layer)
+                    ? "Each value is Land Check's median per 200 m cell of the EGMS measurement points, not a value EGMS publishes. "
+                    : ''}
+                  No stability class or threshold is applied, so the bands below are only ranges of the value.
                 </p>
                 <Histogram layer={layer} m={m} />
               </>

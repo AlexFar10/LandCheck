@@ -4,6 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { DISCLAIMER, SAMPLE_BANNER } from '../copy'
 import type { Page } from '../viewLink'
 import { SectionPage, type SummaryState } from './SectionPage'
+import { isEgmsCellMedian } from './data'
 import { floodGrid, floodMapped, ground, hazardZone, layers, summary, veg2023, veg2024 } from './fixture'
 
 function show(page: Page, over: { summary?: SummaryState; layers?: typeof layers | null; layersError?: string } = {}) {
@@ -93,6 +94,15 @@ describe('SectionPage (#146)', () => {
     expect(text).toContain("Each value is Land Check's median per 200 m cell of the EGMS measurement points, not a value EGMS publishes.")
     expect(text).toContain('No stability class or threshold is applied')
     expect(text).not.toMatch(/as the source publishes/i)
+  })
+
+  it('names the EGMS cell median only for a layer made with that method (#160)', () => {
+    expect(isEgmsCellMedian(ground)).toBe(true)
+    expect(isEgmsCellMedian({ ...ground, method_version: 'other-ground-0.1' })).toBe(false)
+    const other = { ...ground, method_version: 'other-ground-0.1' }
+    const { main } = show('ground', { layers: layers.map((l) => (l.id === ground.id ? other : l)) })
+    expect(main).not.toHaveTextContent('EGMS')
+    expect(main).toHaveTextContent('No stability class or threshold is applied')
   })
 
   it('does not put the EGMS sentence on the vegetation or flood pages (#160)', () => {

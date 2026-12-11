@@ -4,6 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { DISCLAIMER, SAMPLE_BANNER } from '../copy'
 import type { Page } from '../viewLink'
 import { SectionPage, type SummaryState } from './SectionPage'
+import { isEgmsCellMedian } from './data'
 import { floodGrid, floodMapped, ground, hazardZone, layers, summary, veg2023, veg2024 } from './fixture'
 
 function show(page: Page, over: { summary?: SummaryState; layers?: typeof layers | null; layersError?: string } = {}) {
@@ -85,6 +86,35 @@ describe('SectionPage (#146)', () => {
     const rows = within(within(section).getByRole('table')).getAllByRole('row')
     expect(rows.map((r) => r.textContent)).toEqual(['Band (mm/year)Cells', '-5 to 020', '0 to 510'])
     expect(section).not.toHaveTextContent(/\b(low|medium|high)\b/i)
+  })
+
+  it('says the ground values are the median per 200 m cell of the EGMS points, not as EGMS publishes them (#160)', () => {
+    const { unmount } = show('ground')
+    const text = card(ground.title).textContent ?? ''
+    expect(text).toContain("Each value is Land Check's median per 200 m cell of the EGMS Ortho 100 m points, not a value EGMS publishes.")
+    expect(text).toContain('No stability class or threshold is applied')
+    expect(text).not.toMatch(/as the source publishes/i)
+    unmount()
+    // The Overview's ground card says the same in short.
+    show('overview')
+    expect(card('Ground stability')).toHaveTextContent("Each cell holds Land Check's median of the EGMS Ortho points in it")
+  })
+
+  it('names the EGMS cell median only for a layer made with that method (#160)', () => {
+    expect(isEgmsCellMedian(ground)).toBe(true)
+    expect(isEgmsCellMedian({ ...ground, method_version: 'other-ground-0.1' })).toBe(false)
+    const other = { ...ground, method_version: 'other-ground-0.1' }
+    const { main } = show('ground', { layers: layers.map((l) => (l.id === ground.id ? other : l)) })
+    expect(main).not.toHaveTextContent('EGMS')
+    expect(main).toHaveTextContent('No stability class or threshold is applied')
+  })
+
+  it('does not put the EGMS sentence on the vegetation or flood pages (#160)', () => {
+    for (const page of ['vegetation', 'flood'] as const) {
+      const { unmount, main } = show(page)
+      expect(main).not.toHaveTextContent('EGMS')
+      unmount()
+    }
   })
 
   it('shows each summer as class shares in the legend colours, and the median per summer', () => {

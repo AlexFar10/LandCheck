@@ -35,6 +35,11 @@ says "no data", which never means "safe".
 - **Share and export.** "Copy link" copies a link to this place, its layers and the open page.
   A colleague opens it with their own account. "Export PDF" makes a report with a summary, the
   map, the evidence by layer and the data credits.
+
+  <img src="docs/design/screenshots/readme-pdf.jpg" width="420" alt="Page 1 of an exported PDF report for 45.5629° N, 27.7635° E: the screening disclaimer, then a summary table of five layers. The CEMS delineation, the Land Check Sentinel-1 layer and summer vegetation 2025 are Observed, the place is in the ANAR modelled 1% zone, and EGMS ground movement shows No data. Each row names its source.">
+
+  Page 1 of an exported report: one row per layer, each with its own status and source, and no
+  combined score.
 - **Read the pages.** The Overview has one card per module. The Flood, Ground stability and
   Summer vegetation pages show each layer's figures in small charts, each with a table view.
   Sources and method lists the house rules and each layer's source, date, method, limitations
@@ -77,13 +82,31 @@ click never starts satellite processing.
 | Summer vegetation (NDVI), one layer per year, 2018 to 2025 | Sentinel-2: the mean summer NDVI of the cloud-free 20 m pixels in each 200 m cell. Not land use, not risk | No |
 
 Each zone carries its source, observation date, coverage status, method version and dataset
-version. The coverage status is one of:
-- `observed`;
-- `not_observed`: the source looked and mapped nothing;
-- `no_coverage`;
-- `not_assessed`.
+version. The coverage status keeps four answers apart, and none of them means "safe":
+
+![Three evidence cards for one place, 45.5733° N, 27.6897° E: the Copernicus delineation of 15 Sep 2024 is Observed, Copernicus monitoring 1 of 17 Sep 2024 is Not observed, and EGMS ground movement shows No data. Below them, the app's key from Sources and method explains Observed, Not observed, No data, Not assessed and the two modelled-zone badges.](docs/design/screenshots/readme-states.jpg)
+
+Top: three layers at the same place give three different answers. Bottom: the app's key. In
+the API these are `observed`, `not_observed` (the source looked and mapped nothing),
+`no_coverage` (shown as No data) and `not_assessed`. Not assessed appears when a layer is not
+available for a place, so it is not shown on a card here.
 
 Values are shown as measured, never as Low, Medium or High. There is no combined hazard score.
+
+## How it works
+
+The data is processed offline, once. The app only reads the result.
+
+```mermaid
+flowchart TD
+  A["Sources: Copernicus EMS,<br/>Sentinel-1/2, EGMS, ANAR"] --> B["Offline ingest<br/>landcheck.ingest"]
+  B --> C["Versioned dataset<br/>pilot-pechea/v5"]
+  C --> D["FastAPI<br/>zones, tiles, summary"]
+  D --> E["React + MapLibre<br/>map, evidence, PDF"]
+```
+
+Each dataset version has checksums and is never changed after it is published. A click in the
+app reads it and never starts satellite processing.
 
 ## Run it
 

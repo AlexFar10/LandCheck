@@ -87,6 +87,22 @@ describe('SectionPage (#146)', () => {
     expect(section).not.toHaveTextContent(/\b(low|medium|high)\b/i)
   })
 
+  it('says the ground values are the median per 200 m cell of the EGMS points, not as EGMS publishes them (#160)', () => {
+    show('ground')
+    const text = card(ground.title).textContent ?? ''
+    expect(text).toContain("Each value is Land Check's median per 200 m cell of the EGMS measurement points, not a value EGMS publishes.")
+    expect(text).toContain('No stability class or threshold is applied')
+    expect(text).not.toMatch(/as the source publishes/i)
+  })
+
+  it('does not put the EGMS sentence on the vegetation or flood pages (#160)', () => {
+    for (const page of ['vegetation', 'flood'] as const) {
+      const { unmount, main } = show(page)
+      expect(main).not.toHaveTextContent('EGMS')
+      unmount()
+    }
+  })
+
   it('shows each summer as class shares in the legend colours, and the median per summer', () => {
     show('vegetation')
     const shares = card('Share of cells per class, each summer')

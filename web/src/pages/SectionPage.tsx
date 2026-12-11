@@ -217,7 +217,7 @@ function figureLine({ layer, summary }: Figures): string {
   return `${formatCount(summary.observed_zones)} ${zoneNoun(layer, summary.observed_zones)} · ${formatHa(summary.observed_area_ha)}`
 }
 
-/** Cells per band of a measured value, as the source publishes it: no class or threshold. */
+/** Cells per band of a cell value (for EGMS, Land Check's median per 200 m cell of the source points, not a value the source publishes): no class or threshold. */
 function Histogram({ layer, m, table = true }: { layer: Layer; m: NonNullable<Figures['summary']['measurement']>; table?: boolean }) {
   return (
     <>
@@ -280,7 +280,7 @@ function OverviewPage({ figures, layers, onPage }: { figures: Figures[]; layers:
                   <span className="text-[26px] leading-8 font-semibold">{formatMeasure(m.median, m.unit)}</span>
                   <span className={BODY}>
                     Median of {formatCount(m.zones)} cells, from {formatMeasure(m.min, m.unit)} to {formatMeasure(m.max, m.unit)}.
-                    Measured values, with no stability class.
+                    Median per 200 m cell of the EGMS points, with no stability class.
                   </span>
                 </p>
                 <Histogram layer={layer} m={m} table={false} />
@@ -410,8 +410,9 @@ function GroundPage({ figures }: { figures: Figures[] }) {
                   <Stat label="Range" value={`${formatMeasure(m.min, m.unit)} to ${formatMeasure(m.max, m.unit)}`} />
                 </dl>
                 <p className={BODY}>
-                  Measured values as the source publishes them. No stability class or threshold is applied, so the
-                  bands below are only ranges of the value.
+                  Each value is Land Check's median per 200 m cell of the EGMS measurement points, not a value EGMS
+                  publishes. No stability class or threshold is applied, so the bands below are only ranges of the
+                  value.
                 </p>
                 <Histogram layer={layer} m={m} />
               </>

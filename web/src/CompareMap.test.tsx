@@ -134,7 +134,22 @@ describe('CompareMap', () => {
     expect(screen.getByLabelText('Right')).toHaveValue('s1')
   })
 
-  it('keeps the grip under the picker cards when a legend makes them taller (#158)', () => {
+  it('opens one picker legend at a time on a phone (#158)', () => {
+    setup()
+    const leftToggle = screen.getByRole('button', { name: 'Legend of the left layer' })
+    const rightToggle = screen.getByRole('button', { name: 'Legend of the right layer' })
+    fireEvent.click(leftToggle)
+    expect(leftToggle).toHaveAttribute('aria-expanded', 'true')
+    // Opening the other one folds the first, so the two never stack up over the grip.
+    fireEvent.click(rightToggle)
+    expect(rightToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(leftToggle).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById(leftToggle.getAttribute('aria-controls')!)).toHaveClass('max-[900px]:hidden')
+    fireEvent.click(rightToggle)
+    expect(rightToggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('keeps the grip under the cards and above the credits, and scrolls a legend that would not fit (#158)', () => {
     let measure: () => void = () => {}
     vi.stubGlobal(
       'ResizeObserver',
@@ -149,21 +164,38 @@ describe('CompareMap', () => {
     try {
       setup()
       const grip = screen.getByTestId('compare-grip')
-      // Below 900 px the grip is never higher than 24 px under the cards' end.
-      expect(grip.className).toContain('max-[900px]:top-[max(40%,132px,var(--grip-min))]')
+      // Below 900 px the grip is 24 px under the cards' end, but never lower than above the credits.
+      expect(grip.className).toContain('max-[900px]:top-[min(max(40%,132px,var(--grip-min)),var(--grip-max))]')
       const cards = screen.getByLabelText('Left').closest('.pointer-events-none') as HTMLElement
-      const size = (top: number, height: number) => {
+      const frame = screen.getByTestId('compare')
+      const size = (map: number, top: number, height: number, legend = 0) => {
+        Object.defineProperty(frame, 'clientHeight', { configurable: true, value: map })
         Object.defineProperty(cards, 'offsetTop', { configurable: true, value: top })
         Object.defineProperty(cards, 'offsetHeight', { configurable: true, value: height })
+        const open = cards.querySelector('[data-legend-details="open"]')
+        if (open) Object.defineProperty(open, 'offsetHeight', { configurable: true, value: legend })
       }
-      size(12, 100)
+      size(400, 12, 100)
       act(() => measure())
       expect(grip.style.getPropertyValue('--grip-min')).toBe('136px')
+      expect(grip.style.getPropertyValue('--grip-max')).toBe('328px')
+
       // An open legend grows the cards, and the grip follows them down.
-      fireEvent.click(screen.getByRole('button', { name: 'Legend of the right layer' }))
-      size(12, 258)
+      const toggle = screen.getByRole('button', { name: 'Legend of the right layer' })
+      fireEvent.click(toggle)
+      const details = document.getElementById(toggle.getAttribute('aria-controls')!)!
+      size(400, 12, 254, 150)
       act(() => measure())
-      expect(grip.style.getPropertyValue('--grip-min')).toBe('294px')
+      expect(grip.style.getPropertyValue('--grip-min')).toBe('290px')
+      // The legend may take what is left above the grip, and scrolls past it.
+      expect(details).toHaveClass('max-[900px]:max-h-(--details-max)', 'max-[900px]:overflow-y-auto')
+      expect(details.style.getPropertyValue('--details-max')).toBe('188px')
+
+      // On a short map the legend keeps only a row or two, so the cards still end above the grip.
+      size(250, 12, 254, 150)
+      act(() => measure())
+      expect(grip.style.getPropertyValue('--grip-max')).toBe('178px')
+      expect(details.style.getPropertyValue('--details-max')).toBe('56px')
     } finally {
       vi.unstubAllGlobals()
     }

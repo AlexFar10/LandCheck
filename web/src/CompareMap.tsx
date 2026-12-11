@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { ArrowLeftRightIcon, ChevronDownIcon, InfoIcon, MinusIcon, PlusIcon, XIcon } from 'lucide-react'
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { Button } from '@/components/ui/button'
@@ -150,6 +150,21 @@ export function CompareMap({
   const [creditsOpen, setCreditsOpen] = useState(false)
   const foldCredits = () => setCreditsOpen(false)
   const creditsId = useId()
+  // Where the picker cards end, from the top of the map. An open legend makes a card taller, so the
+  // grip below 900 px follows this and stays under the cards (#158).
+  const pickers = useRef<HTMLDivElement>(null)
+  const [pickersEnd, setPickersEnd] = useState(0)
+  const hasPair = layers.some((layer) => layer.id === pair.left) && layers.some((layer) => layer.id === pair.right)
+  useEffect(() => {
+    const el = pickers.current
+    if (!el) return
+    const measure = () => setPickersEnd(el.offsetTop + el.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasPair])
   const left = layers.find((layer) => layer.id === pair.left)
   const right = layers.find((layer) => layer.id === pair.right)
   if (!left || !right) return null
@@ -250,11 +265,13 @@ export function CompareMap({
         onKeyDown={onKeyDown}
       >
         <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-background shadow-[0_0_0_1px_rgb(0_0_0/0.25)]" />
-        {/* The grip. Below 900 px it sits a little above the middle, under the picker cards and
-            clear of the credits when they are open (#144). */}
+        {/* The grip. Below 900 px it sits a little above the middle, but never higher than just
+            under the picker cards, however tall an open legend makes them (#144, #158). */}
         <span
           aria-hidden="true"
-          className="absolute top-1/2 left-1/2 flex size-8 -translate-1/2 items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[max(40%,132px)] group-hover:scale-110 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-active:scale-95"
+          data-testid="compare-grip"
+          style={{ '--grip-min': `${pickersEnd + 24}px` } as CSSProperties}
+          className="absolute top-1/2 left-1/2 flex size-8 -translate-1/2 items-center justify-center rounded-full border bg-background shadow-md transition-transform max-[900px]:top-[max(40%,132px,var(--grip-min))] group-hover:scale-110 group-focus-visible:ring-[3px] group-focus-visible:ring-ring/50 group-active:scale-95"
         >
           <ArrowLeftRightIcon className="size-4" />
         </span>
@@ -302,7 +319,7 @@ export function CompareMap({
 
       {/* Below the address search, which floats at the top of the map (#145). On a phone the
           search hides during a comparison, so the pickers take the top. */}
-      <div className="pointer-events-none absolute top-[68px] right-14 left-3 z-20 max-[900px]:top-3 flex items-start justify-between gap-2 max-[600px]:right-12 max-[600px]:flex-col">
+      <div ref={pickers} className="pointer-events-none absolute top-[68px] right-14 left-3 z-20 max-[900px]:top-3 flex items-start justify-between gap-2 max-[600px]:right-12 max-[600px]:flex-col">
         <div className="flex min-w-0 max-w-[45%] items-start gap-1.5 max-[600px]:max-w-full">
           <LayerPicker label="Left" layers={layers} value={left.id} other={right.id} onChange={(id) => onPair({ left: id, right: right.id })} />
           <Tooltip>

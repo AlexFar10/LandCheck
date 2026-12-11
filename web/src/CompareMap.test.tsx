@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { CompareMap } from './CompareMap'
 import type { Layer } from './types'
@@ -132,6 +132,41 @@ describe('CompareMap', () => {
     // The divider's grip is never under a folded card: the cards hold only the layer lists.
     expect(screen.getByLabelText('Left')).toHaveValue('cems')
     expect(screen.getByLabelText('Right')).toHaveValue('s1')
+  })
+
+  it('keeps the grip under the picker cards when a legend makes them taller (#158)', () => {
+    let measure: () => void = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          measure = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    try {
+      setup()
+      const grip = screen.getByTestId('compare-grip')
+      // Below 900 px the grip is never higher than 24 px under the cards' end.
+      expect(grip.className).toContain('max-[900px]:top-[max(40%,132px,var(--grip-min))]')
+      const cards = screen.getByLabelText('Left').closest('.pointer-events-none') as HTMLElement
+      const size = (top: number, height: number) => {
+        Object.defineProperty(cards, 'offsetTop', { configurable: true, value: top })
+        Object.defineProperty(cards, 'offsetHeight', { configurable: true, value: height })
+      }
+      size(12, 100)
+      act(() => measure())
+      expect(grip.style.getPropertyValue('--grip-min')).toBe('136px')
+      // An open legend grows the cards, and the grip follows them down.
+      fireEvent.click(screen.getByRole('button', { name: 'Legend of the right layer' }))
+      size(12, 258)
+      act(() => measure())
+      expect(grip.style.getPropertyValue('--grip-min')).toBe('294px')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('folds the credits on a phone to "© OpenStreetMap" beside an "i" button that opens them (#144)', () => {

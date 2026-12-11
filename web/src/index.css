@@ -1,0 +1,331 @@
+@import 'tailwindcss';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+/* Design tokens from the December 2 design (PRD 10.5). The map colours stay in legendStyle.ts,
+ * because MapLibre needs them as values. Never add green: it would read as "safe" (PRD 10.4). */
+:root {
+  --app-bg: #f4f5f7;
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --primary: #0f172a;
+  --primary-foreground: #ffffff;
+  --muted: #f1f5f9;
+  --subtle: #f8fafc;
+  --muted-foreground: #475569;
+  --ink-2: #334155;
+  --border: #e2e8f0;
+  --border-soft: #eef2f6;
+  --input: #cbd5e1;
+  --ring: #0f172a;
+  --link: #1e40af;
+  --danger: #991b1b;
+  --danger-soft: #fef2f2;
+  --danger-border: #fca5a5;
+  --sample: #9333ea;
+  --sample-soft: #f3e8ff;
+  --sample-ink: #581c87;
+  --analysis: #c2410c;
+  --analysis-soft: #fff7ed;
+  --analysis-ink: #9a3412;
+}
+
+@theme inline {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --color-app-bg: var(--app-bg);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-ink-2: var(--ink-2);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-link: var(--link);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-sample: var(--sample);
+  --color-sample-soft: var(--sample-soft);
+  --color-sample-ink: var(--sample-ink);
+  --color-analysis: var(--analysis);
+  --color-analysis-soft: var(--analysis-soft);
+  --color-analysis-ink: var(--analysis-ink);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply m-0 bg-app-bg font-sans text-sm text-foreground antialiased;
+  }
+  a {
+    @apply text-link underline decoration-1 underline-offset-2;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* MapLibre controls in the same style as the rest of the app. */
+.maplibregl-ctrl-group {
+  @apply overflow-hidden rounded-lg border border-border shadow-md;
+}
+.maplibregl-ctrl-attrib {
+  @apply font-sans text-[11.5px] text-ink-2;
+}
+.maplibregl-ctrl-scale {
+  @apply border-ink-2 bg-white/90 font-mono text-[11px] text-ink-2;
+}
+
+/* Print: the PDF export (PRD LC-34). On screen the report is laid out out of sight, so its fonts
+ * and map image load before the print dialog opens. While there is a report, only it prints.
+ * The page margin is small at the sides because the report pads itself (below): its text keeps
+ * off the edge of the paper even when the print settings have no margins (#151). */
+@page {
+  size: A4;
+  margin: 16mm 8mm 18mm;
+  @bottom-left {
+    content: 'Land Check evidence report';
+    font: 400 8.5pt 'IBM Plex Sans', sans-serif;
+    color: #475569;
+    padding-left: 10mm;
+  }
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    font: 400 8.5pt 'IBM Plex Sans', sans-serif;
+    color: #475569;
+    padding-right: 10mm;
+  }
+}
+.print-report {
+  @apply bg-background;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+@media screen {
+  .print-report {
+    position: fixed;
+    top: 0;
+    left: -10000px;
+    width: 680px;
+    visibility: hidden;
+  }
+}
+@media print {
+  html:has(.print-report),
+  html:has(.print-report) body {
+    height: auto;
+    overflow: visible !important;
+    background: none;
+  }
+  body:has(> .print-report) > :not(.print-report) {
+    display: none !important;
+  }
+  .print-report {
+    padding-inline: 10mm;
+  }
+  .print-report :is(h2, h3, h4, .keep-with-next) {
+    break-after: avoid;
+  }
+  .print-report :is(figure, li, dl, tr, .keep-together, .keep-with-next) {
+    break-inside: avoid;
+  }
+  /* On paper a link needs its address. */
+  .print-report a::after {
+    content: ' (' attr(href) ')';
+    overflow-wrap: anywhere;
+  }
+  .print-report a svg {
+    display: none;
+  }
+}
+
+/* Motion (docs/DESIGN.md). Short and quiet: things fade and slide a few pixels into place. It
+ * uses the separate `translate` and `scale` properties, so it never fights a component's own
+ * transform. Nothing moves for people who ask for reduced motion. */
+@keyframes lc-reveal {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@keyframes lc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lc-pop {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+/* A collapsible section opening, or a legend appearing in a layer card. */
+.reveal:not([hidden]) {
+  animation: lc-reveal 180ms ease-out;
+}
+/* New evidence in the panel. */
+.fade-in {
+  animation: lc-fade 200ms ease-out;
+}
+/* The "click anywhere" hint on the map, until the first place is selected. */
+.map-hint {
+  animation: lc-reveal 180ms ease-out;
+}
+/* A button answers a press: it sinks a little while held. It uses `scale`, not `transform`. */
+[data-slot='button'] {
+  transition-property: color, background-color, border-color, scale;
+  transition-duration: 150ms;
+}
+[data-slot='button']:active:not(:disabled) {
+  scale: 0.985;
+  transition-duration: 90ms;
+}
+[data-slot='dialog-overlay'][data-state='open'] {
+  animation: lc-fade 150ms ease-out;
+}
+[data-slot='dialog-content'][data-state='open'] {
+  animation: lc-pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes lc-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes lc-flash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+/* The sign-in card settles into place once. */
+.enter {
+  animation: lc-rise 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* New evidence: its blocks rise into place one after another, 40 ms apart, so the eye reads the
+ * title first. The whole run is under 0.4 s. */
+.fade-in > * {
+  animation: lc-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.fade-in > :nth-child(2) { animation-delay: 40ms; }
+.fade-in > :nth-child(3) { animation-delay: 80ms; }
+.fade-in > :nth-child(4) { animation-delay: 120ms; }
+.fade-in > :nth-child(5) { animation-delay: 160ms; }
+.fade-in > :nth-child(n + 6) { animation-delay: 200ms; }
+/* A layer switched on from the evidence panel: its card rings once, so the eye finds it. */
+.flash {
+  animation: lc-flash 1.4s ease-out;
+}
+/* On a wide screen the evidence column slides in from the left when it opens, and back out when it
+ * closes, before the map takes its place (#153, EVIDENCE_LEAVE_MS in App.tsx). */
+@keyframes lc-slide-in-left {
+  from {
+    opacity: 0;
+    translate: -16px 0;
+  }
+}
+@keyframes lc-slide-out-left {
+  to {
+    opacity: 0;
+    translate: -24px 0;
+  }
+}
+@media (min-width: 901px) {
+  .evidence-enter {
+    animation: lc-slide-in-left 200ms ease-out;
+  }
+  .evidence-leave {
+    animation: lc-slide-out-left 180ms ease-in forwards;
+  }
+}
+/* Below 900 px, the panel the switch shows slides in (it replays each time it is shown). */
+@media (max-width: 900px) {
+  .panel-enter {
+    animation: lc-reveal 200ms ease-out;
+  }
+}
+/* The phone sheet glides between its sizes, fast at first and settling softly, like a drawer. */
+@media (max-width: 900px) {
+  .sheet-area {
+    transition: grid-template-rows 340ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  /* Clear of the 16 px of map under the sheet's rounded top. */
+  .sheet-area .maplibregl-ctrl-bottom-right,
+  .sheet-area .maplibregl-ctrl-bottom-left,
+  .sheet-area .compare-credits {
+    bottom: 16px;
+  }
+}
+/* On a wide screen the left of the map holds the search and the layers card (#145). The credits
+   keep to the right of the card, so a card never covers them (FR-20). */
+@media (min-width: 901px) {
+  .sheet-area .maplibregl-ctrl-bottom-right,
+  .sheet-area .compare-credits {
+    max-width: calc(100% - 364px);
+  }
+}
+/* The compare divider's line brightens while it is dragged or focused. */
+.compare-divider:focus-visible > span:first-child,
+.compare-divider:active > span:first-child {
+  width: 4px;
+}
+[data-slot='tooltip-content'][data-state='delayed-open'],
+[data-slot='tooltip-content'][data-state='instant-open'] {
+  animation: lc-pop 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* The guide's card pops in, then glides to each step's place, and its ring follows. */
+.tour-card {
+  animation: lc-pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-property: top, left;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tour-spot {
+  transition-property: top, left, width, height;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal:not([hidden]),
+  .tour-card,
+  .fade-in,
+  .fade-in > *,
+  .enter,
+  .flash,
+  .panel-enter,
+  .evidence-enter,
+  .evidence-leave,
+  [data-slot='tooltip-content'],
+  .map-hint,
+  [data-slot='dialog-overlay'][data-state='open'],
+  [data-slot='dialog-content'][data-state='open'] {
+    animation: none;
+  }
+  [data-slot='button']:active:not(:disabled) {
+    scale: none;
+  }
+  .sheet-area,
+  .tour-card,
+  .tour-spot {
+    transition: none;
+  }
+}

@@ -8,6 +8,10 @@ Land Check is a screening tool. It shows source evidence. It does not give risk 
 premiums or engineering, legal or underwriting conclusions. Where a source has no data, the app
 says "no data", which never means "safe".
 
+**[▶ Watch the demo video on YouTube](https://youtu.be/BVVI1uOhVKI)**
+
+<a href="https://youtu.be/BVVI1uOhVKI"><img src="docs/design/screenshots/readme-video.jpg" width="480" alt="Still from the demo video: the evidence for a place in Pechea, with the Sentinel-1 flood layer Observed, the place in the ANAR modelled 1% zone and EGMS ground movement showing No data. Click to watch on YouTube."></a>
+
 ![The map: a selected place in the pilot zone, its evidence by layer on the left and the layers card over the map](docs/design/screenshots/readme-map.jpg)
 
 - **Pilot zone:** Pechea, Galați County (Copernicus EMS EMSR758, AOI03), PRD decision D-01.

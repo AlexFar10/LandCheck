@@ -128,7 +128,7 @@ With `LANDCHECK_AUTH=on`, also set the variables below. The app refuses to start
 | `LANDCHECK_INVITE_SEED` | A random value of at least 32 characters. Secret. Changing it makes every unused invite code invalid |
 | `LANDCHECK_SESSION_SECRET` | Another random value of at least 32 characters. Secret. Changing it signs everyone out |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional, for "Continue with Google". Mark the secret as secret in Coolify |
-| `LANDCHECK_PUBLIC_URL` | With Google only: the app's https address, without a trailing path |
+| `LANDCHECK_PUBLIC_URL` | The app's https address, without a trailing path. Google sign-in and search engines (#180) use it |
 
 **Accounts volume.** In Coolify, add a persistent volume mounted at `/data`. The accounts file lives there, so accounts survive redeploys. The image creates `/data` owned by the app user, so a new volume is writable. Back up the file before removing the volume.
 
@@ -205,6 +205,15 @@ PRs merged into `dev` after this reach `main` in the next release PR (Section 4)
 5. Test the dashboard, a deployment and the app before ending the session.
 
 Keep an existing SSH session open while changing firewall rules so that a mistake cannot lock everyone out.
+
+**Search engines (#180).** With `LANDCHECK_PUBLIC_URL` set, the app serves `/robots.txt`, `/sitemap.xml` and a canonical link to that address (PRD Section 12.15). To get it listed on Google:
+
+1. In Coolify, send the `www.` name to the bare domain (or the other way round), so the site answers on one address. Google sign-in needs that too, because its cookie belongs to one host.
+2. In [Google Search Console](https://search.google.com/search-console), add a **Domain** property for the domain and verify it with the DNS TXT record it shows, at the domain's registrar.
+3. Under **Sitemaps**, submit `sitemap.xml`.
+4. Under **URL inspection**, inspect the home page and click **Request indexing**.
+
+Google decides when, and how high, it lists the site. A search for the exact domain usually finds it within days of indexing. A general search such as "land check" may take much longer, or may never rank it first.
 
 ### Step 9: Freeze and rehearse
 

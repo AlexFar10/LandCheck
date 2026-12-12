@@ -38,6 +38,7 @@ from landcheck.api.models import (
     TileSource,
 )
 from landcheck.api.raster_render import RasterRenderer, RenderError
+from landcheck.api.seo import install_seo
 from landcheck.api.summary import SummaryError, build_summary
 from landcheck.api.tiles import MAX_ZOOM, MIN_ZOOM, TileCache, TileError, check_tile
 
@@ -449,6 +450,9 @@ def create_app(
             body, media_type="image/png", headers={"Cache-Control": RASTER_CACHE_CONTROL}
         )
 
+    # robots.txt, the sitemap and the page's canonical and preview tags (#180). Before the
+    # static files, so these routes win.
+    install_seo(app, settings.public_url, WEB_DIST)
     if WEB_DIST.is_dir():
         app.router.default = StaticFiles(directory=WEB_DIST, html=True)
 

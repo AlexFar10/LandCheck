@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     )
     # The address people open, e.g. https://landcheck.example.com. Needed for Google, which
     # sends people back to {public_url}/auth/google/callback, the OAuth client's redirect URI.
+    # Search engines get the canonical link, the sitemap and the preview image from it (#180).
     public_url: str = ""
 
     @property

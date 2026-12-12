@@ -692,7 +692,7 @@ The step-by-step plan is in [DEPLOYMENT.md](DEPLOYMENT.md). Setup for contributo
 | `LANDCHECK_INVITE_SEED` | Invite codes are derived from it. At least 32 characters. Secret, only in `.env`. Changing it makes every unused code invalid | Unset |
 | `LANDCHECK_SESSION_SECRET` | Signs the session cookie. At least 32 characters, different from the invite seed. Secret, only in `.env` | Unset |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OAuth client. Both set turns on "Continue with Google". The secret lives only in `.env` | Unset |
-| `LANDCHECK_PUBLIC_URL` | With Google only: the address people open, https except for localhost. Google returns to `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, which must match the OAuth client's redirect URI | Unset |
+| `LANDCHECK_PUBLIC_URL` | The address people open, https except for localhost. Google returns to `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, which must match the OAuth client's redirect URI. Search engines get the canonical link, the sitemap and the preview image from it (Section 12.15). A set value that is not a site address stops the app | Unset |
 
 Runtime demo paths must not require upstream credentials. Email and password sign-in works offline. Only "Continue with Google" needs Google. The offline fallback can also run with `LANDCHECK_AUTH=off`.
 
@@ -715,6 +715,8 @@ All responses are JSON or GeoJSON. Coordinates are WGS84 in `(longitude, latitud
 | `GET` | `/api/v1/layers/{layer_id}/raster.png?bbox=W,S,E,N&width=&height=[&opacity=]` | A grid layer's full-resolution raster as an image, for the PDF map (12.10) |
 | `GET` | `/api/v1/tiles/{layer_id}/{z}/{x}/{y}.png` | A grid layer's full-resolution raster as map tiles, for the live map (12.11) |
 | `GET` | `/api/v1/summary` | Counts, areas and measurement summaries per layer, for the Overview and section pages (12.14) |
+| `GET` | `/robots.txt` | Which paths crawlers may read, and the sitemap. Public (12.15) |
+| `GET` | `/sitemap.xml` | The public pages, with `LANDCHECK_PUBLIC_URL` set. Public (12.15) |
 
 Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 
@@ -1020,6 +1022,16 @@ The figures behind the Overview and section pages ([#146](https://github.com/Ale
 - **Measurement:** for layers with measured values: the unit, the number of zones with a value, the median, the range and a histogram whose bin edges are round numbers (1, 2, 2.5 or 5 times a power of ten, about 12 bins). The values are summarised as the layer stores them (for the EGMS layer, Land Check's median per 200 m cell of the source points, method `ground-egms-cells-0.1`): no class, threshold or score is applied (rules 3 and 4). A layer that mixes units fails loudly.
 - **Not here:** figures the dataset does not hold, such as validation scores or comparisons with other products. A page shows them only from a file in the repository with its source, or not at all.
 - **Errors:** `DATASET_UNAVAILABLE` and `SUMMARY_UNAVAILABLE` (both 503). With sign-in on, `401` without a session.
+
+### 12.15 Search engines and link previews
+
+What search results and shared links show (#180). None of it needs a session, and none of it says anything about the data. The repository never names the site's address: the server adds every part that needs it from `LANDCHECK_PUBLIC_URL` (`landcheck/api/seo.py`).
+
+- **The page** (`web/index.html`) has a title, a description, Open Graph and Twitter preview tags, a 1200 × 630 preview image (`/og-image.png`), and a `<noscript>` summary with the screening disclaimer (Section 8.3).
+- **With an address,** `/` and `/index.html` also carry a canonical link to `{LANDCHECK_PUBLIC_URL}/`, `og:url`, `og:image`, and `WebSite` structured data with the name "Land Check". The page is sent with `Cache-Control: no-cache`.
+- **`GET /robots.txt`** keeps crawlers out of `/api/`, `/auth/`, `/docs`, `/redoc`, `/openapi.json` and `/health`, and with an address names `{LANDCHECK_PUBLIC_URL}/sitemap.xml`.
+- **`GET /sitemap.xml`**, only with an address, lists `/`, `/privacy.html` and `/terms.html`, each when the build has it. Without an address it answers 404.
+- **The copy** describes the tool and the pilot area only. It claims no result, accuracy or safety (rules 1–3, 7).
 
 ---
 

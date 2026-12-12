@@ -4,9 +4,44 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Land Check</title>
+    <title>Land Check · Hazard screening map for insurance analysts</title>
+    <!-- What search results and shared links show (#180). The server adds the canonical link,
+         og:url, og:image and the structured data from LANDCHECK_PUBLIC_URL, so no address is
+         written here (landcheck/api/seo.py). -->
+    <meta
+      name="description"
+      content="Map-first hazard screening for insurance analysts. See flood, ground stability and land use evidence for an area in Pechea, Galați County, with source and date."
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Land Check" />
+    <meta property="og:title" content="Land Check · Hazard screening map for insurance analysts" />
+    <meta
+      property="og:description"
+      content="Map-first hazard screening for insurance analysts. See flood, ground stability and land use evidence for an area in Pechea, Galați County, with source and date."
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Land Check: hazard screening map for insurance analysts. Pilot: Pechea, Galați County, Romania."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
+    <noscript>
+      <h1>Land Check</h1>
+      <p>
+        Map-first hazard screening for insurance analysts. Select an area in Pechea, Galați County,
+        Romania, and see the documented flood, ground stability and land use evidence for it, with
+        its source, date and limits.
+      </p>
+      <p>
+        This is a hazard screening result. It is not an engineering survey, legal determination or
+        underwriting decision.
+      </p>
+      <p>Land Check needs JavaScript. Turn it on to use the map.</p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

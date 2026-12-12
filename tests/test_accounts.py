@@ -17,6 +17,7 @@ from landcheck.api.accounts import (
     invite_number,
     main,
     password_matches,
+    upgrade_from_schema_1,
 )
 
 SEED = "seed-" * 8
@@ -132,6 +133,19 @@ def test_an_account_needs_a_password_or_google(tmp_path):
         accounts.create(email="a@example.com", name="A", invite=1)
 
 
+def test_a_google_account_needs_no_invite_but_a_password_account_does(tmp_path):
+    # Google has checked the address (#177). The table itself refuses a password account
+    # without an invite, so no code path can skip it.
+    accounts = new_store(tmp_path / "a.sqlite3")
+    g = accounts.create(email="g@example.com", name="G", google_sub="sub-1")
+    h = accounts.create(email="h@example.com", name="H", google_sub="sub-2")
+    assert g.has_google and h.has_google
+    assert accounts.used_invites() == {}
+    with pytest.raises(sqlite3.IntegrityError):
+        accounts.create(email="p@example.com", name="P", password_hash=hash_password("long enough pw"))
+    assert accounts.by_email("p@example.com") is None
+
+
 # Admin commands
 
 
@@ -152,6 +166,8 @@ def env(no_db):
 
 def test_the_invites_command_prints_codes_and_which_are_used(env, capsys):
     Accounts(env).create(email="a@example.com", name="A", invite=2, google_sub="sub-1")
+    # A Google account without an invite uses up no code.
+    Accounts(env).create(email="g@example.com", name="G", google_sub="sub-2")
     assert main(["invites", "--count", "3"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines == [
@@ -221,8 +237,114 @@ def test_an_accounts_file_of_another_schema_is_refused(tmp_path):
     db.commit()
     db.close()
     for open_it in (Accounts, create_database):
-        with pytest.raises(AccountError, match="schema version 1"):
+        with pytest.raises(AccountError, match="schema version 2"):
             open_it(path)
+
+
+# Schema 1, where every account needed an invite, as the live accounts file was before #177.
+SCHEMA_1 = """
+CREATE TABLE accounts (
+    id TEXT PRIMARY KEY NOT NULL CHECK (length(id) = 36),
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name TEXT NOT NULL,
+    password_hash TEXT,
+    google_sub TEXT UNIQUE,
+    invite_number INTEGER NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    last_login_at TEXT,
+    CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL)
+);
+"""
+ROWS_1 = [
+    (str(uuid.uuid4()), "a@example.com", "A", "$2b$04$hash", None, 1, "2026-12-01T10:00:00+00:00", None),
+    (str(uuid.uuid4()), "g@example.com", "G", None, "sub-1", 7, "2026-12-02T10:00:00+00:00", "2026-12-03T10:00:00+00:00"),
+]
+
+
+def schema_1_file(path, rows=ROWS_1):
+    db = sqlite3.connect(path)
+    with db:
+        db.executescript(SCHEMA_1)
+        db.executemany("INSERT INTO accounts VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        db.execute("PRAGMA user_version = 1")
+    db.close()
+    return path
+
+
+def all_rows(path):
+    db = sqlite3.connect(path)
+    try:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        rows = db.execute(
+            "SELECT id, email, name, password_hash, google_sub, invite_number, created_at, last_login_at"
+            " FROM accounts ORDER BY created_at"
+        ).fetchall()
+        return version, rows
+    finally:
+        db.close()
+
+
+def test_a_schema_1_file_is_upgraded_once_with_a_backup(tmp_path, caplog):
+    path = schema_1_file(tmp_path / "accounts.sqlite3")
+    with caplog.at_level("WARNING", logger="landcheck.api.accounts"):
+        accounts = Accounts(path)
+    assert all_rows(path) == (2, ROWS_1)
+    (backup,) = tmp_path.glob("accounts.sqlite3.schema1-*.bak")
+    assert all_rows(backup) == (1, ROWS_1)
+    assert "from schema 1 to 2" in caplog.text
+    assert backup.name in caplog.text
+
+    # The accounts still work, and a Google account can now come without an invite.
+    assert accounts.by_google_sub("sub-1").email == "g@example.com"
+    assert accounts.used_invites() == {1: "a@example.com", 7: "g@example.com"}
+    accounts.create(email="new@example.com", name="N", google_sub="sub-2")
+    # The upgraded table keeps every rule of schema 2.
+    with pytest.raises(AccountError) as raised:
+        accounts.create(email="A@example.com", name="B", google_sub="sub-3")
+    assert raised.value.code == "ACCOUNT_EXISTS"
+    with pytest.raises(AccountError) as raised:
+        accounts.create(email="b@example.com", name="B", invite=7, google_sub="sub-3")
+    assert raised.value.code == "INVALID_INVITE"
+    with pytest.raises(sqlite3.IntegrityError):
+        accounts.create(email="p@example.com", name="P", password_hash="$2b$04$hash")
+
+    # Opening it again changes nothing and makes no second backup.
+    Accounts(path)
+    assert create_database(path) is False
+    assert len(list(tmp_path.glob("*.bak"))) == 1
+
+
+def test_an_empty_schema_1_file_is_upgraded_too(tmp_path):
+    path = schema_1_file(tmp_path / "accounts.sqlite3", rows=[])
+    Accounts(path).create(email="g@example.com", name="G", google_sub="sub-1")
+    assert all_rows(path)[0] == 2
+
+
+def test_a_schema_1_file_that_cannot_be_upgraded_is_left_as_it_was(tmp_path):
+    # Labelled schema 1, but the table lacks columns the upgrade copies.
+    path = tmp_path / "accounts.sqlite3"
+    db = sqlite3.connect(path)
+    with db:
+        db.execute("CREATE TABLE accounts (id TEXT PRIMARY KEY, email TEXT)")
+        db.execute("INSERT INTO accounts VALUES ('x', 'a@example.com')")
+        db.execute("PRAGMA user_version = 1")
+    db.close()
+    with pytest.raises(AccountError, match="could not be upgraded"):
+        Accounts(path)
+    db = sqlite3.connect(path)
+    try:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert db.execute("SELECT id, email FROM accounts").fetchall() == [("x", "a@example.com")]
+        assert db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall() == [("accounts",)]
+    finally:
+        db.close()
+
+
+def test_the_upgrade_does_nothing_to_a_file_of_another_version(tmp_path):
+    path = tmp_path / "a.sqlite3"
+    assert create_database(path)
+    assert upgrade_from_schema_1(path) is None
+    assert list(tmp_path.glob("*.bak")) == []
 
 
 def test_the_init_command_creates_the_file_once(no_db, capsys):

@@ -140,6 +140,8 @@ With `LANDCHECK_AUTH=on`, also set the variables below. The app refuses to start
 
 Account IDs are random UUIDs (version 4), so they never repeat and say nothing about how many accounts exist.
 
+**Schema upgrade (#177).** An accounts file made before #177 is at schema 1, where every account needed an invite. The first time the new app opens it, it copies the file to `accounts.sqlite3.schema1-<time>.bak` in the same folder, upgrades it to schema 2 in one transaction, and logs one line. Nothing is needed by hand. Delete the copy once sign-in works.
+
 **Invite codes.** Run the commands in the container's terminal in Coolify. They read the same variables as the app:
 
 ```bash
@@ -149,7 +151,7 @@ python -m landcheck.api.accounts list                         # accounts and how
 python -m landcheck.api.accounts remove someone@example.com   # also ends that account's sessions
 ```
 
-Send each person their own code. Each code works once, for a password account or a new Google account.
+Send each person their own code. Each code works once, for a password account. A Google account needs no code (#177).
 
 **Known limits** (PRD 12.8):
 
@@ -159,7 +161,7 @@ Send each person their own code. Each code works once, for a password account or
 - Signing out clears the cookie in that browser. A copied session cookie stays valid until it expires (12 hours) or the account is removed. To end every session at once, change `LANDCHECK_SESSION_SECRET`.
 - Before recording the demo, create the accounts you need from fresh invite codes.
 
-**Google.** The OAuth client is a "Web application" client in Google Cloud Console. Its authorized redirect URI must be exactly `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, and its consent screen must be published or list the testers. Each environment (staging, production) needs its own redirect URI on the client. Test sign-in on the deployed domain before December 8. Email and password sign-in works without Google, and `LANDCHECK_AUTH=off` stays the fallback for the demo.
+**Google.** The OAuth client is a "Web application" client in Google Cloud Console. Its authorized redirect URI must be exactly `{LANDCHECK_PUBLIC_URL}/auth/google/callback`, and its consent screen must be published or list the testers. Each environment (staging, production) needs its own redirect URI on the client. On the consent screen, the privacy policy link is `{LANDCHECK_PUBLIC_URL}/privacy.html` and the terms of service link is `{LANDCHECK_PUBLIC_URL}/terms.html`. Both pages are public with sign-in on (#175). Test sign-in on the deployed domain before December 8. Email and password sign-in works without Google, and `LANDCHECK_AUTH=off` stays the fallback for the demo.
 
 The demo must run from the packaged dataset. Coolify's runtime `SOURCE_COMMIT` supplies the commit reported by `/health`. Use the Dockerfile `HEALTHCHECK` and leave the build target empty so the final stage and its CI dependency both run.
 

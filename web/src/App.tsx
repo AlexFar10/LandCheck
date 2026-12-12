@@ -28,7 +28,7 @@ import { MapView } from './MapView'
 import type { Camera } from './camera'
 import { CompareMap } from './CompareMap'
 import { defaultPair, validPair, type ComparePair } from './compare'
-import { SHEET_ROWS, type Sheet } from './sheet'
+import { sheetRows, type Sheet } from './sheet'
 import { SheetHandle } from './SheetHandle'
 import { AppMenu } from './AppMenu'
 import { SearchBox } from './SearchBox'
@@ -60,7 +60,7 @@ type Auth =
   | { kind: 'signed_in'; account: Account }
   | { kind: 'signed_out'; reason: SignInReason | null }
 
-/** The outcome the Google callback put in the address, e.g. /?signin=needs_invite. */
+/** The outcome the Google callback put in the address, e.g. /?signin=email_taken. */
 function signInOutcome(): SignInReason | null {
   const value = new URLSearchParams(window.location.search).get('signin')
   return isSignInReason(value) ? value : null
@@ -558,7 +558,7 @@ function Workspace({ account, onSignOut, signOutFailed, onAuthError }: Workspace
           evidenceColumn
             ? 'grid-cols-[400px_minmax(0,1fr)] max-[1300px]:grid-cols-[360px_minmax(0,1fr)]'
             : 'grid-cols-[minmax(0,1fr)]',
-          SHEET_ROWS[sheet],
+          sheetRows(sheet, compare !== null),
           page !== 'map' && 'invisible',
         )}
         inert={page !== 'map'}

@@ -46,7 +46,7 @@ export const TOUR_STEPS: TourStep[] = [
     panel: 'evidence',
     title: 'Read the evidence',
     body:
-      'Evidence shows what each source recorded there: Observed, Not observed, No data or Not assessed. Not observed and No data never mean the area is safe.',
+      'Evidence shows what each source recorded there: Observed, Not observed, No data or Not assessed. A modelled zone, such as the 1% flood-hazard zone, reads In modelled zone or Outside modelled zone instead. Not observed, Outside modelled zone and No data never mean the area is safe.',
   },
   {
     target: 'evidence-actions',

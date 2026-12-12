@@ -8,58 +8,132 @@ Land Check is a screening tool. It shows source evidence. It does not give risk 
 premiums or engineering, legal or underwriting conclusions. Where a source has no data, the app
 says "no data", which never means "safe".
 
+**[▶ Watch the demo video on YouTube](https://youtu.be/BVVI1uOhVKI)**
+
+<a href="https://youtu.be/BVVI1uOhVKI"><img src="docs/design/screenshots/readme-video.jpg" width="480" alt="Still from the demo video: the evidence for a place in Pechea, with the Sentinel-1 flood layer Observed, the place in the ANAR modelled 1% zone and EGMS ground movement showing No data. Click to watch on YouTube."></a>
+
+![The map: a selected place in the pilot zone, its evidence by layer on the left and the layers card over the map](docs/design/screenshots/readme-map.jpg)
+
 - **Pilot zone:** Pechea, Galați County (Copernicus EMS EMSR758, AOI03), PRD decision D-01.
-- **Demo:** ROSPIN, December 11, 2026.
 - **Requirements, API contract and decisions:** [docs/PRD.md](docs/PRD.md).
+- **Design rules:** [docs/DESIGN.md](docs/DESIGN.md).
 - **Rules for every contributor and coding agent:** [AGENTS.md](AGENTS.md).
+
+## What an analyst can do
+
+- **Check a place.** Click the map, or search an address, a Google Maps link or coordinates. The
+  app selects the place and opens its evidence. A searched address is never stored or put in a
+  link, only the point.
+- **Read the evidence.** Each switched-on layer gets a card with:
+  - its status in words and with an icon: Observed, Not observed, No data or Not assessed;
+  - its source tag: CEMS reference, ANAR reference or Land Check analysis;
+  - one sentence, then the details: classification, measurement, sensor, source, what it means,
+    its limitations and the citation.
+
+  The layers that are switched off are folded under their module, with a count per status.
+- **Choose the layers.** The layers card groups them by module (Flood, Ground stability, Land
+  use) and filters them by source. Each layer shows its legend. Our Sentinel-1 layers are drawn
+  from their 10 m source pixels, and summer vegetation has a year picker (2018 to 2025).
+- **Compare two layers** of the same hazard side by side, split by a divider you drag or move
+  with the arrow keys.
+- **Share and export.** "Copy link" copies a link to this place, its layers and the open page.
+  A colleague opens it with their own account. "Export PDF" makes a report with a summary, the
+  map, the evidence by layer and the data credits.
+
+  <img src="docs/design/screenshots/readme-pdf.jpg" width="420" alt="Page 1 of an exported PDF report for 45.5629° N, 27.7635° E: the screening disclaimer, then a summary table of five layers. The CEMS delineation, the Land Check Sentinel-1 layer and summer vegetation 2025 are Observed, the place is in the ANAR modelled 1% zone, and EGMS ground movement shows No data. Each row names its source.">
+
+  Page 1 of an exported report: one row per layer, each with its own status and source, and no
+  combined score.
+- **Read the pages.** The Overview has one card per module. The Flood, Ground stability and
+  Summer vegetation pages show each layer's figures in small charts, each with a table view.
+  Sources and method lists the house rules and each layer's source, date, method, limitations
+  and citation. Every figure is counted from the served dataset (`GET /api/v1/summary`), so none
+  is typed in.
+- **Pick up where you left off.** Recent places lists the last places checked in this browser,
+  and keeps only the point.
+- **Learn it.** A short guide opens on the first visit, and again from Settings.
+- **Use it on a phone.** Below 900 px the evidence and the layers sit in a sheet over the map,
+  at three sizes.
+- **Sign in** (optional). With sign-in on, every `/api/v1` route needs an account. A password
+  account needs an invite code. Google sign-in, available when the server has a Google client,
+  needs none.
+
+<table>
+  <tr>
+    <td width="40%"><img src="docs/design/screenshots/readme-overview.jpg" alt="The Overview page: one card per module, with each layer's figures and small charts"></td>
+    <td width="40%"><img src="docs/design/screenshots/readme-compare.jpg" alt="Compare: the Copernicus delineation on the left and the Land Check Sentinel-1 map on the right, split by a divider"></td>
+    <td width="20%"><img src="docs/design/screenshots/readme-phone.jpg" alt="On a phone: the map above, the evidence in a sheet below"></td>
+  </tr>
+  <tr>
+    <td>Overview page</td>
+    <td>Compare</td>
+    <td>Phone</td>
+  </tr>
+</table>
 
 ## What the app shows
 
-The container serves one precomputed dataset, `datasets/pilot-pechea/v5`. A click never starts
-satellite processing.
+The container serves one precomputed dataset, `datasets/pilot-pechea/v5`, with 15 layers. A
+click never starts satellite processing.
 
 | Layer | Source | On at start |
 |---|---|---|
 | Flood extent, delineation (15 Sep 2024) | Copernicus EMS EMSR758, the reference flood map | Yes |
 | Flood extent, first estimate (14 Sep 2024) and monitoring 1 (17 Sep 2024) | Copernicus EMS EMSR758 | No |
-| Ground movement, vertical (EGMS 2020-2025), Galați city | EGMS Ortho, median velocity per 200 m cell | No |
-| Flood extent, Land Check Sentinel-1 (14 Sep 2024) | Our own Sentinel-1 processing, unvalidated thresholds, a comparison layer | No |
+| Flood extent, Land Check Sentinel-1 (14 Sep 2024) | Our own Sentinel-1 processing: the share of each 200 m cell mapped as water. Unvalidated thresholds, a comparison layer | No |
 | Flood extent, Land Check Sentinel-1 (14 Oct 2016) | The same processing, with no reference map to check it against | No |
-| Summer vegetation (NDVI), one layer per year, 2018 to 2025 | Sentinel-2, mean of the summer median per 200 m cell. Not land use, not risk | No |
-
-The October 2016 layer has no raster yet and still has the legend from before #76, so the map
-shows its cells in grey as "Not classified" (#86, #105).
+| Official flood-hazard zone, 1% probability (ANAR, cycle II) | ANAR's modelled 1-in-100-year flood zone, published for the Floods Directive. A modelled scenario, not an observed flood | No |
+| Ground movement, vertical (EGMS 2020-2025), around Galați city | Land Check's median per 200 m cell of the EGMS Ortho 100 m points, in mm/year. No stability class | No |
+| Summer vegetation (NDVI), one layer per year, 2018 to 2025 | Sentinel-2: the mean summer NDVI of the cloud-free 20 m pixels in each 200 m cell. Not land use, not risk | No |
 
 Each zone carries its source, observation date, coverage status, method version and dataset
-version. The coverage status is one of:
-- `observed`;
-- `not_observed`: the source looked and mapped nothing;
-- `no_coverage`;
-- `not_assessed`.
+version. The coverage status keeps four answers apart, and none of them means "safe":
 
-Values are shown as measured, never as Low, Medium or High.
+![Three evidence cards for one place, 45.5733° N, 27.6897° E: the Copernicus delineation of 15 Sep 2024 is Observed, Copernicus monitoring 1 of 17 Sep 2024 is Not observed, and EGMS ground movement shows No data. Below them, the app's key from Sources and method explains Observed, Not observed, No data, Not assessed and the two modelled-zone badges.](docs/design/screenshots/readme-states.jpg)
+
+Top: three layers at the same place give three different answers. Bottom: the app's key. In
+the API these are `observed`, `not_observed` (the source looked and mapped nothing),
+`no_coverage` (shown as No data) and `not_assessed`. Not assessed appears when a layer is not
+available for a place, so it is not shown on a card here.
+
+Values are shown as measured, never as Low, Medium or High. There is no combined hazard score.
+
+## How it works
+
+The data is processed offline, once. The app only reads the result.
+
+```mermaid
+flowchart TD
+  A["Sources: Copernicus EMS,<br/>Sentinel-1/2, EGMS, ANAR"] --> B["Offline ingest<br/>landcheck.ingest"]
+  B --> C["Versioned dataset<br/>pilot-pechea/v5"]
+  C --> D["FastAPI<br/>zones, tiles, summary"]
+  D --> E["React + MapLibre<br/>map, evidence, PDF"]
+```
+
+Each dataset version has checksums and is never changed after it is published. A click in the
+app reads it and never starts satellite processing.
 
 ## Run it
 
 Use Linux or WSL with Python 3.10 or later and Node.js 24.
-[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) has the full steps, including the
+[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) has the full steps, including sign-in and the
 shared-server ports.
 
 ```bash
 python3 -m venv --copies .venv && . .venv/bin/activate
-pip install -e ".[dev,ingest,landuse]"   # the API, plus what the full test suite needs (as CI)
+pip install -e ".[dev]"   # the API and everything the full test suite needs, as CI installs
 
 # API on http://127.0.0.1:3000, OpenAPI docs at /docs
 LANDCHECK_DATASET_DIR=datasets/pilot-pechea/v5 \
   uvicorn landcheck.api.main:app --reload --host 127.0.0.1 --port 3000
 
-# Web app on http://127.0.0.1:5173. It proxies /api and /health to the API.
+# Web app on http://127.0.0.1:5173. It proxies /api, /auth and /health to the API.
 cd web && npm ci && npm run dev -- --host 127.0.0.1
 ```
 
 Without `LANDCHECK_DATASET_DIR`, the API serves a small sample fixture
-(`landcheck/api/fixtures/sample/`). `/health` reports `"sample": true`, and its numbers are
-invented, so never use them as results.
+(`landcheck/api/fixtures/sample/`). `/health` reports `"sample": true`, the app labels it as
+sample data, and its numbers are invented, so never use them as results.
 
 ### Checks
 
@@ -84,9 +158,19 @@ Section 12 of the PRD is the contract. All coordinates are WGS84 `(longitude, la
 | `GET /api/v1/zones?bbox=W,S,E,N[&layer=ID]` | The zones in a box, with per-layer coverage (`full`, `partial` or `none`) |
 | `GET /api/v1/zones/{id}` | One zone with its full evidence |
 | `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt` | One layer's zones as a vector tile, for drawing the map |
+| `GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.png` | A grid layer's full-resolution raster as map tiles |
+| `GET /api/v1/layers/{layer_id}/raster.png` | A grid layer's raster as one image, for the PDF map |
+| `GET /api/v1/summary` | Counts, areas and measurement summaries per layer, for the pages |
+| `POST /api/v1/geocode` | Where an address is, and whether it is inside the pilot zone |
 
-`classification`, `measurement` and `unit` can be null. The app shows null as "Not available",
-never as `0`.
+With `LANDCHECK_AUTH=on`, every `/api/v1` route needs a signed-in account, and these routes
+handle it (PRD Section 12.8):
+- `POST /auth/signup`, `/auth/login` and `/auth/logout`;
+- `GET /auth/config` and `GET /api/v1/me`;
+- with a Google client, `/auth/google/login` and `/auth/google/callback`.
+
+`/health` stays public. `classification`, `measurement` and `unit` can be null, and the app shows
+null as "Not available", never as `0`.
 
 ## Data
 
@@ -120,6 +204,7 @@ and records the checksums.
 | Command | Builds |
 |---|---|
 | `python -m landcheck.ingest.cems` | The CEMS EMSR758 flood layers |
+| `python -m landcheck.ingest.anar` | The ANAR 1% flood-hazard layer for the pilot zone |
 | `python -m landcheck.ingest.egms` | The EGMS point extract for the pilot zone (`datasets/pilot-pechea/ground`) |
 | `python -m landcheck.ingest.egms_cells` | The EGMS ground layer per 200 m cell |
 | `python -m landcheck.ingest.ndvi_cells` | The summer vegetation layers per cell |
@@ -167,7 +252,7 @@ def run(parcel: Parcel) -> list[ModuleResult]: ...
 - **`level`** stays `Unknown` unless a documented method sets it.
 - **No data:** a module with no data for the parcel returns `no_coverage(...)`, never a low level.
 
-`python -m landcheck.pipeline` runs every module on a demo parcel. Without the local inputs under
+`python -m landcheck.pipeline` runs every module on a small example plot in Timișoara. Without the local inputs under
 `data/` (see [docs/GUIDE_DOWNLOAD_PECHEA_DATA.md](docs/GUIDE_DOWNLOAD_PECHEA_DATA.md)), each one
 returns `no_coverage`.
 
@@ -194,3 +279,12 @@ Configuration comes from environment variables or the repo-root `.env`, as liste
 11.5 and [.env.example](.env.example). Credentials stay server-side and never reach the web
 bundle. In the container, `python -m landcheck.api` listens on `0.0.0.0:${PORT:-3000}` and
 serves both the API and the web app.
+
+- **`LANDCHECK_DATASET_DIR`:** the dataset to serve. The container sets it to
+  `datasets/pilot-pechea/v5`.
+- **Sign-in:** `LANDCHECK_AUTH` is `off` by default, which CI uses too. With `on`, the API needs
+  `LANDCHECK_ACCOUNTS_DB`, `LANDCHECK_SESSION_SECRET` and `LANDCHECK_INVITE_SEED` before it
+  starts. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `LANDCHECK_PUBLIC_URL` add Google
+  sign-in. `python -m landcheck.api.accounts invites --count 5` prints invite codes.
+- **Address search:** `LANDCHECK_GEOCODER_KEY`. Without it, the search box still takes Google
+  Maps links and coordinates, and says address search is not available.

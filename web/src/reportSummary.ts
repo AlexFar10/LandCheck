@@ -15,6 +15,8 @@ export interface SummaryRow {
   title: string
   /** Null for a module the analyst switched off: the report says nothing about its data. */
   status: CoverageStatus | null
+  /** The layer's hazard type, which words the status (`statusLabel`). */
+  hazardType?: string
   sentence: string
   source: { method_version: string; sample: boolean } | null
 }
@@ -46,6 +48,7 @@ export function summaryRows(evidence: LayerEvidence[], layers: Layer[]): Summary
               module: moduleTitle(layer.hazard_type),
               title: layer.title,
               status,
+              hazardType: layer.hazard_type,
               sentence: statusMessage(layer.hazard_type, status, layer.observation_date),
               source: layer,
             },
@@ -55,6 +58,7 @@ export function summaryRows(evidence: LayerEvidence[], layers: Layer[]): Summary
             module: moduleTitle(p.hazard_type),
             title: layer.title,
             status: p.coverage_status,
+            hazardType: p.hazard_type,
             sentence: statusMessage(p.hazard_type, p.coverage_status, p.observation_date),
             source: p,
           })),

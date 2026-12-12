@@ -4,14 +4,18 @@ Only used with LANDCHECK_AUTH=on. An account signs in with an email and password
 or both are kept apart: an email belongs to one account and one way of signing in.
 
 - Passwords are stored only as bcrypt hashes. bcrypt adds a random salt to each hash.
-- Creating an account needs an invite code. Codes are derived from LANDCHECK_INVITE_SEED, so
-  anyone holding the seed can print them, and each code works once.
+- Creating a password account needs an invite code. Codes are derived from
+  LANDCHECK_INVITE_SEED, so anyone holding the seed can print them, and each code works once.
+- A Google account needs no invite code: Google has checked its email address (#177).
 
 - Account IDs are random UUIDs (version 4). They say nothing about the order or time accounts
   were made, and an ID is never given out twice.
 - The accounts file is created once, with `init`. The app never creates it: with sign-in on, it
   refuses to start without it, so a volume that is not mounted fails loudly instead of starting
   an empty store where every invite code works again.
+- A schema 1 file, where every account needed an invite, is upgraded to schema 2 the first time
+  it is opened. The file is copied aside first and the upgrade is logged. Any other version is
+  refused.
 
 Admin commands, reading the same settings as the app (.env or the environment):
 
@@ -33,12 +37,16 @@ import sqlite3
 import sys
 import uuid
 from collections.abc import Iterator
+import logging
+import shutil
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 import bcrypt
+
+log = logging.getLogger(__name__)
 
 # bcrypt's work factor. 12 takes roughly a quarter of a second per hash on a server CPU.
 BCRYPT_ROUNDS = 12
@@ -55,10 +63,11 @@ INVITE_PATTERN = re.compile(r"^(\d{4})([A-Z2-7]{%d})$" % INVITE_CHECK_CHARS)
 # A plain shape check. Whether the address exists is not verified for password accounts.
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-# Raised when the table changes. A file with another version is refused, never migrated silently.
-SCHEMA_VERSION = 1
-SCHEMA = """
-CREATE TABLE accounts (
+# Raised when the table changes. Schema 1 is upgraded once, with a backup and a log line (#177).
+# A file of any other version is refused, never migrated silently.
+SCHEMA_VERSION = 2
+ACCOUNTS_TABLE = """
+CREATE TABLE {table} (
     -- A random UUID (version 4), so IDs are never reused and do not reveal how many accounts
     -- exist or when one was made. A removed account's old session cookie matches no one.
     id TEXT PRIMARY KEY NOT NULL CHECK (length(id) = 36),
@@ -66,12 +75,17 @@ CREATE TABLE accounts (
     name TEXT NOT NULL,
     password_hash TEXT,
     google_sub TEXT UNIQUE,
-    invite_number INTEGER NOT NULL UNIQUE,
+    -- Empty only for a Google account, which needs no invite (#177). Every password account
+    -- used one.
+    invite_number INTEGER UNIQUE,
     created_at TEXT NOT NULL,
     last_login_at TEXT,
-    CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL)
+    CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL),
+    CHECK (invite_number IS NOT NULL OR (password_hash IS NULL AND google_sub IS NOT NULL))
 );
 """
+SCHEMA = ACCOUNTS_TABLE.format(table="accounts")
+COLUMNS = "id, email, name, password_hash, google_sub, invite_number, created_at, last_login_at"
 
 
 class AccountError(Exception):
@@ -130,6 +144,37 @@ def create_database(path: Path) -> bool:
     finally:
         db.close()
     return True
+
+
+def upgrade_from_schema_1(path: Path) -> Path | None:
+    """Rebuilds a schema 1 table as schema 2 in one transaction, after copying the file aside.
+    Returns the copy's path, or None if the file was not at schema 1 (another process may have
+    upgraded it first). On an error the file is left as it was."""
+    path = Path(path)
+    db = sqlite3.connect(path, timeout=10, isolation_level=None)
+    try:
+        # IMMEDIATE takes the write lock now: no one else can change the file until COMMIT, so
+        # the copy below is the exact state that gets upgraded.
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("PRAGMA user_version").fetchone()[0] != 1:
+            db.execute("ROLLBACK")
+            return None
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        backup = path.with_name(f"{path.name}.schema1-{stamp}.bak")
+        shutil.copyfile(path, backup)
+        db.execute(ACCOUNTS_TABLE.format(table="accounts_v2"))
+        db.execute(f"INSERT INTO accounts_v2 ({COLUMNS}) SELECT {COLUMNS} FROM accounts")
+        db.execute("DROP TABLE accounts")
+        db.execute("ALTER TABLE accounts_v2 RENAME TO accounts")
+        db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        db.execute("COMMIT")
+        return backup
+    except sqlite3.Error as exc:
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+        raise AccountError("CONFIG", f"{path} could not be upgraded from schema 1 and is unchanged: {exc}") from None
+    finally:
+        db.close()
 
 
 # Passwords
@@ -232,17 +277,31 @@ class Accounts:
                 f"The accounts file does not exist: {self.path}. "
                 "Create it once with: python -m landcheck.api.accounts init",
             )
-        with self._connect() as db:
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            table = db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'accounts'"
-            ).fetchone()
-        if version != SCHEMA_VERSION or table is None:
+        version, table = self._version()
+        if version == 1 and table:
+            backup = upgrade_from_schema_1(self.path)
+            if backup is not None:
+                log.warning(
+                    "Upgraded the accounts file %s from schema 1 to 2, so Google accounts need no "
+                    "invite code (#177). The old file is kept as %s.",
+                    self.path,
+                    backup.name,
+                )
+            version, table = self._version()
+        if version != SCHEMA_VERSION or not table:
             raise AccountError(
                 "CONFIG",
                 f"{self.path} is not a Land Check accounts file of schema version "
                 f"{SCHEMA_VERSION} (it has version {version}). Move it aside and run init.",
             )
+
+    def _version(self) -> tuple[int, bool]:
+        with self._connect() as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            table = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'accounts'"
+            ).fetchone()
+        return version, table is not None
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -296,7 +355,7 @@ class Accounts:
 
     def used_invites(self) -> dict[int, str]:
         with self._connect() as db:
-            rows = db.execute("SELECT invite_number, email FROM accounts").fetchall()
+            rows = db.execute("SELECT invite_number, email FROM accounts WHERE invite_number IS NOT NULL").fetchall()
         return {row["invite_number"]: row["email"] for row in rows}
 
     def create(
@@ -304,11 +363,12 @@ class Accounts:
         *,
         email: str,
         name: str,
-        invite: int,
+        invite: int | None = None,
         password_hash: str | None = None,
         google_sub: str | None = None,
     ) -> Account:
-        """Adds an account. The email and the invite must both be unused."""
+        """Adds an account. The email and the invite must both be unused. Only a Google account
+        may come without an invite (#177); the table refuses a password account without one."""
         stamp = now()
         account_id = new_account_id()
         try:
@@ -322,7 +382,7 @@ class Accounts:
             # Two sign-ups racing for the same email or code. Report which one was taken.
             if self.by_email(email) is not None or (google_sub and self.by_google_sub(google_sub)):
                 raise AccountError("ACCOUNT_EXISTS", "An account with this email already exists.") from exc
-            if self.invite_used(invite):
+            if invite is not None and self.invite_used(invite):
                 raise AccountError("INVALID_INVITE", "This invite code is not valid or was already used.") from exc
             raise
         account = self.get(account_id)

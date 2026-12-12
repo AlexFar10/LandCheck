@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STATUS_LABEL, moduleTitle, pointStatus, statusMessage } from './evidence'
+import { STATUS_HELP, STATUS_LABEL, moduleTitle, pointStatus, statusHelp, statusLabel, statusMessage } from './evidence'
 import type { CoverageStatus, Layer, QueryCoverage, ZonesResponse } from './types'
 
 const layer = (hazard_type: string) => ({ id: 'l1', hazard_type }) as Layer
@@ -70,5 +70,41 @@ describe('STATUS_LABEL', () => {
   it('names the four states without calling any of them safe or low risk', () => {
     expect(Object.values(STATUS_LABEL)).toEqual(['Observed', 'Not observed', 'No data', 'Not assessed'])
     expect(Object.values(STATUS_LABEL).join(' ')).not.toMatch(/safe|low risk|clear/i)
+  })
+})
+
+describe('statusLabel and statusHelp (#161)', () => {
+  it('words a modelled zone as in or outside the zone, never as observed', () => {
+    expect(statusLabel('observed', 'flood_hazard_zone')).toBe('In modelled zone')
+    expect(statusLabel('not_observed', 'flood_hazard_zone')).toBe('Outside modelled zone')
+    expect(statusHelp('observed', 'flood_hazard_zone')).toMatch(/a model, not an observation/)
+    expect(statusHelp('not_observed', 'flood_hazard_zone')).toMatch(/does not mean the area is safe/)
+  })
+
+  it('keeps No data and Not assessed as they are for a modelled zone', () => {
+    expect(statusLabel('no_coverage', 'flood_hazard_zone')).toBe('No data')
+    expect(statusLabel('not_assessed', 'flood_hazard_zone')).toBe('Not assessed')
+  })
+
+  it('leaves every other hazard type, and no hazard type, unchanged', () => {
+    for (const hazard of ['flood_history', 'ground_stability', 'land_use', undefined]) {
+      expect(statusLabel('observed', hazard)).toBe('Observed')
+      expect(statusLabel('not_observed', hazard)).toBe('Not observed')
+      expect(statusHelp('observed', hazard)).toBe(STATUS_HELP.observed)
+    }
+  })
+
+  it('keeps the four labels of a modelled zone distinct and never safe', () => {
+    const labels = (['observed', 'not_observed', 'no_coverage', 'not_assessed'] as const).map((s) =>
+      statusLabel(s, 'flood_hazard_zone'),
+    )
+    expect(new Set(labels).size).toBe(4)
+    expect(labels.join(' ')).not.toMatch(/safe|low risk|clear/i)
+  })
+
+  it('words the sentence for a place outside a modelled zone', () => {
+    expect(statusMessage('flood_hazard_zone', 'not_observed', '2026-05-15')).toBe(
+      'Outside the modelled zone in this source. This does not mean the area is safe.',
+    )
   })
 })

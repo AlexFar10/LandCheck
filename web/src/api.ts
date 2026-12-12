@@ -189,10 +189,6 @@ export interface SignUp {
 
 export const signUp = (fields: SignUp) => postJson<Account>('/auth/signup', fields)
 
-/** Finishes a new Google account with an invite code, after the Google step. */
-export const completeGoogleSignIn = (inviteCode: string) =>
-  postJson<Account>('/auth/google/complete', { invite_code: inviteCode })
-
 /** Ends the session. Throws if the API did not confirm it. */
 export async function signOut(): Promise<void> {
   let response: Response

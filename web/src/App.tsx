@@ -60,7 +60,7 @@ type Auth =
   | { kind: 'signed_in'; account: Account }
   | { kind: 'signed_out'; reason: SignInReason | null }
 
-/** The outcome the Google callback put in the address, e.g. /?signin=needs_invite. */
+/** The outcome the Google callback put in the address, e.g. /?signin=email_taken. */
 function signInOutcome(): SignInReason | null {
   const value = new URLSearchParams(window.location.search).get('signin')
   return isSignInReason(value) ? value : null

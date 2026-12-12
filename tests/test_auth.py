@@ -32,7 +32,6 @@ from landcheck.api.auth import (
     INVITE_FAILURES,
     LOGIN_COOKIE,
     LOGIN_FAILURES_PER_EMAIL,
-    PENDING_COOKIE,
     SESSION_COOKIE,
     Attempts,
     AuthConfigError,
@@ -213,7 +212,6 @@ def test_sign_in_is_off_by_default():
         ("POST", "/auth/login"),
         ("GET", "/auth/google/login"),
         ("GET", "/auth/google/callback"),
-        ("POST", "/auth/google/complete"),
     ],
 )
 def test_with_sign_in_off_the_api_is_public_and_the_auth_routes_do_not_exist(method, path):
@@ -614,48 +612,69 @@ def test_each_google_login_gets_a_new_state(google, db):
     assert first["code_challenge"] != second["code_challenge"]
 
 
-def test_a_new_google_account_needs_an_invite(client, google, db):
+def test_a_new_google_account_is_created_without_an_invite(client, google, db):
+    # Google has checked the address, so a new Google account needs no invite code (#177).
     query = start_google(client, google)
     response = client.get("/auth/google/callback", params={"code": "auth-code", "state": query["state"]})
-    assert outcome(response) == "needs_invite"
+    assert outcome(response) is None
     code, verifier, redirect_uri = google.calls[0]
     assert pkce_challenge(verifier) == query["code_challenge"]
     assert redirect_uri == f"{PUBLIC_URL}/auth/google/callback"
-    assert SESSION_COOKIE not in response.cookies
-    assert_cookie_flags(response, PENDING_COOKIE, "/auth")
-    assert stored_rows(db) == []
-    assert_error(client.get("/api/v1/me"), 401, "UNAUTHENTICATED")
-
-    response = client.post("/auth/google/complete", json={"invite_code": invite(1)})
-    assert response.status_code == 201
-    assert response.json() == {"email": "google.user@example.com", "name": "Google User"}
     assert_cookie_flags(response, SESSION_COOKIE, "/")
-    assert PENDING_COOKIE not in client.cookies
-    assert client.get("/api/v1/me").json()["email"] == "google.user@example.com"
+    assert client.get("/api/v1/me").json() == {"email": "google.user@example.com", "name": "Google User"}
+    assert client.get("/api/v1/layers").status_code == 200
     (row,) = stored_rows(db)
     assert row["google_sub"] == "1234567890"
     assert row["password_hash"] is None
+    assert row["invite_number"] is None
+    # No invite was used up.
+    assert Accounts(db).used_invites() == {}
 
 
-def test_a_known_google_account_signs_in_directly(client, google):
-    google_sign_in(client, google)
-    client.post("/auth/google/complete", json={"invite_code": invite(1)})
+def test_a_known_google_account_signs_in_to_the_same_account(client, google, db):
+    first_id = me_id(client, google_sign_in(client, google))
     client.cookies.clear()
     response = google_sign_in(client, google)
     assert outcome(response) is None
     assert_cookie_flags(response, SESSION_COOKIE, "/")
-    assert client.get("/api/v1/me").status_code == 200
+    assert me_id(client, response) == first_id
+    assert len(stored_rows(db)) == 1
 
 
-def test_a_wrong_invite_keeps_the_google_step_open(client, google):
+def test_two_google_sign_ins_racing_to_create_the_account_share_it(client, google, db, monkeypatch):
+    # The other sign-in creates the account between this callback's lookups and its insert.
+    Accounts(db).create(email="google.user@example.com", name="Google User", google_sub="1234567890")
+    missed = {"by_google_sub": True, "by_email": True}
+    for method in missed:
+        real = getattr(Accounts, method)
+
+        def miss_once(self, value, _real=real, _method=method):
+            if missed[_method]:
+                missed[_method] = False
+                return None
+            return _real(self, value)
+
+        monkeypatch.setattr(Accounts, method, miss_once)
+    response = google_sign_in(client, google)
+    assert outcome(response) is None
+    assert client.get("/api/v1/me").json()["email"] == "google.user@example.com"
+    assert len(stored_rows(db)) == 1
+
+
+def test_password_accounts_still_need_an_invite_when_google_is_on(client, google):
     google_sign_in(client, google)
-    assert_error(client.post("/auth/google/complete", json={"invite_code": "0001-AAAAA-AAAAA"}), 400, "INVALID_INVITE")
-    assert client.post("/auth/google/complete", json={"invite_code": invite(1)}).status_code == 201
+    client.cookies.clear()
+    assert_error(signup(client, email="new@example.com", invite_code=""), 400, "INVALID_INVITE")
+    assert_error(signup(client, email="new@example.com", invite_code="0001-AAAAA-AAAAA"), 400, "INVALID_INVITE")
+    assert signup(client, 1, email="new@example.com").status_code == 201
 
 
-def test_the_google_step_needs_a_google_sign_in_first(client):
+def test_the_google_invite_step_is_gone(client):
     response = client.post("/auth/google/complete", json={"invite_code": invite(1)})
-    assert_error(response, 400, "GOOGLE_SIGN_IN_EXPIRED")
+    assert (response.status_code, response.json()["error"]["code"]) in {
+        (404, "NOT_FOUND"),
+        (405, "METHOD_NOT_ALLOWED"),
+    }
 
 
 def test_a_google_account_cannot_take_an_email_that_has_a_password(client, google, db):
@@ -664,13 +683,12 @@ def test_a_google_account_cannot_take_an_email_that_has_a_password(client, googl
     response = google_sign_in(client, google)
     assert outcome(response) == "email_taken"
     assert SESSION_COOKIE not in response.cookies
-    assert PENDING_COOKIE not in response.cookies
-    assert stored_rows(db)[0]["google_sub"] is None
+    (row,) = stored_rows(db)
+    assert row["google_sub"] is None
 
 
 def test_a_google_only_account_has_no_password(client, google):
     google_sign_in(client, google)
-    client.post("/auth/google/complete", json={"invite_code": invite(1)})
     client.cookies.clear()
     assert_error(login(client, "google.user@example.com", PASSWORD), 401, "INVALID_CREDENTIALS")
     assert_error(signup(client, 2, email="google.user@example.com"), 409, "ACCOUNT_EXISTS")
@@ -690,12 +708,12 @@ def test_a_google_only_account_has_no_password(client, google):
     ],
     ids=["audience", "issuer", "expired", "nonce", "unverified", "no-email-verified", "no-email", "bad-email"],
 )
-def test_an_id_token_that_fails_a_check_is_refused(client, google, claims):
+def test_an_id_token_that_fails_a_check_is_refused(client, google, db, claims):
     google.claims = claims
     response = google_sign_in(client, google)
     assert outcome(response) == "failed"
     assert SESSION_COOKIE not in response.cookies
-    assert PENDING_COOKIE not in response.cookies
+    assert stored_rows(db) == []
 
 
 def test_an_id_token_signed_by_another_key_is_refused(client, google):
@@ -732,7 +750,7 @@ def test_cancelling_on_google_is_reported_as_cancelled(client, google):
 def test_the_login_state_works_once(client, google):
     query = start_google(client, google)
     first = client.get("/auth/google/callback", params={"code": "auth-code", "state": query["state"]})
-    assert outcome(first) == "needs_invite"
+    assert outcome(first) is None
     # The callback deletes the login cookie, so replaying the same state fails.
     assert LOGIN_COOKIE not in client.cookies
     second = client.get("/auth/google/callback", params={"code": "auth-code", "state": query["state"]})
@@ -786,6 +804,44 @@ def test_sign_in_refuses_to_start_with_an_accounts_file_of_another_schema(tmp_pa
     old.close()
     with pytest.raises(AuthConfigError, match="schema version"):
         create_app(settings(path), google=FakeGoogle())
+
+
+def test_sign_in_upgrades_a_schema_1_accounts_file_and_keeps_its_accounts(google, tmp_path):
+    # The live file before #177: every account had an invite number.
+    path = tmp_path / "accounts.sqlite3"
+    old = sqlite3.connect(path)
+    with old:
+        old.executescript(
+            """
+            CREATE TABLE accounts (
+                id TEXT PRIMARY KEY NOT NULL CHECK (length(id) = 36),
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                name TEXT NOT NULL,
+                password_hash TEXT,
+                google_sub TEXT UNIQUE,
+                invite_number INTEGER NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                last_login_at TEXT,
+                CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL)
+            );
+            """
+        )
+        old.execute(
+            "INSERT INTO accounts VALUES (?, ?, ?, ?, NULL, 3, '2026-12-01T10:00:00+00:00', NULL)",
+            (str(uuid.uuid4()), EMAIL, "Test Analyst", store.hash_password(PASSWORD)),
+        )
+        old.execute("PRAGMA user_version = 1")
+    old.close()
+
+    client = make_client(google, path)
+    assert login(client).status_code == 200
+    client.cookies.clear()
+    assert outcome(google_sign_in(client, google)) is None
+    assert client.get("/api/v1/me").json()["email"] == "google.user@example.com"
+    assert Accounts(path).used_invites() == {3: EMAIL}
+    assert len(list(tmp_path.glob("accounts.sqlite3.schema1-*.bak"))) == 1
+    # Invite 3 stays used for password sign-up.
+    assert_error(signup(client, 3, email="new@example.com"), 400, "INVALID_INVITE")
 
 
 def test_localhost_may_use_http(google, db):

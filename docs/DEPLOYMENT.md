@@ -140,6 +140,8 @@ With `LANDCHECK_AUTH=on`, also set the variables below. The app refuses to start
 
 Account IDs are random UUIDs (version 4), so they never repeat and say nothing about how many accounts exist.
 
+**Schema upgrade (#177).** An accounts file made before #177 is at schema 1, where every account needed an invite. The first time the new app opens it, it copies the file to `accounts.sqlite3.schema1-<time>.bak` in the same folder, upgrades it to schema 2 in one transaction, and logs one line. Nothing is needed by hand. Delete the copy once sign-in works.
+
 **Invite codes.** Run the commands in the container's terminal in Coolify. They read the same variables as the app:
 
 ```bash
@@ -149,7 +151,7 @@ python -m landcheck.api.accounts list                         # accounts and how
 python -m landcheck.api.accounts remove someone@example.com   # also ends that account's sessions
 ```
 
-Send each person their own code. Each code works once, for a password account or a new Google account.
+Send each person their own code. Each code works once, for a password account. A Google account needs no code (#177).
 
 **Known limits** (PRD 12.8):
 

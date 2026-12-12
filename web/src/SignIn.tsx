@@ -8,7 +8,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { LogoMark } from '@/components/LogoMark'
 import {
   ApiError,
-  completeGoogleSignIn,
   getAuthConfig,
   GOOGLE_SIGN_IN_URL,
   signIn,
@@ -19,7 +18,7 @@ import { DISCLAIMER } from './copy'
 import { SIGN_IN_MESSAGES, type SignInReason } from './signInReason'
 import { rememberViewForSignIn } from './viewLink'
 
-type Mode = 'sign_in' | 'create' | 'google_invite'
+type Mode = 'sign_in' | 'create'
 
 interface SignInProps {
   reason: SignInReason | null
@@ -28,7 +27,7 @@ interface SignInProps {
 
 /** Screen 4 (PRD 10.2), only with sign-in on. Nothing from the dataset is loaded before it. */
 export function SignIn({ reason, onSignedIn }: SignInProps) {
-  const [mode, setMode] = useState<Mode>(reason === 'needs_invite' ? 'google_invite' : 'sign_in')
+  const [mode, setMode] = useState<Mode>('sign_in')
   const [notice, setNotice] = useState<SignInReason | null>(reason)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -85,7 +84,7 @@ export function SignIn({ reason, onSignedIn }: SignInProps) {
         {notice && (
           <Alert
             variant={notice === 'failed' || notice === 'email_taken' ? 'destructive' : 'default'}
-            role={notice === 'needs_invite' ? 'status' : 'alert'}
+            role="alert"
             className="text-[13px]"
           >
             {SIGN_IN_MESSAGES[notice]}
@@ -97,83 +96,67 @@ export function SignIn({ reason, onSignedIn }: SignInProps) {
           </Alert>
         )}
 
-        {mode === 'google_invite' ? (
-          <form
-            aria-label="Finish with Google"
-            className="flex flex-col gap-4"
-            onSubmit={submit((form) => completeGoogleSignIn(text(form, 'invite_code')))}
-          >
-            <InviteField id="google-invite" />
-            <Button type="submit" className="h-9 w-full" disabled={busy}>
-              Finish with Google
-            </Button>
-            <Button type="button" variant="link" className="self-center" onClick={() => switchTo('sign_in')}>
-              Back to sign-in
-            </Button>
-          </form>
-        ) : (
-          <Tabs value={mode} onValueChange={(value) => switchTo(value as Mode)}>
-            <TabsList aria-label="Sign in or create an account">
-              <TabsTrigger value="sign_in">Sign in</TabsTrigger>
-              <TabsTrigger value="create">Create account</TabsTrigger>
-            </TabsList>
+        <Tabs value={mode} onValueChange={(value) => switchTo(value as Mode)}>
+          <TabsList aria-label="Sign in or create an account">
+            <TabsTrigger value="sign_in">Sign in</TabsTrigger>
+            <TabsTrigger value="create">Create account</TabsTrigger>
+          </TabsList>
 
-            <TabsContent value="sign_in">
-              <form
-                aria-label="Sign in"
-                className="flex flex-col gap-4"
-                onSubmit={submit((form) => signIn(text(form, 'email'), text(form, 'password')))}
-              >
-                <Field id="sign-in-email" name="email" label="Email" type="email" autoComplete="email" required />
-                <Field
-                  id="sign-in-password"
-                  name="password"
-                  label="Password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                />
-                <Button type="submit" className="h-9 w-full" disabled={busy}>
-                  Sign in
-                </Button>
-              </form>
-            </TabsContent>
+          <TabsContent value="sign_in">
+            <form
+              aria-label="Sign in"
+              className="flex flex-col gap-4"
+              onSubmit={submit((form) => signIn(text(form, 'email'), text(form, 'password')))}
+            >
+              <Field id="sign-in-email" name="email" label="Email" type="email" autoComplete="email" required />
+              <Field
+                id="sign-in-password"
+                name="password"
+                label="Password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+              <Button type="submit" className="h-9 w-full" disabled={busy}>
+                Sign in
+              </Button>
+            </form>
+          </TabsContent>
 
-            <TabsContent value="create">
-              <form
-                aria-label="Create account"
-                className="flex flex-col gap-4"
-                onSubmit={submit((form) =>
-                  signUp({
-                    name: text(form, 'name'),
-                    email: text(form, 'email'),
-                    password: text(form, 'password'),
-                    invite_code: text(form, 'invite_code'),
-                  }),
-                )}
-              >
-                <Field id="create-name" name="name" label="Name" autoComplete="name" maxLength={100} required />
-                <Field id="create-email" name="email" label="Email" type="email" autoComplete="email" required />
-                <Field
-                  id="create-password"
-                  name="password"
-                  label="Password"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={10}
-                  hint="At least 10 characters. Stored only as a salted hash."
-                  required
-                />
-                <InviteField id="create-invite" />
-                <Button type="submit" className="h-9 w-full" disabled={busy}>
-                  Create account
-                </Button>
-              </form>
-            </TabsContent>
-          </Tabs>
-        )}
+          <TabsContent value="create">
+            <form
+              aria-label="Create account"
+              className="flex flex-col gap-4"
+              onSubmit={submit((form) =>
+                signUp({
+                  name: text(form, 'name'),
+                  email: text(form, 'email'),
+                  password: text(form, 'password'),
+                  invite_code: text(form, 'invite_code'),
+                }),
+              )}
+            >
+              <Field id="create-name" name="name" label="Name" autoComplete="name" maxLength={100} required />
+              <Field id="create-email" name="email" label="Email" type="email" autoComplete="email" required />
+              <Field
+                id="create-password"
+                name="password"
+                label="Password"
+                type="password"
+                autoComplete="new-password"
+                minLength={10}
+                hint="At least 10 characters. Stored only as a salted hash."
+                required
+              />
+              <InviteField id="create-invite" google={google} />
+              <Button type="submit" className="h-9 w-full" disabled={busy}>
+                Create account
+              </Button>
+            </form>
+          </TabsContent>
+        </Tabs>
 
-        {google && mode !== 'google_invite' && (
+        {google && (
           <>
             <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
               <span className="h-px flex-1 bg-border" />
@@ -215,7 +198,9 @@ function Field({
   )
 }
 
-function InviteField({ id }: { id: string }) {
+/** Only an account with a password needs an invite code. Google has checked the address of a
+ * Google account, so it needs none (#177). */
+function InviteField({ id, google }: { id: string; google: boolean }) {
   return (
     <Field
       id={id}
@@ -224,7 +209,11 @@ function InviteField({ id }: { id: string }) {
       autoComplete="off"
       spellCheck={false}
       placeholder="0000-XXXXX-XXXXX"
-      hint="From your team. Each code works once."
+      hint={
+        google
+          ? 'From your team. Each code works once. Not needed with Continue with Google.'
+          : 'From your team. Each code works once.'
+      }
       required
     />
   )

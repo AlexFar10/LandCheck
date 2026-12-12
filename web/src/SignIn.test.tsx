@@ -37,7 +37,6 @@ function api({
   google = false,
   login = () => json(ACCOUNT),
   signup = () => json(ACCOUNT, 201),
-  complete = () => json(ACCOUNT, 201),
   logout = () => new Response(null, { status: 204 }),
 }: {
   me: () => Response
@@ -45,13 +44,11 @@ function api({
   google?: boolean
   login?: Handler
   signup?: Handler
-  complete?: Handler
   logout?: () => Response
 }) {
   const posts: Record<string, Handler> = {
     '/auth/login': login,
     '/auth/signup': signup,
-    '/auth/google/complete': complete,
   }
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -180,28 +177,36 @@ describe('Sign-in (PRD 12.8, Screen 4)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This invite code is not valid or was already used.')
   })
 
-  it('asks a new Google account for an invite code and finishes sign-in', async () => {
-    window.history.replaceState(null, '', '/?signin=needs_invite')
-    const { bodyOf } = api({ me: signedOut, google: true })
+  it('says a Google account needs no invite code, only when Google is offered (#177)', async () => {
+    api({ me: signedOut, google: true })
+    const { unmount } = render(<App />)
+    await screen.findByRole('link', { name: 'Continue with Google' })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Create account' }), { button: 0 })
+    const withGoogle = await screen.findByRole('form', { name: 'Create account' })
+    expect(within(withGoogle).getByLabelText('Invite code')).toBeRequired()
+    expect(within(withGoogle).getByText(/Not needed with Continue with Google/)).toBeInTheDocument()
+    unmount()
+
+    api({ me: signedOut, google: false })
     render(<App />)
-
-    const form = await screen.findByRole('form', { name: 'Finish with Google' })
-    expect(screen.getByRole('status')).toHaveTextContent(SIGN_IN_MESSAGES.needs_invite)
-    expect(window.location.search).toBe('')
-    fill('Invite code', '0002-ABCDE-FGHIJ', form)
-    fireEvent.click(within(form).getByRole('button', { name: 'Finish with Google' }))
-
-    await screen.findByTestId('map')
-    expect(bodyOf('/auth/google/complete')).toEqual({ invite_code: '0002-ABCDE-FGHIJ' })
+    await screen.findByRole('form', { name: 'Sign in' })
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Create account' }), { button: 0 })
+    const passwordOnly = await screen.findByRole('form', { name: 'Create account' })
+    expect(within(passwordOnly).getByText('From your team. Each code works once.')).toBeInTheDocument()
+    expect(within(passwordOnly).queryByText(/Continue with Google/)).not.toBeInTheDocument()
   })
 
-  it('can leave the Google invite step', async () => {
+  it('has no invite step after Google, and ignores the old ?signin=needs_invite (#177)', async () => {
     window.history.replaceState(null, '', '/?signin=needs_invite')
-    api({ me: signedOut, google: true })
+    const { calls } = api({ me: signedOut, google: true })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Back to sign-in' }))
-    expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Continue with Google' })).toBeInTheDocument()
+    // The Google link appears once /auth/config answers, after the form.
+    const google = await screen.findByRole('link', { name: 'Continue with Google' })
+    expect(google).toHaveAttribute('href', '/auth/google/login')
+    expect(screen.getByRole('form', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Finish with Google' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(calls('/auth/google/complete')).toHaveLength(0)
   })
 
   it.each([

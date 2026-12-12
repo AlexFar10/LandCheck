@@ -45,8 +45,9 @@ says "no data", which never means "safe".
 - **Learn it.** A short guide opens on the first visit, and again from Settings.
 - **Use it on a phone.** Below 900 px the evidence and the layers sit in a sheet over the map,
   at three sizes.
-- **Sign in** (optional). With sign-in on, every `/api/v1` route needs an account. New accounts
-  need an invite code, and Google sign-in is available when the server has a Google client.
+- **Sign in** (optional). With sign-in on, every `/api/v1` route needs an account. A password
+  account needs an invite code. Google sign-in, available when the server has a Google client,
+  needs none.
 
 <table>
   <tr>
@@ -139,8 +140,7 @@ With `LANDCHECK_AUTH=on`, every `/api/v1` route needs a signed-in account, and t
 handle it (PRD Section 12.8):
 - `POST /auth/signup`, `/auth/login` and `/auth/logout`;
 - `GET /auth/config` and `GET /api/v1/me`;
-- with a Google client, `/auth/google/login`, `/auth/google/callback` and
-  `POST /auth/google/complete`.
+- with a Google client, `/auth/google/login` and `/auth/google/callback`.
 
 `/health` stays public. `classification`, `measurement` and `unit` can be null, and the app shows
 null as "Not available", never as `0`.

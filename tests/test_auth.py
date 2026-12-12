@@ -275,7 +275,10 @@ def test_privacy_and_terms_pages_stay_public(google, db, tmp_path, monkeypatch):
     # Google's consent screen links these pages, so they must open without an account (#175).
     web = tmp_path / "web"
     web.mkdir()
-    (web / "index.html").write_text('<div id="root"></div>', encoding="utf-8")
+    (web / "index.html").write_text(
+        '<html><head><title>Land Check</title></head><body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
     (web / "privacy.html").write_text("<h1>Privacy policy</h1>", encoding="utf-8")
     (web / "terms.html").write_text("<h1>Terms of use</h1>", encoding="utf-8")
     monkeypatch.setattr("landcheck.api.main.WEB_DIST", web)
@@ -287,6 +290,28 @@ def test_privacy_and_terms_pages_stay_public(google, db, tmp_path, monkeypatch):
         assert response.headers["content-type"].startswith("text/html")
         assert heading in response.text
     # The data still needs a session.
+    assert_error(client.get("/api/v1/layers"), 401, "UNAUTHENTICATED")
+
+
+def test_search_engines_see_the_page_robots_and_sitemap_with_sign_in_on(google, db, tmp_path, monkeypatch):
+    # Crawlers have no account, so what they read must not need one (#180).
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text(
+        '<html><head><title>Land Check</title></head><body><div id="root"></div></body></html>',
+        encoding="utf-8",
+    )
+    (web / "og-image.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr("landcheck.api.main.WEB_DIST", web)
+    client = make_client(google, db)
+    address = "https://landcheck.example.com"
+
+    page = client.get("/")
+    assert page.status_code == 200
+    assert f'<link rel="canonical" href="{address}/" />' in page.text
+    assert client.get("/robots.txt").text.endswith(f"Sitemap: {address}/sitemap.xml\n")
+    assert f"<loc>{address}/</loc>" in client.get("/sitemap.xml").text
+    assert client.get("/og-image.png").status_code == 200
     assert_error(client.get("/api/v1/layers"), 401, "UNAUTHENTICATED")
 
 

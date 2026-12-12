@@ -286,5 +286,7 @@ serves both the API and the web app.
   `LANDCHECK_ACCOUNTS_DB`, `LANDCHECK_SESSION_SECRET` and `LANDCHECK_INVITE_SEED` before it
   starts. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `LANDCHECK_PUBLIC_URL` add Google
   sign-in. `python -m landcheck.api.accounts invites --count 5` prints invite codes.
+- **Search engines:** with `LANDCHECK_PUBLIC_URL`, the app also serves `/robots.txt`,
+  `/sitemap.xml` and a canonical link to that address (PRD Section 12.15).
 - **Address search:** `LANDCHECK_GEOCODER_KEY`. Without it, the search box still takes Google
   Maps links and coordinates, and says address search is not available.

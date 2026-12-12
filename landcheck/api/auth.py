@@ -12,9 +12,9 @@ Only used with LANDCHECK_AUTH=on. People sign in with an account stored in the a
   2. Google sends the browser back to GET /auth/google/callback. The server exchanges the code
      for an ID token and checks its signature, audience, issuer, expiry, nonce and
      email_verified. Google's tokens are not kept.
-  3. A known Google account is signed in. A new one also needs an invite code: the callback
-     keeps the verified identity in a short-lived signed cookie, and the app asks for the code
-     and sends it to POST /auth/google/complete.
+  3. A known Google account is signed in. A new one is created and signed in at once, with no
+     invite code: Google has checked its email address (#177). Password accounts still need an
+     invite.
 
 A signed-in account gets a signed session cookie holding only its account id and expiry. Every
 /api/v1 route then needs that cookie, and the account is looked up on every request, so
@@ -56,7 +56,6 @@ GOOGLE_ISSUERS = ("https://accounts.google.com", "accounts.google.com")
 
 SESSION_COOKIE = "landcheck_session"
 LOGIN_COOKIE = "landcheck_login"
-PENDING_COOKIE = "landcheck_google_pending"
 SESSION_SECONDS = 12 * 60 * 60
 LOGIN_SECONDS = 10 * 60
 MIN_SECRET_LENGTH = 32
@@ -69,10 +68,9 @@ LOGIN_FAILURES_PER_EMAIL = 5
 # Across all clients: the app sits behind a proxy, so the client address is not reliable.
 INVITE_FAILURES = 20
 
-# The app reads ?signin=... after the Google callback and shows the matching message or step.
+# The app reads ?signin=... after the Google callback and shows the matching message.
 OUTCOME_CANCELLED = "cancelled"
 OUTCOME_FAILED = "failed"
-OUTCOME_NEEDS_INVITE = "needs_invite"
 OUTCOME_EMAIL_TAKEN = "email_taken"
 
 INVALID_INVITE_MESSAGE = "This invite code is not valid or was already used."
@@ -270,10 +268,6 @@ class LoginBody(_Body):
     password: str = Field(max_length=1000)
 
 
-class InviteBody(_Body):
-    invite_code: str = Field(max_length=64)
-
-
 async def read_json(request: Request, model: type[Body]) -> Body:
     # JSON only: a cross-site HTML form cannot send it, which with SameSite cookies keeps
     # these routes safe from cross-site requests.
@@ -315,7 +309,6 @@ def install_auth(
     secret = settings.session_secret.get_secret_value()
     sessions = URLSafeTimedSerializer(secret, salt="landcheck-session")
     logins = URLSafeTimedSerializer(secret, salt="landcheck-login")
-    pendings = URLSafeTimedSerializer(secret, salt="landcheck-google-pending")
     login_failures = Attempts(LOGIN_FAILURES_PER_EMAIL)
     invite_failures = Attempts(INVITE_FAILURES)
 
@@ -425,7 +418,7 @@ def install_auth(
         return account_json(current_user(request))
 
     if settings.google_enabled:
-        install_google(app, settings, google, accounts, take_invite, create, start_session, logins, pendings)
+        install_google(app, settings, google, accounts, start_session, logins)
 
     return current_user
 
@@ -435,11 +428,8 @@ def install_google(
     settings: Settings,
     google: GoogleClient | None,
     accounts: Accounts,
-    take_invite: Callable[[str], int],
-    create: Callable[..., Account],
     start_session: Callable[[Response, Account], None],
     logins: URLSafeTimedSerializer,
-    pendings: URLSafeTimedSerializer,
 ) -> None:
     client_id = settings.google_client_id
     public_url = settings.public_url.rstrip("/")
@@ -533,26 +523,17 @@ def install_google(
             name = store.normalize_name(raw_name if isinstance(raw_name, str) else "")
         except AccountError:
             name = email.split("@")[0]
-        # A new account. The verified identity waits here while the app asks for an invite.
-        response = back_to_app(OUTCOME_NEEDS_INVITE)
-        pending = pendings.dumps({"sub": claims["sub"], "email": email, "name": name})
-        response.set_cookie(PENDING_COOKIE, pending, max_age=LOGIN_SECONDS, path="/auth", **COOKIE_FLAGS)
-        return response
-
-    def complete_sync(pending: dict, body: InviteBody) -> Account:
-        number = take_invite(body.invite_code)
-        if accounts.by_email(pending["email"]) is not None:
-            raise ApiError(409, "ACCOUNT_EXISTS", "An account with this email already exists. Sign in instead.")
-        return create(email=pending["email"], name=pending["name"], invite=number, google_sub=pending["sub"])
-
-    @app.post("/auth/google/complete", include_in_schema=False, status_code=201)
-    async def google_complete(request: Request) -> JSONResponse:
-        body = await read_json(request, InviteBody)
-        pending = read_cookie(request, PENDING_COOKIE, pendings, ("sub", "email", "name"))
-        if pending is None:
-            raise ApiError(400, "GOOGLE_SIGN_IN_EXPIRED", "Sign in with Google again, then enter the invite code.")
-        account = await run_in_threadpool(complete_sync, pending, body)
-        response = JSONResponse(account_json(account), status_code=201)
-        response.delete_cookie(PENDING_COOKIE, path="/auth", **COOKIE_FLAGS)
+        # A new account. Google has checked the address, so it needs no invite code (#177).
+        try:
+            account = accounts.create(email=email, name=name, google_sub=claims["sub"])
+        except AccountError:
+            # A second sign-in with the same Google account, or a password account for this
+            # email, was created in the meantime.
+            account = accounts.by_google_sub(claims["sub"])
+            if account is None:
+                return back_to_app(OUTCOME_EMAIL_TAKEN)
+        else:
+            log.info("Created an account with Google.")
+        response = back_to_app()
         start_session(response, account)
         return response

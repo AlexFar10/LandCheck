@@ -41,7 +41,10 @@
       </p>
 
       <h2>Your account</h2>
-      <p>Accounts are by invitation. When you create one, we store:</p>
+      <p>
+        An account with a password needs an invite code. A Google account needs none. When you
+        create an account, we store:
+      </p>
       <ul>
         <li>your email address and name;</li>
         <li>if you use a password, only a bcrypt hash of it, never the password itself;</li>
@@ -50,7 +53,7 @@
           email address and basic profile (the <code>openid</code>, <code>email</code> and
           <code>profile</code> scopes), and we never see your Google password;
         </li>
-        <li>the number of the invite code you used;</li>
+        <li>if you created an account with a password, the number of the invite code you used;</li>
         <li>when the account was created and when you last signed in.</li>
       </ul>
 
@@ -61,9 +64,8 @@
           up to 12 hours.
         </li>
         <li>
-          <strong>Google sign-in cookies</strong> (<code>landcheck_login</code> and
-          <code>landcheck_google_pending</code>): last at most 10 minutes and protect the step where
-          Google sends you back to Land Check.
+          <strong>Google sign-in cookie</strong> (<code>landcheck_login</code>): lasts at most 10
+          minutes and protects the step where Google sends you back to Land Check.
         </li>
         <li>
           <strong>On your device only:</strong> the app keeps the places you looked at recently and

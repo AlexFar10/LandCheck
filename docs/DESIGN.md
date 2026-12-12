@@ -127,7 +127,7 @@ A design change keeps every one of these (PRD 8 and 10.3):
 - The sample data banner and the dashed purple frame on the map.
 - Layer loading and layer failure.
 - No layers, and the API being unreachable.
-- Sign-in, create account and the Google invite step, with sign-in on.
+- Sign-in and create account, with sign-in on.
 - The narrow layout below 900 px.
 - On the pages: loading, the summary's error with "Try again", Not assessed for a module without a layer, and the sample banner.
 - The disclaimer on screen at every size, and the map's credits never covered by a card. Below 900 px "© OpenStreetMap" is always on screen and the rest of the credits open from the "i" button (D-21).

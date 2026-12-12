@@ -138,7 +138,7 @@ GET /api/v1/tiles/{layer_id}/{z}/{x}/{y}.mvt
 GET /api/v1/summary
 ```
 
-With `LANDCHECK_AUTH=on`, every `/api/v1` route needs a signed-in account. Accounts live in an SQLite file, with passwords stored only as bcrypt hashes, and creating one needs an invite code derived from `LANDCHECK_INVITE_SEED`. The routes are `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/config`, `GET /api/v1/me`, and with a Google client `/auth/google/login`, `/auth/google/callback` and `POST /auth/google/complete` (PRD Section 12.8, `landcheck/api/auth.py`, `landcheck/api/accounts.py`). `/health` stays public. Sign-in is `off` by default, and CI and the offline demo run with it off.
+With `LANDCHECK_AUTH=on`, every `/api/v1` route needs a signed-in account. Accounts live in an SQLite file, with passwords stored only as bcrypt hashes, and creating a password account needs an invite code derived from `LANDCHECK_INVITE_SEED`. A Google account needs no invite code (#177). The routes are `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/config`, `GET /api/v1/me`, and with a Google client `/auth/google/login` and `/auth/google/callback` (PRD Section 12.8, `landcheck/api/auth.py`, `landcheck/api/accounts.py`). `/health` stays public. Sign-in is `off` by default, and CI and the offline demo run with it off.
 
 The map draws zones from the vector tiles (PRD 12.9), which carry only `zone_id`, `coverage_status`, `classification` and `measurement`. The full evidence always comes from `/api/v1/zones/{id}`.
 

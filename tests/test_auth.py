@@ -273,6 +273,25 @@ def test_health_and_the_sign_in_options_stay_public(client):
     assert client.get("/auth/config").json() == {"google": True}
 
 
+def test_privacy_and_terms_pages_stay_public(google, db, tmp_path, monkeypatch):
+    # Google's consent screen links these pages, so they must open without an account (#175).
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text('<div id="root"></div>', encoding="utf-8")
+    (web / "privacy.html").write_text("<h1>Privacy policy</h1>", encoding="utf-8")
+    (web / "terms.html").write_text("<h1>Terms of use</h1>", encoding="utf-8")
+    monkeypatch.setattr("landcheck.api.main.WEB_DIST", web)
+    client = make_client(google, db)
+
+    for path, heading in [("/privacy.html", "Privacy policy"), ("/terms.html", "Terms of use")]:
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert response.headers["content-type"].startswith("text/html")
+        assert heading in response.text
+    # The data still needs a session.
+    assert_error(client.get("/api/v1/layers"), 401, "UNAUTHENTICATED")
+
+
 # Creating an account with a password
 
 

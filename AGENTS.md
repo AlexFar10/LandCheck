@@ -152,7 +152,7 @@ If the contract must change, update the PRD, backend and frontend in the same PR
 
 - Work from a GitHub issue, on one branch per issue, created from the latest `dev`: `feature/24-risk-map`, `fix/31-empty-state`.
 - Open PRs into `dev`. Promote tested work from `dev` to `main` through a reviewed PR.
-- **Never push directly to `main`. Every change on `main` auto-deploys.**
+- **Never push directly to `main`. Every change on `main` is deployed, and once Coolify Auto Deploy is on, a push to `main` deploys by itself.**
 - Do not merge to `main` until Coolify uses the Dockerfile build pack (`docs/DEPLOYMENT.md` Step 5).
 - PRs must pass the `CI passed` check. CI tests must not need network access or real credentials.
 - One person writes and another reviews. No self-approval.

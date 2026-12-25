@@ -337,19 +337,27 @@ describe('the hatch of a modelled hazard zone (#143)', () => {
     expect(data.filter((_, i) => i % 4 === 3).some((alpha) => alpha === 0)).toBe(true) // gaps between lines
   })
 
-  it('adds the image when the map asks for it, once', () => {
+  // MapLibre waits for the resolver before it draws the tile that asked. It fires the
+  // `styleimagemissing` event only after it has answered that tile, so an image added there leaves
+  // the first tiles without their hatch.
+  it('gives the map the image before the tile that asked is drawn, once', () => {
     const images = new Set<string>()
-    let handler: (e: { id: string }) => void = () => {}
+    const added: string[] = []
+    let resolve: (id: string) => void | Promise<void> = () => {}
     const map = {
-      on: (_: string, h: typeof handler) => void (handler = h),
+      setMissingStyleImageResolver: (r: typeof resolve) => void (resolve = r),
       hasImage: (id: string) => images.has(id),
-      addImage: (id: string) => void images.add(id),
+      addImage: (id: string) => {
+        images.add(id)
+        added.push(id)
+      },
     }
     registerHatch(map as never)
-    handler({ id: 'something-else' })
-    expect(images.size).toBe(0)
-    handler({ id: HATCH_IMAGE })
-    handler({ id: HATCH_IMAGE })
-    expect([...images]).toEqual([HATCH_IMAGE])
+    void resolve('something-else')
+    expect(added).toEqual([])
+    // Two tiles can ask at the same time.
+    void resolve(HATCH_IMAGE)
+    void resolve(HATCH_IMAGE)
+    expect(added).toEqual([HATCH_IMAGE])
   })
 })

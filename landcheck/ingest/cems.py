@@ -12,7 +12,6 @@ in the shared layer format (docs/LAYER_FORMAT.md) that landcheck.api.dataset loa
 import argparse
 import hashlib
 import json
-import subprocess
 import sys
 import tempfile
 import zipfile
@@ -29,6 +28,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 from landcheck.dataset_files import LayerFiles, write_dataset
+from landcheck.ingest.gitinfo import git_commit as shared_git_commit
 
 METHOD_VERSION = "cems-ingest-0.1"
 DATASET_ID = "pilot-pechea"
@@ -226,7 +226,7 @@ def layer_meta(spec: LayerSpec) -> dict[str, Any]:
         "attribution": attribution(spec.layer_id),
         "meaning": (
             "Area mapped as flooded from satellite radar after the 13-14 September 2024 flood "
-            "near Pechea, Galati. It shows where water was seen on the observation date."
+            "near Pechea, Galați. It shows where water was seen on the observation date."
         ),
         "limitations": [
             "Shows one moment only. Water may have been present earlier or later.",
@@ -239,13 +239,7 @@ def layer_meta(spec: LayerSpec) -> dict[str, Any]:
 
 
 def git_commit() -> str:
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-        )
-        return out.stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
+    return shared_git_commit(IngestError)
 
 
 def run(raw_dir: Path, out_dir: Path, created_at: datetime | None = None,
@@ -339,9 +333,10 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--raw", type=Path, required=True, help="folder with the three CEMS ZIPs")
     p.add_argument("--out", type=Path, required=True, help="new dataset folder, e.g. datasets/pilot-pechea/v1")
+    p.add_argument("--code-commit", help="override the git commit recorded in the manifest")
     args = p.parse_args(argv)
     try:
-        report = run(args.raw, args.out)
+        report = run(args.raw, args.out, code_commit=args.code_commit)
     except IngestError as e:
         print(f"INGEST FAILED: {e}", file=sys.stderr)
         return 1

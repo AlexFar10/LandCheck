@@ -216,8 +216,8 @@ The Pechea bounding box applies to flood and land use. The December 11 flood dat
 
 | Property | Galați city ground-motion area |
 |---|---|
-| Bounding box (W, S, E, N) | `27.9436, 45.3913, 28.2114, 45.6086` |
-| Bounding box source | Eurostat GISCO LAU 2024, Galați municipality `RO_75098`, WGS84 extent rounded outward. Use it for the search and map view. EGMS points define measurement coverage. [GISCO LAU 2024](https://gisco-services.ec.europa.eu/distribution/v2/lau/lau-2024-files.html) |
+| Bounding box (W, S, E, N) | `27.9433, 45.3905, 28.2108, 45.6104` |
+| Bounding box source | ANCPI INSPIRE administrative units (CC BY 4.0), Galați municipality, SIRUTA 75098, in `config/aoi/galati-uats.geojson`, WGS84 extent rounded outward to 4 decimals. Use it for the search and map view. EGMS points define measurement coverage. Changed on December 24: the box was `27.9436, 45.3913, 28.2114, 45.6086` from Eurostat GISCO LAU 2024, whose terms exclude commercial use, so it was replaced. The new box is a little larger to the west, south and north, and a little smaller to the east. |
 | Source dataset | EGMS Ortho (Level 3), vertical component (U), release 2020–2025, version 1. Tiles `EGMS_L3_E56N26_100km_U_2020_2025_1` and `EGMS_L3_E57N26_100km_U_2020_2025_1` |
 | Land Check dataset | The ground layer goes in `pilot-pechea/v2`, next to the flood layers, because the API serves one dataset ([#65](https://github.com/AlexFar10/LandCheck/issues/65)). It covers Galați city only, using the bounding box above, so about 2,000 to 3,000 cells instead of the 17,419 of both whole tiles (decided December 2) |
 
@@ -240,6 +240,21 @@ The CEMS vectors are already processed and compact, so the team can serve a vers
 - The layers record one flood event. They do not establish how often an area floods.
 - An area without a polygon may still have flooded before, after or outside what the sensor could detect.
 - The three dates use different sensors, so their area differences cannot be read as a precise recession curve.
+
+### 5.4 County extension (proposed)
+
+On December 24 the work to serve the whole of Galați County began. It keeps the app, the API and the layer format, and adds sources that cover the county. The plan, the inclusion rule for sources, the task board, the platform audit and one card per source are in [`docs/galati/PLAN.md`](galati/PLAN.md). The container still serves `pilot-pechea` v5 until Raul decides (D-22 to D-26).
+
+| Property | Value |
+|---|---|
+| Area | Galați County, the 65 administrative units and the county outline from ANCPI INSPIRE administrative units (2025-11-13), names and codes from INS SIRUTA, both CC BY 4.0. Files in `config/aoi/` |
+| Grid | The same `galati-utm35n-200m-v1` (Section 7.6). A cell belongs to the county when at least half of it is inside the outline: 111,513 cells |
+| Storage | Grid layers as cell tables, 4 to 8 MB each instead of about 65 MB of GeoJSON (D-22, `docs/LAYER_FORMAT.md`) |
+| Sources | Section 7.1: Copernicus GFM flood events, ANAR flood-hazard zones (cycle II), ANM rainfall and temperature extremes, ESHM20 earthquake shaking, JRC surface water, ESA WorldCover, the APIA farmland register, and the pilot's CEMS, Sentinel-2 and EGMS layers |
+| Left out | The two Earth Engine flood maps (D-24), the GFM flood-dates layer (it marked wet fields as floods), ANAR cycle I (cycle II replaces it), and every source whose terms exclude our use |
+| Ground motion | Galați city only, until someone downloads the four EGMS tiles that cover the county (D-26) |
+
+The pilot rules in Section 4 and the science rules in Section 8 apply unchanged. Nothing here makes a combined score, a risk class or a claim that an area without data is safe.
 
 ---
 
@@ -296,6 +311,21 @@ The CEMS vectors are already processed and compact, so the team can serve a vers
 | EGMS Ortho (Level 3), 2020–2025 | Ground movement (M14) | Review found sparse points in fields near Pechea and denser coverage in Galați city | Copernicus policy | Export pinned and check point matched (Section 5.1, [#64](https://github.com/AlexFar10/LandCheck/pull/64)) |
 | CORINE, CLMS Water and Wetness | Possible context | Not checked | CLMS attribution required | Needs confirmation |
 | UVT land suitability and soil layers on EOCube | **Do not use** | Not checked | CC-BY-NC-ND-4.0 | Non-commercial, no derivatives |
+
+County extension (proposed, Section 5.4). Each source has a card in `docs/galati/sources/` with its coverage, access, licence quotes and open questions.
+
+| Source (card) | County role | Availability in the county | Terms | Status |
+|---|---|---|---|---|
+| Copernicus GFM flood extent ([`cems-gfm`](galati/sources/cems-gfm.md)) | The October 2016 and September 2024 floods, county-wide, as two event layers | Public STAC catalogue, no login, 10,348 tile scenes since 2015 | CEMS terms: reuse with "Contains modified Copernicus Emergency Management Service information" | Built. The flood-dates layer since 2015 is rejected (see the card) |
+| ANAR flood-hazard maps, cycle II ([`anar-flood-maps`](galati/sources/anar-flood-maps.md)) | Official 10%, 1% and 0.1% zones, and 1% with climate change | Eight files, all with zones in the county | CC BY 4.0 by ANAR's letter (D-09) | Built (cycle I is built and not served) |
+| ANM daily gridded climate ([`anm-gridded-climate`](galati/sources/anm-gridded-climate.md)) | Highest one-day and five-day rainfall, and highest and lowest temperature, 1961 to 2025 | Whole country, about 1 km | CC BY 4.0 | Built. The day and the grid change at 2023 (see the card) |
+| ESHM20 ([`efehr-eshm20`](galati/sources/efehr-eshm20.md)) | Modelled earthquake shaking on rock, two return periods | 0.1 degree model points | CC BY 4.0 | Built. The model's soil definition is open with EFEHR |
+| JRC Global Surface Water v1.5 ([`jrc-gsw`](galati/sources/jrc-gsw.md)) | Where water was seen, 1984 to 2024 | Whole county | Free, credit EC JRC/Google and the paper | Built |
+| ESA WorldCover 2020 and 2021 ([`esa-worldcover`](galati/sources/esa-worldcover.md)) | Land cover | Whole county, 10 m | CC BY 4.0 | Built |
+| APIA farmland register 2026 ([`apia-lpis`](galati/sources/apia-lpis.md)) | Main agricultural land use | Whole county | CC BY 4.0 | Built |
+| Sentinel-2 L2A open archives ([`sentinel2-l2a-open-archives`](galati/sources/sentinel2-l2a-open-archives.md)) | Summer vegetation (NDVI) 2018 to 2025 for the county | Whole county, from an archive that needs no login | Copernicus Sentinel terms | Built |
+| EGMS Ortho ([`egms-ortho-l3`](galati/sources/egms-ortho-l3.md)) | Ground motion for the county | Four tiles (E56N26, E57N26, E56N27, E57N27) | Free, credit CLMS | Waits for the tiles (D-26) |
+| ANCPI INSPIRE administrative units ([`ancpi-inspire-au`](galati/sources/ancpi-inspire-au.md)) and INS SIRUTA ([`ins-siruta-galati`](galati/sources/ins-siruta-galati.md)) | The county outline and the names and codes of the 65 units | Whole county | CC BY 4.0 | In `config/aoi/`. Eurostat GISCO boundaries are not used (non-commercial) |
 
 The UVT restriction matters because Land Check targets insurance agencies. Do not include those layers without written permission.
 
@@ -736,10 +766,10 @@ Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 |---|---|---|---|
 | `id` | string | No | Stable feature ID, at GeoJSON Feature level |
 | `geometry` | GeoJSON geometry | No | At GeoJSON Feature level |
-| `hazard_type` | string | No | `flood_history`, `flood_hazard_zone`, `ground_stability`, `land_use` |
+| `hazard_type` | string | No | `flood_history`, `flood_hazard_zone`, `ground_stability`, `land_use`, and for the county extension (D-23) `surface_water`, `seismic_hazard`, `extreme_rainfall`, `extreme_temperature` |
 | `classification` | string | **Yes** | Source category only |
 | `measurement` | number | **Yes** | Source or derived value |
-| `unit` | string | **Yes** | Required when `measurement` exists |
+| `unit` | string | **Yes** | Required when `measurement` exists. `%`, `ha`, `m`, `mm/year`, `NDVI`, and for the county extension (D-23) `dates`, `mm`, `°C` and `g`. `docs/LAYER_FORMAT.md` Section 3 lists them |
 | `observation_date` | ISO date | No | Date of the observation or map |
 | `source_name` | string | No | Human-readable source |
 | `source_url` | URL | No | Source page |
@@ -747,6 +777,17 @@ Only with sign-in on (LC-36, Section 12.8). Built in #73, not yet in `dev`:
 | `method_version` | string | No | Processing version |
 
 Additional properties: `layer_id` and `dataset_version`.
+
+New hazard types and units (D-23), as `docs/LAYER_FORMAT.md` and `landcheck/api/models.py` define them:
+
+| `hazard_type` | Shows | `unit` | Kind |
+|---|---|---|---|
+| `surface_water` | Where water was seen over the years (JRC), share of the cell's pixels | `%` | Detection |
+| `seismic_hazard` | Modelled earthquake shaking on rock (ESHM20), peak ground acceleration as a share of gravity | `g` | Measurement |
+| `extreme_rainfall` | The highest one-day and five-day rainfall of the record (ANM) | `mm` | Measurement |
+| `extreme_temperature` | The highest and the lowest temperature of the record (ANM) | `°C` | Measurement |
+
+The unit `dates` (a count of dates) is in the format for a flood-dates layer, which the county build does not serve. The Land module's `land_use` also holds land cover and the farmland register, in `%`. A new type or unit changes the contract, so PRD, backend and `web/src/types.ts` change in one PR (AGENTS.md).
 
 ### 12.3 `GET /health`
 
@@ -1612,6 +1653,11 @@ Store the sample IDs and results in `docs/validation/`.
 | D-12 | Final basemap provider | OpenStreetMap standard raster tiles with visible attribution; revisit before heavier production traffic (OSM tile usage policy) | Bianca + Emilia | Nov 25 | **Decided** |
 | D-20 | How `dev` reaches `main` | Through a reviewed release PR from `dev` into `main` ([#149](https://github.com/AlexFar10/LandCheck/pull/149) is the first), not the automatic promotion job proposed in [#47](https://github.com/AlexFar10/LandCheck/pull/47), which was closed. Open PRs go into `dev` once approved and reach `main` in the next release PR (Section 17, rule 7) | Raul | Dec 10 | **Decided** |
 | D-21 | Map credits on a phone | Below 900 px the map's credits, and the credits of a comparison, start folded behind the "i" button, with "© OpenStreetMap", linked to its copyright page, always on screen beside it. The button opens the full credits, every layer's included, with the same text as on a wide screen; past 8 rem they scroll, and the user's drag, click or zoom of the map folds them again. Written out, with four layers on, they covered about two thirds of a phone's map ([#144](https://github.com/AlexFar10/LandCheck/issues/144)). OpenStreetMap's [attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) want its credit seen without a tap (section 1.3) and accept "© OpenStreetMap" (section 1.4). They say nothing about other sources' credits. On a phone the Copernicus, EGMS, ANAR and Land Check credits sit behind the button, and they are written out in each place's "Citation and technical details", on the Sources and method page and in the PDF. Bianca checked those sources' terms in the [#155](https://github.com/AlexFar10/LandCheck/pull/155) review: the Copernicus legal notice (Sentinel and CEMS) and the EGMS data policy require the public to be told the source with a set notice, but say nothing about where it goes or whether it shows without interaction; ANAR's data is under CC BY 4.0 (D-09), which allows credit "in any reasonable manner". This is the team's reading of the terms, not an explicit permission from any source. On a wide screen the credits are always written out, as before | Raul | Dec 11 | **Decided**, on the team's reading of the terms ([#155](https://github.com/AlexFar10/LandCheck/pull/155)) |
+| D-22 | Compact storage for grid layers | A grid layer may be stored as a cell table (`layers/<layer_id>.csv`) instead of GeoJSON: a county layer is 3.6 to 7.9 MB instead of about 65 MB, and 30 layers load in 6 s instead of minutes. It is a storage choice only: 994 API requests gave the same bytes, and `write_dataset` proves that nothing is lost before it writes. `merge_datasets --storage cells` converts a dataset. The layer-format owner reviews it (D-06). See `docs/LAYER_FORMAT.md` "Cell tables" and `docs/galati/PLATFORM_AUDIT.md` | Raul | Before the county PRs | Proposed |
+| D-23 | New hazard types and units | `surface_water`, `seismic_hazard`, `extreme_rainfall` and `extreme_temperature`, with the units `mm`, `°C`, `g` (and `dates`, in the format but not served), so that water history, earthquake shaking, rainfall and temperature extremes are not forced into `ground_stability` or `land_use`. A contract change: Section 12.2 and `landcheck/api/models.py` change in the same PR. The web app keeps the type as plain text, and gets the names and pages for the new types before a dataset uses them | Raul | Before the county PRs | Proposed |
+| D-24 | The two Earth Engine flood maps are not in the county dataset | `pechea-s1-flood` and `pechea-s1-flood-2016` were made on Earth Engine's non-commercial account and accepted for the demo only (D-17). The county dataset leaves them out (`merge_datasets --exclude`) and shows the Copernicus GFM archive for the same two floods instead. They stay in `pilot-pechea` v5. Reprocessing them on CDSE openEO, as D-17 requires before commercial use, stays open | Raul | Before the county is served | Proposed |
+| D-25 | Default layer of the county dataset | The ANAR 1% flood-hazard zone, cycle II (`flood_anar_hazard_1pct_cycle2`), in place of the CEMS delineation of D-02, which covers only Pechea. It is an official, county-wide map under ANAR's letter (D-09). The older portal terms still need a look before insurers use it. Not a flood observation: the app words it "In modelled zone" | Raul | Before the county is served | Proposed |
+| D-26 | EGMS tiles for the county | Ground motion for the whole county needs four EGMS Ortho tiles (vertical, release 2020-2025: E56N26, E57N26, E56N27, E57N27). Downloading them needs an EU Login, so a person has to do it (task F01). Until then ground motion covers Galați city only, and the rest of the county reads as no data | Raul | January | Proposed |
 
 ---
 

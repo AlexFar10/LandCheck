@@ -106,9 +106,10 @@ def test_run_writes_shared_format_with_provenance_in_manifest(tmp_path, monkeypa
 
     monkeypatch.setattr(cems, "read_source_layer", fake_read)
     out = tmp_path / "v1"
-    manifest = cems.run(tmp_path / "raw", out)
+    manifest = cems.run(tmp_path / "raw", out, code_commit="test")
 
     layer = manifest["layers"][0]
+    assert manifest["code_commit"] == "test"
     assert layer["invalid_geometries_repaired"] == 1
     assert layer["area_ha_before_repair"] is not None and layer["area_ha_after_repair"] is not None
     assert layer["source_package_sha256"] == spec.sha256

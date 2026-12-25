@@ -1,6 +1,6 @@
 # Versioned thresholds. Change values here, not in code, and bump the version.
 # All values below are PLACEHOLDERS to be decided and validated by each module owner.
-version: "0.4"
+version: "0.5"
 
 s2:
   min_clear_fraction: 0.8      # date kept if >= 80% of parcel+buffer is clear
@@ -24,6 +24,14 @@ flood:
     change_db: -3              # event minus before, in dB; water must drop by at least this
     min_patch_ha: 0.5          # patches smaller than this are removed (50 pixels at 10 m)
     max_nodata_share: 0.1      # fail if more of the scene is nodata than this
+  # Flood dates per cell from CEMS Global Flood Monitoring (landcheck/ingest/gfm_cells.py).
+  # status: unvalidated. GFM maps the flood water itself; these values only decide when a cell
+  # counts as flooded on a date and how many looks a cell needs. Neither is a risk threshold.
+  gfm:
+    status: unvalidated
+    min_flooded_share: 0.1     # a cell counts as flooded on a date when at least this share of its
+                               # valid pixels is mapped as flooded, so single pixels don't count
+    min_observations: 10       # cells seen on fewer dates are left out (no_coverage)
 
 ground:
   min_points: 3                # parcel module (PR #21): confidence from the points near a parcel

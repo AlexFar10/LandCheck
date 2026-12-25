@@ -2,7 +2,10 @@
 
 Usage (from the repo root):
     python -m landcheck.ingest.egms_cells --input data/egms/galati --out datasets/galati-ground/v1 \
-        --check-pid 40WKPSGf2W
+        --aoi config/aoi/galati-county.geojson --check-pid 40WKPSGf2W
+
+With `--aoi`, only the cells of that outline are kept (at least half of the cell inside it, the rule
+of landcheck.ingest.aoi), as in the other county layers. The pilot's layer was cut with `--bbox`.
 
 Input: EGMS_L3_<tile>_100km_U_<start>_<end>_<version> as a .zip (the download, holding a .csv,
 a .tif and an .xml) or as the unpacked .csv. `--input` takes files or folders. Only the vertical
@@ -11,9 +14,10 @@ folder is skipped and reported.
 
 Getting the data: data/ is gitignored, so the EGMS input is never committed (about 230 MB, own
 licence terms). From egms.land.copernicus.eu download EGMS Ortho (Level 3), Vertical (U), release
-2020-2025, tiles E56N26 and E57N26, and put the two CSV files in data/egms/galati/. The .tiff,
-.xml and E (east-west) files are not needed. These tiles cover Galați city, Pechea and most of the
-county but not its northern edge (north of about 45.8-46.0° N); add E56N27 and E57N27 for that.
+2020-2025, tiles E56N26, E57N26, E56N27 and E57N27, and put the zip or CSV files in
+data/egms/galati/. The .tiff, .xml and E (east-west) files are not needed. The two N26 tiles cover
+Galați city, Pechea and most of the county, the two N27 tiles its northern edge (north of about
+45.8-46.0° N).
 Tests do not need the data: they build synthetic EGMS files.
 
 Each CSV row is one EGMS 100 m cell: pid, easting, northing (EPSG:3035, the cell centre),
@@ -42,7 +46,6 @@ import hashlib
 import io
 import math
 import re
-import subprocess
 import sys
 import zipfile
 from collections.abc import Iterable, Iterator
@@ -59,15 +62,21 @@ from pyproj import Transformer
 from landcheck.core.config import thresholds
 from landcheck.dataset_files import LayerFiles, write_dataset
 from landcheck.grid import CellResult, Grid, LayerInfo, grid_layer, load_grid
+from landcheck.ingest.aoi import Aoi, cells_in_aoi, load_aoi
+from landcheck.ingest.cems import IngestError
+from landcheck.ingest.gitinfo import git_commit as shared_git_commit
 
 SOURCE_CRS = "EPSG:3035"  # EGMS easting and northing, ETRS89-LAEA
 EGMS_CELL_M = 100  # EGMS Ortho grid spacing
 METHOD_VERSION = "ground-egms-cells-0.1"
 UNIT = "mm/year"
 SOURCE_URL = "https://egms.land.copernicus.eu/"
+# The credit that the CLMS data policy asks for from a derived product, the product's DOI, and what was
+# changed (https://land.copernicus.eu/en/data-policy).
 ATTRIBUTION = (
-    "Contains Copernicus European Ground Motion Service (EGMS) data. "
-    "© European Union, Copernicus Land Monitoring Service, European Environment Agency (EEA)."
+    "Generated using European Union's Copernicus Land Monitoring Service information; "
+    "https://doi.org/10.2909/4a14a29b-7db7-40e4-81ad-df3aa8dfbc6f. Changes by Land Check: the median "
+    "of the EGMS Ortho points in each 200 m cell."
 )
 
 FILE_NAME = re.compile(
@@ -533,19 +542,7 @@ def layer_id_for(release: str) -> str:
 
 
 def git_commit() -> str:
-    try:
-        sha = subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-        ).stdout.strip()
-        dirty = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError) as exc:
-        raise EgmsError("cannot read the git commit, pass --code-commit") from exc
-    return f"{sha}-dirty" if dirty else sha
+    return shared_git_commit(EgmsError)
 
 
 def build(
@@ -558,16 +555,21 @@ def build(
     created_at: datetime | None = None,
     check_pid: str | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    aoi: Aoi | None = None,
 ) -> Result:
     """Read the vertical tiles, aggregate them per cell and write the dataset folder at out.
 
-    out is datasets/<dataset_id>/<dataset_version>: both IDs come from the path."""
+    out is datasets/<dataset_id>/<dataset_version>: both IDs come from the path. `aoi` keeps only the
+    cells of an outline, `bbox` those that meet a box."""
     if out.exists() and any(out.iterdir()):
         raise EgmsError(f"{out} is not empty. Write a new dataset version instead.")
+    if bbox and aoi:
+        raise EgmsError("use --aoi or --bbox, not both")
     grid = grid or load_grid()
     params = params or cell_params()
     files, notes = find_inputs(inputs)
     area_m = bbox_m(grid, bbox) if bbox else None
+    aoi_cells = set(cells_in_aoi(grid, aoi)) if aoi else None
 
     frames, inputs_meta, dates = [], [], set()
     total_read = total_outside = 0
@@ -575,6 +577,9 @@ def build(
         header = read_header(tf)
         points = read_points(tf, header)
         placed, outside = assign_cells(points, grid, area_m)
+        if aoi_cells is not None:
+            in_aoi = placed["cell_id"].isin(aoi_cells)
+            placed, outside = placed.loc[in_aoi], outside + int((~in_aoi).sum())
         frames.append(placed)
         total_read += len(points)
         total_outside += outside
@@ -603,7 +608,7 @@ def build(
         dup = points.loc[points["pid"].duplicated(), "pid"].iloc[0]
         raise EgmsError(f"point {dup} appears in more than one tile")
     if points.empty:
-        raise EgmsError(f"no point falls inside grid {grid.grid_id} and the --bbox")
+        raise EgmsError(f"no point falls inside grid {grid.grid_id} and the --bbox or --aoi")
 
     stats = cell_stats(points)
     results = cell_results(stats, grid, params)
@@ -665,6 +670,7 @@ def build(
         "method_version": METHOD_VERSION,
         "grid_id": grid.grid_id,
         "provenance": {
+            **(aoi.provenance() if aoi else {}),
             "product": "EGMS Ortho (Level 3)",
             "component": "U (vertical)",
             "release": release,
@@ -682,6 +688,7 @@ def build(
             "points_in_area": len(points),
             "points_in_layer": int(stats.loc[kept, "points"].sum()),
             "cells_with_points": len(stats),
+            "cells_in_area": len(aoi_cells) if aoi_cells is not None else None,
             "cells_in_layer": len(features),
             "cells_below_min_points": int((~kept).sum()),
             "aggregation": "median of mean_velocity per cell, rounded to 0.01 mm/year",
@@ -762,6 +769,11 @@ def main(argv: list[str] | None = None) -> int:
         type=_bbox,
         help="keep only cells meeting this WGS84 box: west,south,east,north (default: whole grid)",
     )
+    p.add_argument(
+        "--aoi",
+        type=Path,
+        help="keep only the cells of this outline, e.g. config/aoi/galati-county.geojson",
+    )
     p.add_argument("--check-pid", help="print and record this point, e.g. 40WKPSGf2W")
     p.add_argument("--code-commit", help="override the git commit recorded in the manifest")
     args = p.parse_args(argv)
@@ -772,8 +784,9 @@ def main(argv: list[str] | None = None) -> int:
             code_commit=args.code_commit,
             check_pid=args.check_pid,
             bbox=args.bbox,
+            aoi=load_aoi(args.aoi) if args.aoi else None,
         )
-    except EgmsError as exc:
+    except (EgmsError, IngestError) as exc:
         print(f"EGMS INGEST FAILED: {exc}", file=sys.stderr)
         return 1
     for note in r.notes:

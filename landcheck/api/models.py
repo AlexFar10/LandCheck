@@ -17,7 +17,16 @@ from pydantic import (
     model_validator,
 )
 
-HazardType = Literal["flood_history", "flood_hazard_zone", "ground_stability", "land_use"]
+HazardType = Literal[
+    "flood_history",
+    "flood_hazard_zone",
+    "ground_stability",
+    "land_use",
+    "surface_water",
+    "seismic_hazard",
+    "extreme_rainfall",
+    "extreme_temperature",
+]
 # Coverage semantics, PRD Section 8.2. A stored zone is only ever observed or not_observed:
 # no_coverage (outside the layer coverage) and not_assessed (layer missing or failed) are
 # derived by the API, never written as features.

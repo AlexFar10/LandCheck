@@ -17,6 +17,7 @@ from pyproj import Transformer
 from landcheck.api.dataset import load_dataset
 from landcheck.grid import load_grid
 from landcheck.ingest import egms_cells as ec
+from landcheck.ingest.aoi import load_aoi
 
 GRID = load_grid()
 TO_LAEA = Transformer.from_crs(GRID.crs, "EPSG:3035", always_xy=True)
@@ -373,6 +374,50 @@ def test_bbox_keeps_whole_cells_and_records_the_area(raw, tmp_path):
     assert prov["points_outside_area"] == 1 and prov["cells_with_points"] == 1
     with pytest.raises(ec.EgmsError, match="does not overlap"):
         ec.bbox_m(GRID, (10.0, 50.0, 10.1, 50.1))
+
+
+def test_aoi_keeps_only_the_cells_of_the_county(tmp_path):
+    """Four cells with two points each. The county rule keeps a cell when half of it is inside the
+    outline: the last two sit just above and just below that, and one is across the border."""
+    outside, just_in, just_out = "E576200_N5026800", "E585600_N5091200", "E591000_N5058800"
+    cells = [CELL_A, outside, just_in, just_out]
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    write_csv(raw / f"{STEM_U}.csv", _rows([(c, d, 50, -1.0, 0.2, 1.0) for c in cells for d in (50, 150)]))
+    aoi = load_aoi()
+
+    everything, county = tmp_path / "all" / "v1", tmp_path / "county" / "v1"
+    build([raw], everything)
+    build([raw], county, aoi=aoi)
+    layer_id = "ground_egms_ortho_vertical_2020_2025"
+    kept = [{z["id"].removeprefix(f"{layer_id}-") for z in read_layer(out, layer_id)["features"]}
+            for out in (everything, county)]
+    assert kept == [set(cells), {CELL_A, just_in}]
+
+    prov = load_dataset(county).manifest.layers[0].provenance
+    assert prov["aoi_id"] == aoi.aoi_id and prov["aoi_sha256"] == aoi.sha256
+    assert prov["cells_in_area"] == 111_513
+    assert (prov["points_read"], prov["points_outside_area"], prov["points_in_layer"]) == (8, 4, 4)
+    # The side table holds the same cells as the layer, not the ones across the border.
+    side = (county / "cells" / f"{layer_id}.csv").read_text(encoding="utf-8")
+    assert outside not in side and just_out not in side and just_in in side
+
+
+def test_aoi_and_bbox_exclude_each_other_and_a_missing_outline_fails(raw, tmp_path, capsys):
+    with pytest.raises(ec.EgmsError, match="not both"):
+        build([raw], tmp_path / "ds" / "v1", aoi=load_aoi(), bbox=(27.0, 45.0, 28.0, 46.0))
+    assert ec.main(["--input", str(raw), "--out", str(tmp_path / "o" / "v1"), "--code-commit", "x",
+                    "--aoi", str(tmp_path / "none.geojson")]) == 1
+    assert "missing area of interest" in capsys.readouterr().err
+
+
+def test_the_credit_is_the_one_the_licence_asks_for(raw, tmp_path):
+    out = tmp_path / "ds" / "v1"
+    build([raw], out)
+    credit = load_dataset(out).manifest.layers[0].attribution
+    assert "Generated using European Union's Copernicus Land Monitoring Service information" in credit
+    assert "https://doi.org/10.2909/4a14a29b-7db7-40e4-81ad-df3aa8dfbc6f" in credit
+    assert "Changes by Land Check" in credit  # a derived product has to say so
 
 
 def test_points_outside_the_grid_are_counted_not_placed():

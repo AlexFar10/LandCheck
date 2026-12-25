@@ -17,7 +17,11 @@ api = [
 ]
 flood = ["rasterio", "scipy", "geopandas", "scikit-image", "lightgbm"]
 ground = ["geopandas", "pandas"]
-ingest = ["geopandas"]
+# netCDF4 reads the ANM daily grids (anm_rain_cells, anm_temp_cells), because rasterio's GDAL
+# has no netCDF driver. It ships wheels, and the tests write their own small files.
+# pystac-client reads the Sentinel-2 catalogue (processing/s2_ndvi.py) and is also a base
+# dependency; rasterio reads the rasters of the county ingests.
+ingest = ["geopandas", "netCDF4", "pystac-client", "rasterio"]
 landuse = ["lightgbm", "rasterio"]
 # dev includes api, ingest and landuse so that `pip install -e ".[dev]" && pytest` runs every
 # test, as CI does. Without them the ingest and land use tests fail to import.

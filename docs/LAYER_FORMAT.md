@@ -58,7 +58,7 @@ A layer may add a per-cell table that the zone schema cannot hold, as `cells/<la
 |---|---|---|---|
 | Served by `/api/v1/layers` (PRD 12.4) | `layer_id` | string | Also the file name in `layers/` |
 | | `title` | string | |
-| | `hazard_type` | enum | `flood_history`, `flood_hazard_zone`, `ground_stability`, `land_use` |
+| | `hazard_type` | enum | `flood_history`, `flood_hazard_zone`, `ground_stability`, `land_use`, `surface_water`, `seismic_hazard`, `extreme_rainfall`, `extreme_temperature` |
 | | `default_visible` | bool | |
 | | `observation_date` | ISO date | One date per layer. Repeated in every zone |
 | | `sensor` | string or null | |
@@ -131,7 +131,7 @@ All 12 properties are always present. Nullable means the value is `null`, never 
 | The geometry is valid, WGS84 and inside the layer's coverage (0.1 m tolerance) | Coverage and zones must agree |
 | Zone IDs are unique across the dataset | `/api/v1/zones/{id}` |
 
-Unit strings: `%`, `ha`, `m`, `mm/year`, and `NDVI` for the unitless index. Add new ones here when a module needs them.
+Unit strings: `%`, `ha`, `m`, `mm/year`, `NDVI` for the unitless index, `dates` for a count of dates, `mm` for rainfall, `°C` for temperature, and `g` for ground acceleration as a share of gravity. Add new ones here when a module needs them.
 
 ## 4. `coverage_status` (PRD 8.2)
 
@@ -168,7 +168,7 @@ Defined in `config/grid.yaml`. A published grid never changes: a new cell size, 
 | Extent | `[511400, 5016200, 602000, 5122800]` m | 453 × 533 = 241,449 cells |
 | Valid data rule | `min_valid_share: 0.5` | See Section 7 |
 
-The extent is the box 27.15°E to 28.30°E and 45.30°N to 46.25°N, projected and rounded outward. It contains Pechea and Galați city. **It is an envelope around the county, not the county boundary.** Ingest clips to an official boundary once one is pinned.
+The extent is the box 27.15°E to 28.30°E and 45.30°N to 46.25°N, projected and rounded outward. It contains Pechea, Galați city and the whole county. **It is an envelope around the county, not the county boundary.** The county build clips to ANCPI's county outline (`config/aoi/galati-county.geojson`, `landcheck/ingest/aoi.py`): 111,513 cells have at least half of their area inside it.
 
 **Size:** the Pechea pilot bounding box is about 15,100 cells. A grid layer that writes every cell is about 7.7 MB of GeoJSON and loads in about 3 s (measured on a laptop). A `GET /api/v1/zones` call for the whole pilot returns all of them, so the web app should limit cell layers by zoom level (LC-16, LC-17).
 

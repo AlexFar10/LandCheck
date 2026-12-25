@@ -160,11 +160,15 @@ export function hatchPixels(): Uint8Array {
   return data
 }
 
-/** Adds the hatch image to a map the first time a layer asks for it. Works before the style has
- * loaded, which a direct addImage does not. */
-export function registerHatch(map: Pick<MapLibreMap, 'on' | 'hasImage' | 'addImage'>): void {
-  map.on('styleimagemissing', (event) => {
-    if (event.id !== HATCH_IMAGE || map.hasImage(HATCH_IMAGE)) return
+/** Gives a map the hatch image the first time a tile needs it. Works before the style has loaded,
+ * which a direct addImage does not. MapLibre waits for a resolver before it draws the tile. The
+ * `styleimagemissing` event comes too late: the tiles that asked first then stay without their
+ * hatch, and a flood zone would show with no fill there. */
+export function registerHatch(
+  map: Pick<MapLibreMap, 'setMissingStyleImageResolver' | 'hasImage' | 'addImage'>,
+): void {
+  map.setMissingStyleImageResolver((id) => {
+    if (id !== HATCH_IMAGE || map.hasImage(HATCH_IMAGE)) return
     map.addImage(HATCH_IMAGE, { width: HATCH_SIZE, height: HATCH_SIZE, data: hatchPixels() })
   })
 }

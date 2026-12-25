@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BASEMAP_TIMEOUT_MS, drawExportMap } from './exportMap'
 import { exportView } from './exportStyle'
+import { HATCH_IMAGE } from './legendStyle'
 
 // Stands in for MapLibre, which needs WebGL. Each test fires the events the real map would.
 const maps = vi.hoisted(() => [] as FakeMap[])
@@ -8,6 +9,9 @@ interface FakeMap {
   fire: (event: string, data?: unknown) => void
   removeLayer: ReturnType<typeof vi.fn>
   remove: ReturnType<typeof vi.fn>
+  images: string[]
+  /** What MapLibre calls, and waits for, when a tile needs an image the map does not have. */
+  resolveImage: (id: string) => void
 }
 vi.mock('./maplibre-worker', () => ({}))
 vi.mock('maplibre-gl', () => ({
@@ -16,6 +20,8 @@ vi.mock('maplibre-gl', () => ({
     removeLayer = vi.fn()
     removeSource = vi.fn()
     remove = vi.fn()
+    images: string[] = []
+    resolveImage: (id: string) => void = () => {}
     constructor() {
       maps.push(this)
     }
@@ -24,6 +30,15 @@ vi.mock('maplibre-gl', () => ({
     }
     fire(event: string, data: unknown = {}) {
       this.handlers[event](data)
+    }
+    setMissingStyleImageResolver(resolver: (id: string) => void) {
+      this.resolveImage = resolver
+    }
+    hasImage(id: string) {
+      return this.images.includes(id)
+    }
+    addImage(id: string) {
+      this.images.push(id)
     }
     getCanvas() {
       return { toDataURL: () => 'data:image/png;base64,AA==' }
@@ -52,6 +67,14 @@ describe('drawExportMap', () => {
     map.fire('idle')
     expect(await result).toEqual({ image: 'data:image/png;base64,AA==', basemap: true })
     expect(map.removeLayer).not.toHaveBeenCalled()
+  })
+
+  it('has the flood-zone hatch ready for the first tile that asks', async () => {
+    const { result, map } = draw()
+    map.resolveImage(HATCH_IMAGE)
+    expect(map.images).toEqual([HATCH_IMAGE])
+    map.fire('idle')
+    await result
   })
 
   it('drops a basemap that fails, once', async () => {
